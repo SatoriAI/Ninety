@@ -25,6 +25,12 @@ from ninety_engine.program import (
 from ninety_engine.state import Outcome, ProgramState, QuotedSet, TrackState, WeekResult
 from ninety_engine.weights import Unit, Weight
 
+# The limits of a bar and its plates (section 7.1). Together they bound the loads that
+# `round_load` goes through: at most `MOST_PLATE_WEIGHT / 0.01`, for each plate size.
+MOST_PLATE_SIZES = 12
+MOST_PLATE_WEIGHT = 100
+MOST_DECIMAL_PLACES = 2
+
 
 @dataclass(frozen=True)
 class Problem:
@@ -167,15 +173,28 @@ def _repeats(items: Collection[object]) -> bool:
     return len(set(items)) != len(items)
 
 
-def _prefs_problems(program: ProgramDefinition, prefs: UserPrefs) -> Iterator[Problem]:
+def equipment_problems(prefs: UserPrefs) -> Iterator[Problem]:
+    """What makes a bar and its plates impossible to round to, or too long to search."""
     if prefs.bar.amount <= 0:
         yield Problem("bar", "weighs more than zero")
+    if prefs.bar.decimal_places > MOST_DECIMAL_PLACES:
+        yield Problem("bar", f"has at most {MOST_DECIMAL_PLACES} decimal places")
     if not prefs.plates:
         yield Problem("plates", "needs at least one plate")
     weights = [plate.weight for plate in prefs.plates]
     if any(weight.unit is not prefs.unit or weight.amount <= 0 for weight in weights):
         yield Problem("plates", "each weighs more than zero, in the unit of the bar")
-    if _repeats(weights):
+    if any(weight.amount > MOST_PLATE_WEIGHT for weight in weights):
+        yield Problem("plates", f"each weighs at most {MOST_PLATE_WEIGHT}")
+    if any(weight.decimal_places > MOST_DECIMAL_PLACES for weight in weights):
+        yield Problem("plates", f"each has at most {MOST_DECIMAL_PLACES} decimal places")
+    if len(weights) > MOST_PLATE_SIZES:
+        yield Problem("plates", f"has at most {MOST_PLATE_SIZES} sizes")
+
+
+def _prefs_problems(program: ProgramDefinition, prefs: UserPrefs) -> Iterator[Problem]:
+    yield from equipment_problems(prefs)
+    if _repeats([plate.weight for plate in prefs.plates]):
         yield Problem("plates", "lists a denomination twice")
     if any(plate.pairs is not None and plate.pairs < 1 for plate in prefs.plates):
         yield Problem("plates", "a counted plate has at least one pair")
