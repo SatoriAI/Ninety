@@ -4,22 +4,26 @@ from ninety_engine.program import (
     AddIncrements,
     CompletionRule,
     Keep,
+    LiftSlug,
     Prescription,
     ProgramDefinition,
     Progression,
     ScaleTo,
     Session,
+    SessionSlug,
     Stage,
     Step,
     Supplemental,
     Track,
+    TrackSlug,
     TrainingMaxRule,
+    WarmupRule,
     Week,
 )
 from ninety_engine.weights import Unit, Weight
 
-UPPER = (Weight.of("2.5", Unit.KG), Weight.of(5, Unit.LB))
-LOWER = (Weight.of(5, Unit.KG), Weight.of(10, Unit.LB))
+UPPER = (Weight("2.5", Unit.KG), Weight(5, Unit.LB))
+LOWER = (Weight(5, Unit.KG), Weight(10, Unit.LB))
 WARMUP = (Prescription(40, 5), Prescription(50, 5), Prescription(60, 3))
 
 
@@ -52,22 +56,28 @@ CYCLE = Stage(
     ),
 )
 
+
+def _lift(slug: str, name: str, increments: tuple[Weight, ...]) -> Track:
+    return Track(TrackSlug(slug), LiftSlug(slug), name, increments, (CYCLE,))
+
+
 LIFTS = (
-    Track("overhead_press", "overhead_press", "Overhead press", UPPER, (CYCLE,)),
-    Track("deadlift", "deadlift", "Deadlift", LOWER, (CYCLE,)),
-    Track("bench_press", "bench_press", "Bench press", UPPER, (CYCLE,)),
-    Track("squat", "squat", "Squat", LOWER, (CYCLE,)),
+    _lift("overhead_press", "Overhead press", UPPER),
+    _lift("deadlift", "Deadlift", LOWER),
+    _lift("bench_press", "Bench press", UPPER),
+    _lift("squat", "Squat", LOWER),
 )
 
 FIVE_THREE_ONE = ProgramDefinition(
     slug="531",
+    revision=1,
     tracks=LIFTS,
-    sessions=tuple(Session(lift.slug, (lift.slug,)) for lift in LIFTS),
+    sessions=tuple(Session(SessionSlug(lift.slug), lift.name, (lift.slug,)) for lift in LIFTS),
     training_max=TrainingMaxRule(
         ratios=(90, 85),
-        grid=(Weight.of("0.5", Unit.KG), Weight.of(1, Unit.LB)),
+        grid=(Weight("0.5", Unit.KG), Weight(1, Unit.LB)),
     ),
     completion=CompletionRule(),
     supplementals=("none", "bbb_50", "bbb_60", "bbb_70", "fsl", "fsl_amrap"),
-    warmup_by_default=True,
+    warmup=WarmupRule.DEFAULT_ON,
 )

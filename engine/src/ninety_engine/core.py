@@ -1,18 +1,21 @@
 """The engine's functions. All are pure: no clock, no I/O, no randomness; every time is an
 argument. Each raises `ValueError` when `validate_program` or `validate_prefs` reports a
-problem, when the state is not this program's, or when a weight is not in the user's unit."""
+problem, when the state was written under another program or another revision of it, or when
+a weight is not in the user's unit."""
 
 from collections.abc import Mapping
 from datetime import datetime
 from decimal import Decimal
 
-from ninety_engine.plans import Advance, RoutinePlan
+from ninety_engine.plans import Advance, Replan, RoutinePlan
 from ninety_engine.prefs import UserPrefs
-from ninety_engine.program import ProgramDefinition
+from ninety_engine.program import ProgramDefinition, TrackSlug
 from ninety_engine.state import Outcome, ProgramState, WorkoutResult
 from ninety_engine.weights import Explained, Weight
 
 KG_PER_LB = Decimal("0.45359237")
+# `e1RM = weight x reps x E1RM_PER_REP + weight`; exactly this, not 1/30 (section 3.1).
+E1RM_PER_REP = Decimal("0.0333")
 # Decimal places of a weight sent to Hevy (D14).
 HEVY_KG_PLACES = 3
 
@@ -39,7 +42,11 @@ def advance(
 
 
 def skip(
-    program: ProgramDefinition, state: ProgramState, prefs: UserPrefs, track: str, at: datetime
+    program: ProgramDefinition,
+    state: ProgramState,
+    prefs: UserPrefs,
+    track: TrackSlug,
+    at: datetime,
 ) -> Advance:
     """Move one track to its next week without a workout, recorded as `skipped`; `at`
     becomes its `opened_at` (section 8.5)."""
@@ -50,7 +57,7 @@ def count_anyway(
     program: ProgramDefinition,
     state: ProgramState,
     prefs: UserPrefs,
-    track: str,
+    track: TrackSlug,
     outcome: Outcome,
     at: datetime,
 ) -> Advance:
@@ -63,9 +70,9 @@ def set_training_max(
     program: ProgramDefinition,
     state: ProgramState,
     prefs: UserPrefs,
-    track: str,
+    track: TrackSlug,
     tm: Weight | Explained,
-) -> Advance:
+) -> Replan:
     """Replace one track's training max, keeping its position; its earlier `complete_missed`
     results in this cycle become `complete` without sets (section 6.4). A `Weight` is taken
     as entered and gets the manual-change line; an `Explained` from `training_max_from_1rm`
@@ -73,17 +80,18 @@ def set_training_max(
     raise NotImplementedError
 
 
-def change_unit(program: ProgramDefinition, state: ProgramState, prefs: UserPrefs) -> Advance:
+def change_unit(program: ProgramDefinition, state: ProgramState, prefs: UserPrefs) -> Replan:
     """Convert every training max to the unit of `prefs`, floored to the grid without
     dividing, keeping every position, and plan every routine again (section 3.2)."""
     raise NotImplementedError
 
 
 def initial_state(
-    program: ProgramDefinition, training_maxes: Mapping[str, Explained], opened_at: datetime
+    program: ProgramDefinition, training_maxes: Mapping[TrackSlug, Explained], opened_at: datetime
 ) -> ProgramState:
-    """Every track in cycle 1, stage 1, week 1 with no results. `training_maxes` has one
-    entry per track slug, from `training_max_from_1rm` or `direct_training_max`."""
+    """Every track in cycle 1, stage 1, week 1 with no results, under the program's revision.
+    `training_maxes` has one entry per track slug, from `training_max_from_1rm` or
+    `direct_training_max`."""
     raise NotImplementedError
 
 
@@ -91,7 +99,7 @@ def training_max_from_1rm(
     program: ProgramDefinition, prefs: UserPrefs, weight: Weight, reps: int | None = None
 ) -> Explained:
     """`floor_tm(1RM x prefs.tm_ratio)`. With `reps` the 1RM is estimated as
-    `weight x reps x 0.0333 + weight`, within the limits of the program's `TrainingMaxRule`;
+    `weight x reps x E1RM_PER_REP + weight`, within the limits of the program's `TrainingMaxRule`;
     `None` means `weight` is a tested 1RM (section 3.1)."""
     raise NotImplementedError
 
@@ -102,7 +110,7 @@ def direct_training_max(weight: Weight) -> Explained:
     raise NotImplementedError
 
 
-def to_hevy_kg(weight: Weight) -> Decimal:
-    """The kilograms sent to Hevy: pounds x `KG_PER_LB`, quantized half up to
+def to_hevy_kg(weight: Weight) -> Weight:
+    """The weight sent to Hevy, in kilograms: pounds x `KG_PER_LB`, quantized half up to
     `HEVY_KG_PLACES`; kilograms as they are (section 7.4)."""
     raise NotImplementedError

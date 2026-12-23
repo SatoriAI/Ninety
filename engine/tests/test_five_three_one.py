@@ -1,7 +1,7 @@
 """`FIVE_THREE_ONE` against the tables of `docs/RULES-531.md`, section by section."""
 
+import hashlib
 from datetime import UTC, datetime
-from decimal import Decimal
 
 import pytest
 
@@ -15,6 +15,9 @@ from ninety_engine.program import (
     ScaleTo,
     StageMove,
     Step,
+    Track,
+    TrackSlug,
+    WarmupRule,
     Week,
 )
 from ninety_engine.state import Outcome, ProgramState, QuotedSet, TrackState, WeekResult
@@ -22,7 +25,7 @@ from ninety_engine.validating import validate_program
 from ninety_engine.weights import Explained, Unit, Weight
 
 LIFTS = ("overhead_press", "deadlift", "bench_press", "squat")
-TRACKS = {track.slug: track for track in FIVE_THREE_ONE.tracks}
+TRACKS: dict[str, Track] = {track.slug: track for track in FIVE_THREE_ONE.tracks}
 LOADING_WEEKS = (1, 2, 3)
 
 
@@ -39,11 +42,27 @@ def test_the_definition_has_no_problems() -> None:
     assert validate_program(FIVE_THREE_ONE) == ()
 
 
+# The digest of each published revision. A changed value needs a new revision and a new row.
+PUBLISHED = {1: "1b82a38bf74487768318e974354695831275009dc213753ab3b3c59a31721e3b"}
+
+
+def test_the_definition_is_the_one_published_under_its_revision() -> None:
+    digest = hashlib.sha256(repr(FIVE_THREE_ONE).encode()).hexdigest()
+
+    assert PUBLISHED[FIVE_THREE_ONE.revision] == digest
+
+
 def test_the_days_are_press_deadlift_bench_squat_with_one_lift_each() -> None:
     assert tuple(session.tracks for session in FIVE_THREE_ONE.sessions) == tuple(
         (lift,) for lift in LIFTS
     )
     assert tuple(TRACKS[lift].lift for lift in LIFTS) == LIFTS
+    assert [session.name for session in FIVE_THREE_ONE.sessions] == [
+        "Overhead press",
+        "Deadlift",
+        "Bench press",
+        "Squat",
+    ]
 
 
 @pytest.mark.parametrize("lift", LIFTS)
@@ -78,7 +97,14 @@ def test_the_deload_week_has_no_warm_up_and_no_supplemental_work() -> None:
 
 
 def test_no_supplemental_work_is_the_default_and_adds_no_sets() -> None:
-    assert FIVE_THREE_ONE.supplementals[0] == "none"
+    assert FIVE_THREE_ONE.supplementals == (
+        "none",
+        "bbb_50",
+        "bbb_60",
+        "bbb_70",
+        "fsl",
+        "fsl_amrap",
+    )
     assert all(sets_of(number, "none") == () for number in LOADING_WEEKS)
 
 
@@ -112,7 +138,7 @@ def test_every_variant_a_week_offers_is_one_the_program_names() -> None:
     ],
 )
 def test_the_increments_match_section_6_1(lift: str, kg: str, lb: int) -> None:
-    assert set(TRACKS[lift].increments) == {Weight.of(kg, Unit.KG), Weight.of(lb, Unit.LB)}
+    assert set(TRACKS[lift].increments) == {Weight(kg, Unit.KG), Weight(lb, Unit.LB)}
 
 
 def test_progression_adds_one_increment_drops_ten_percent_or_holds() -> None:
@@ -126,7 +152,7 @@ def test_progression_adds_one_increment_drops_ten_percent_or_holds() -> None:
 def test_the_training_max_is_90_percent_by_default_on_a_half_kilo_or_one_pound_grid() -> None:
     rule = FIVE_THREE_ONE.training_max
     assert rule.ratios == (90, 85)
-    assert set(rule.grid) == {Weight.of("0.5", Unit.KG), Weight.of(1, Unit.LB)}
+    assert set(rule.grid) == {Weight("0.5", Unit.KG), Weight(1, Unit.LB)}
     assert (rule.estimate_max_reps, rule.single_rep_is_tested) == (10, True)
 
 
@@ -135,24 +161,29 @@ def test_completion_follows_the_recommendations_of_section_8_3() -> None:
         missed_reps_advance=True,
         lighter=Lighter.HOLD,
         supplemental_required=False,
-        tolerance_kg=Decimal("0.1"),
+        tolerance=Weight("0.1", Unit.KG),
     )
-    assert FIVE_THREE_ONE.warmup_by_default is True
+
+
+def test_the_warm_up_is_a_preference_that_starts_on() -> None:
+    assert FIVE_THREE_ONE.warmup is WarmupRule.DEFAULT_ON
 
 
 def test_a_state_can_hold_the_last_row_of_section_11_2() -> None:
     def kg(amount: str) -> Weight:
-        return Weight.of(amount, Unit.KG)
+        return Weight(amount, Unit.KG)
 
     def track(
         slug: str, tm: str, line: str, cycle: int, week: int, *results: WeekResult
     ) -> TrackState:
         opened = datetime(2026, 1, 22, tzinfo=UTC)
-        return TrackState(slug, Explained(kg(tm), line), cycle, 1, week, results, opened, kg(tm))
+        training_max = Explained(kg(tm), line)
+        return TrackState(TrackSlug(slug), training_max, cycle, 1, week, results, opened, kg(tm))
 
-    missed = QuotedSet(kg("80"), reps=3, prescribed_reps=5)
+    missed = QuotedSet(position=3, weight=kg("80"), reps=3, prescribed_reps=5)
     state = ProgramState(
         FIVE_THREE_ONE.slug,
+        FIVE_THREE_ONE.revision,
         (
             track(
                 "overhead_press",
@@ -191,3 +222,6 @@ def test_a_state_can_hold_the_last_row_of_section_11_2() -> None:
 
     assert [(t.cycle, t.week) for t in state.tracks] == [(2, 1), (1, 2), (1, 2), (1, 3)]
     assert tuple(t.track for t in state.tracks) == LIFTS
+    assert state.track(TrackSlug("squat")).results[1].outcome is Outcome.SKIPPED
+    reordered = ProgramState(state.program, state.revision, state.tracks[::-1])
+    assert reordered.track(TrackSlug("squat")) == state.track(TrackSlug("squat"))

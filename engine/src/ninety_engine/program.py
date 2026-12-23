@@ -3,10 +3,15 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from decimal import Decimal
 from enum import Enum
+from typing import Literal, NewType
 
-from ninety_engine.weights import Weight
+from ninety_engine.weights import Unit, Weight
+
+SessionSlug = NewType("SessionSlug", str)
+TrackSlug = NewType("TrackSlug", str)
+# Names the exercise; the server maps it to an exercise in Hevy.
+LiftSlug = NewType("LiftSlug", str)
 
 
 @dataclass(frozen=True)
@@ -42,12 +47,15 @@ class Week:
 class Keep:
     """The training max is unchanged."""
 
+    kind: Literal["keep"] = "keep"
+
 
 @dataclass(frozen=True)
 class AddIncrements:
     """`TM + count x the track's increment`, not floored to the grid. `count` may be negative."""
 
     count: int
+    kind: Literal["add_increments"] = "add_increments"
 
 
 @dataclass(frozen=True)
@@ -55,6 +63,7 @@ class ScaleTo:
     """`floor_tm(TM x percent / 100)`."""
 
     percent: int
+    kind: Literal["scale_to"] = "scale_to"
 
 
 @dataclass(frozen=True)
@@ -63,6 +72,7 @@ class Reestimate:
     (D10 option a). Where section 6.2 leaves that undefined, `ScaleTo(fallback_percent)`."""
 
     fallback_percent: int
+    kind: Literal["reestimate"] = "reestimate"
 
 
 @dataclass(frozen=True)
@@ -70,8 +80,10 @@ class FromFirstStage:
     """`count` increments above the training max the track last held in its first stage."""
 
     count: int
+    kind: Literal["from_first_stage"] = "from_first_stage"
 
 
+# Every member carries its `kind`, so an encoded change names its rule and not only its fields.
 type TmChange = Keep | AddIncrements | ScaleTo | Reestimate | FromFirstStage
 
 
@@ -115,8 +127,8 @@ class Track:
     """One progression: a lift with its own training max and position. A lift trained at two
     intensities is two tracks."""
 
-    slug: str
-    lift: str
+    slug: TrackSlug
+    lift: LiftSlug
     name: str
     increments: tuple[Weight, ...]
     stages: tuple[Stage, ...]
@@ -124,10 +136,12 @@ class Track:
 
 @dataclass(frozen=True)
 class Session:
-    """One routine: the tracks trained together, in order. A track belongs to one session."""
+    """One routine, called `name`: the tracks trained together, in order. A track belongs to
+    one session."""
 
-    slug: str
-    tracks: tuple[str, ...]
+    slug: SessionSlug
+    name: str
+    tracks: tuple[TrackSlug, ...]
 
 
 @dataclass(frozen=True)
@@ -141,6 +155,9 @@ class TrainingMaxRule:
     # D3: the most reps an estimate accepts (`None` for any), and whether one rep is a tested 1RM.
     estimate_max_reps: int | None = 10
     single_rep_is_tested: bool = True
+
+
+LOGGING_TOLERANCE = Weight("0.1", Unit.KG)
 
 
 class Lighter(Enum):
@@ -158,18 +175,33 @@ class CompletionRule:
     missed_reps_advance: bool = True
     lighter: Lighter = Lighter.HOLD
     supplemental_required: bool = False
-    tolerance_kg: Decimal = Decimal("0.1")
+    # How far below its prescription a logged weight may be; in kilograms, as logged.
+    tolerance: Weight = LOGGING_TOLERANCE
+
+
+class WarmupRule(Enum):
+    """Whether the warm-up sets of a week are planned (D6). `ALWAYS` refuses a preference
+    that turns them off; a program with no warm-up has none in its weeks."""
+
+    ALWAYS = "always"
+    DEFAULT_ON = "default_on"
+    DEFAULT_OFF = "default_off"
 
 
 @dataclass(frozen=True)
 class ProgramDefinition:
     """Everything the core knows about a program. Sessions are in day order; the first entry
-    of `supplementals` is the default variant, and a variant no week mentions adds no sets."""
+    of `supplementals` is the default variant, and a variant no week mentions adds no sets.
+
+    A state is written under one `revision` and the core refuses it under another, because a
+    workout is judged against the plan this definition gave. Changing any value of a
+    published definition therefore needs a new revision, and a migration of stored states."""
 
     slug: str
+    revision: int
     tracks: tuple[Track, ...]
     sessions: tuple[Session, ...]
     training_max: TrainingMaxRule
     completion: CompletionRule
     supplementals: tuple[str, ...]
-    warmup_by_default: bool
+    warmup: WarmupRule

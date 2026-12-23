@@ -1,6 +1,6 @@
 """Checks a definition and preferences before the core trusts them."""
 
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from dataclasses import dataclass
 
 from ninety_engine.prefs import UserPrefs
@@ -14,6 +14,7 @@ from ninety_engine.program import (
     StageMove,
     Step,
     Track,
+    WarmupRule,
 )
 from ninety_engine.weights import Unit, Weight
 
@@ -44,8 +45,10 @@ def _program_problems(program: ProgramDefinition) -> Iterator[Problem]:
         yield Problem("training_max.grid", "needs at most one positive weight per unit")
     if rule.estimate_max_reps is not None and rule.estimate_max_reps < 2:
         yield Problem("training_max.estimate_max_reps", "is 2 or more, or None")
-    if program.completion.tolerance_kg < 0:
-        yield Problem("completion.tolerance_kg", "is zero or more")
+    if program.completion.tolerance.unit is not Unit.KG:
+        yield Problem("completion.tolerance", "is in kilograms, like a logged weight")
+    if program.revision < 1:
+        yield Problem("revision", "counts from 1")
     if not program.supplementals or _repeats(program.supplementals):
         yield Problem("supplementals", "needs at least one variant, each named once")
     slugs = [track.slug for track in program.tracks]
@@ -104,7 +107,8 @@ def _step_is_valid(step: Step, *, is_last: bool) -> bool:
 
 
 def _is_valid(sets: Prescription) -> bool:
-    return 1 <= sets.percent <= 100 and sets.reps >= 1 and sets.times >= 1
+    whole = all(type(number) is int for number in (sets.percent, sets.reps, sets.times))
+    return whole and 1 <= sets.percent <= 100 and sets.reps >= 1 and sets.times >= 1
 
 
 def _one_per_unit(weights: tuple[Weight, ...], *, required: bool) -> bool:
@@ -113,7 +117,7 @@ def _one_per_unit(weights: tuple[Weight, ...], *, required: bool) -> bool:
     return covered and not _repeats(units) and all(weight.amount > 0 for weight in weights)
 
 
-def _repeats(items: list[str] | tuple[str, ...] | list[Unit]) -> bool:
+def _repeats(items: Collection[object]) -> bool:
     return len(set(items)) != len(items)
 
 
@@ -131,5 +135,7 @@ def _prefs_problems(program: ProgramDefinition, prefs: UserPrefs) -> Iterator[Pr
         yield Problem("plates", "a counted plate has at least one pair")
     if prefs.tm_ratio not in program.training_max.ratios:
         yield Problem("tm_ratio", "is not a ratio this program offers")
+    if program.warmup is WarmupRule.ALWAYS and not prefs.warmup:
+        yield Problem("warmup", "cannot be turned off in this program")
     if prefs.supplemental not in program.supplementals:
         yield Problem("supplemental", "is not a variant this program offers")

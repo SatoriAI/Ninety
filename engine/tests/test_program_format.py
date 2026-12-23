@@ -3,31 +3,38 @@
 It differs from 5/3/1 on purpose: several tracks in a session, one lift in two tracks, a
 one-week cycle that adds weight every session, and failures that change the set scheme."""
 
-from dataclasses import replace
+from dataclasses import asdict, replace
 
+import pytest
+
+from ninety_engine.prefs import Plate, UserPrefs
 from ninety_engine.program import (
     AddIncrements,
     CompletionRule,
     FromFirstStage,
     Keep,
+    LiftSlug,
     Prescription,
     ProgramDefinition,
     Progression,
     Reestimate,
     ScaleTo,
     Session,
+    SessionSlug,
     Stage,
     StageMove,
     Step,
     Track,
+    TrackSlug,
     TrainingMaxRule,
+    WarmupRule,
     Week,
 )
-from ninety_engine.validating import validate_program
+from ninety_engine.validating import validate_prefs, validate_program
 from ninety_engine.weights import Unit, Weight
 
-SMALL = (Weight.of("2.5", Unit.KG), Weight.of(5, Unit.LB))
-BIG = (Weight.of(5, Unit.KG), Weight.of(10, Unit.LB))
+SMALL = (Weight("2.5", Unit.KG), Weight(5, Unit.LB))
+BIG = (Weight(5, Unit.KG), Weight(10, Unit.LB))
 ADD = Step(AddIncrements(1))
 HOLD = Step(Keep())
 NEXT_SCHEME = Step(Keep(), StageMove.NEXT)
@@ -64,18 +71,22 @@ DAYS = {
 }
 GZCLP = ProgramDefinition(
     slug="gzclp",
+    revision=1,
     tracks=tuple(
-        Track(f"{day}_{lift}", lift, lift, increments, stages)
+        Track(TrackSlug(f"{day}_{lift}"), LiftSlug(lift), lift, increments, stages)
         for day, lifts in DAYS.items()
         for lift, increments, stages in lifts
     ),
     sessions=tuple(
-        Session(day, tuple(f"{day}_{lift}" for lift, _, _ in lifts)) for day, lifts in DAYS.items()
+        Session(
+            SessionSlug(day), day.upper(), tuple(TrackSlug(f"{day}_{lift}") for lift, _, _ in lifts)
+        )
+        for day, lifts in DAYS.items()
     ),
     training_max=TrainingMaxRule(ratios=(100,), grid=()),
     completion=CompletionRule(),
     supplementals=("none",),
-    warmup_by_default=False,
+    warmup=WarmupRule.DEFAULT_OFF,
 )
 
 
@@ -104,7 +115,7 @@ def test_a_stage_that_moves_past_the_last_stage_is_a_problem() -> None:
 
 def test_one_lift_twice_in_a_session_is_a_problem() -> None:
     a1, *others = GZCLP.sessions
-    doubled = replace(a1, tracks=(*a1.tracks, "a2_squat"))
+    doubled = replace(a1, tracks=(*a1.tracks, TrackSlug("a2_squat")))
     a2 = replace(others[1], tracks=others[1].tracks[:1] + others[1].tracks[2:])
 
     problems = validate_program(replace(GZCLP, sessions=(doubled, others[0], a2, others[2])))
@@ -119,3 +130,52 @@ def test_every_option_for_a_missed_cycle_is_a_value_of_the_same_field() -> None:
         option = replace(squat, stages=(*squat.stages[:2], stage))
 
         assert validate_program(replace(GZCLP, tracks=(option, *GZCLP.tracks[1:]))) == ()
+
+
+def test_two_changes_with_the_same_fields_stay_two_rules_when_written_as_data() -> None:
+    changes = (Keep(), AddIncrements(3), ScaleTo(90), Reestimate(90), FromFirstStage(3))
+
+    assert len({change.kind for change in changes}) == len(changes)
+    assert asdict(FromFirstStage(3)) != asdict(AddIncrements(3))
+
+
+def problems_of(program: ProgramDefinition) -> list[str]:
+    return [problem.where for problem in validate_program(program)]
+
+
+def test_a_tolerance_in_pounds_is_a_problem() -> None:
+    rule = CompletionRule(tolerance=Weight("0.1", Unit.LB))
+
+    assert problems_of(replace(GZCLP, completion=rule)) == ["completion.tolerance"]
+
+
+def test_a_tolerance_is_a_weight_and_never_a_bare_number() -> None:
+    with pytest.raises(TypeError):
+        CompletionRule(tolerance=Weight(0.1, Unit.KG))  # type: ignore[arg-type]
+
+
+def test_a_revision_below_one_is_a_problem() -> None:
+    assert problems_of(replace(GZCLP, revision=0)) == ["revision"]
+
+
+def test_a_percentage_that_is_not_a_whole_number_is_a_problem() -> None:
+    week = Week((Prescription(65.5, 5),))  # type: ignore[arg-type]
+    squat = replace(GZCLP.tracks[0], stages=(replace(T1[0], weeks=(week,)), *T1[1:]))
+
+    assert problems_of(replace(GZCLP, tracks=(squat, *GZCLP.tracks[1:]))) == [
+        "tracks.a1_squat.stages.1.weeks.1"
+    ]
+
+
+def test_a_program_that_always_warms_up_refuses_a_preference_that_turns_it_off() -> None:
+    prefs = UserPrefs(
+        bar=Weight(20, Unit.KG),
+        plates=(Plate(Weight(10, Unit.KG)),),
+        tm_ratio=100,
+        supplemental="none",
+        warmup=False,
+    )
+
+    assert validate_prefs(GZCLP, prefs) == ()
+    always = validate_prefs(replace(GZCLP, warmup=WarmupRule.ALWAYS), prefs)
+    assert [problem.where for problem in always] == ["warmup"]

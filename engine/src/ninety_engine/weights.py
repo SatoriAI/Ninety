@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from decimal import Decimal
 from enum import Enum
+
+# Plain digits with an optional fraction: no sign, exponent, underscore, NaN or infinity.
+_PLAIN_DECIMAL = re.compile(r"[0-9]+(\.[0-9]+)?", re.ASCII)
 
 
 class Unit(Enum):
@@ -12,25 +16,30 @@ class Unit(Enum):
     LB = "lb"
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, init=False)
 class Weight:
-    """A finite amount, zero or more, in one unit. Build it with `Weight.of`."""
+    """An amount, zero or more, in one unit: `Weight("82.5", Unit.KG)`.
+
+    It is built from a string of plain digits or a non-negative integer and from nothing else.
+    A `Decimal` is refused too, because `Decimal(0.1)` carries a float's error and cannot be
+    told from an exact value afterwards. JSON is therefore read as strings, never as numbers."""
 
     amount: Decimal
     unit: Unit
 
-    def __post_init__(self) -> None:
-        if not isinstance(self.amount, Decimal) or not isinstance(self.unit, Unit):
-            raise TypeError("A weight is a Decimal amount with a Unit")
-        if not self.amount.is_finite() or self.amount < 0:
-            raise ValueError(f"A weight is a finite number, zero or more, not {self.amount}")
-
-    @classmethod
-    def of(cls, amount: str | int, unit: Unit) -> Weight:
-        # Decimal(0.1) succeeds and carries the binary error with it, so a float is refused here.
-        if isinstance(amount, bool) or not isinstance(amount, (str, int)):
+    def __init__(self, amount: str | int, unit: Unit) -> None:
+        if not isinstance(unit, Unit):
+            raise TypeError(f"A weight needs a Unit, not {unit!r}")
+        if type(amount) is int and amount >= 0:
+            exact = Decimal(amount)
+        elif type(amount) is str and _PLAIN_DECIMAL.fullmatch(amount):
+            exact = Decimal(amount)
+        elif isinstance(amount, (str, int)) and not isinstance(amount, bool):
+            raise ValueError(f"A weight is plain digits, zero or more, not {amount!r}")
+        else:
             raise TypeError(f"A weight is built from a string or an integer, not {amount!r}")
-        return cls(Decimal(amount), unit)
+        object.__setattr__(self, "amount", exact)
+        object.__setattr__(self, "unit", unit)
 
 
 @dataclass(frozen=True)
@@ -41,5 +50,7 @@ class Explained:
     explanation: str
 
     def __post_init__(self) -> None:
+        if not isinstance(self.weight, Weight) or not isinstance(self.explanation, str):
+            raise TypeError("An explained weight is a Weight with its line of text")
         if not self.explanation.strip():
             raise ValueError("A weight in a plan or a state needs its explanation")
