@@ -1,0 +1,88 @@
+# Architecture
+
+Status: starting defaults, December 2026. Technology and version choices below hold until a decision in `docs/DECISIONS.md` replaces them. Code conventions come from `docs/CONVENTIONS.md`.
+
+## Overview
+
+One small Python service with a single engine and a single API. The Expo app and the MCP server are thin layers over that API. Hevy stays the only place where the user trains.
+
+```
+Hevy app ──workout.created──▶ webhook ──▶ queue + worker ──▶ engine
+   ▲                                                           │
+   └──── Hevy API (PUT routines) ◀── Hevy adapter ◀────────────┘
+                                          │
+                    Postgres: program state, tokens, change log
+                                          ▲
+              REST API ◀── Expo app (web, iOS, Android)
+              /mcp     ◀── the user's AI assistant
+```
+
+## Engine (`engine/`)
+
+A pure library: no network, no database, no clock. It takes a program definition, the program state and a workout result, and returns the new state, the routine plans and the explanations.
+
+```python
+def plan_week(program: ProgramDefinition, state: ProgramState, prefs: UserPrefs) -> list[RoutinePlan]: ...
+def advance(program: ProgramDefinition, state: ProgramState, result: WorkoutResult) -> Advance: ...
+# Advance = (new_state, routine_plans, explanations, advanced: bool)
+```
+
+- Programs are declarative definitions (data), interpreted by one core. Adding a program must not require changes to the core.
+- Weights are computed without floating point (`Decimal` or integer grams) and rounded to the plates the user has, in kg and lb.
+- Every number in a plan carries an explanation generated together with it, for example `TM 100 kg x 85% = 85 kg`.
+- The exact program rules live in `docs/RULES-531.md` and `docs/RULES-GZCLP.md`. The engine implements those documents and nothing else.
+- Tests: unit tests on cases taken from the original spreadsheets, plus property-based tests (Hypothesis). Example invariants: every weight is a multiple of the smallest step; a higher training max never gives a lower weight; processing the same workout twice gives the same state; a partial workout returns `advanced = False`.
+
+## Backend (`server/`)
+
+- **FastAPI and Postgres.**
+- **Contract:** `server/openapi.yaml` is the source of truth. CI checks that the FastAPI app matches it and generates the TypeScript client.
+- **Hevy adapter (`server/hevy/`):** OAuth, token refresh serialized per user (the refresh token is single-use, so two parallel refreshes invalidate the session), retry on 429, mapping lifts to `exercise_template_id`, routine writes with `PUT`.
+- **Webhook:** verify the signature on the raw body, answer 200 in under 5 seconds, enqueue. Idempotent on the workout ID because Hevy retries delivery. Raw requests are recorded on staging for replay.
+- **Queue and worker:** the simplest thing that works, preferably on Postgres, with no extra infrastructure.
+- **Change log and undo:** every write to Hevy has a record with the routine and program state before and after. Undo restores both from the record.
+- **Ownership:** IDs of the folder and routines created by Ninety are stored; every write checks them first.
+- **Dry-run mode:** recalculate from a past workout or a recorded webhook request and return the proposal without writing to Hevy. Used for testing and for "recalculate now" previews.
+- **Demo mode:** a user with no history gets sample training maxes and can walk the whole path.
+- **Preview without login:** program, training max and a generated week with the calculation, with no Hevy account involved.
+- **Account deletion:** removes tokens, program state and the change log.
+
+## App (`app/`)
+
+- Expo with Expo Router and TypeScript: one codebase for web, iOS and Android. Web is the first target and must be comfortable in a phone browser. Native builds come later.
+- As of December 2026 the stable Expo SDK is 58; SDK 59 is in beta. Build on 58 and do not migrate before submission.
+- Login: the app opens the system browser, the backend runs OAuth with Hevy, and the app returns with a Ninety session token.
+- Screens: onboarding (program, training max, units, plates), week preview, proposed changes after a workout, change log with undo, settings (automatic mode, MCP writes, delete account and data).
+- Push notifications (Expo Notifications) arrive with the native builds.
+
+## MCP server (`server/mcp/`, path `/mcp`)
+
+- Official MCP Python SDK, Streamable HTTP transport, same service as the REST API.
+- Read the current specification before writing code. As of December 2026 the latest stable revision is 2026-07-28: no protocol-level sessions, no `initialize` handshake, Dynamic Client Registration deprecated. The server is stateless.
+- Authorization per the specification: the server is a resource server with Protected Resource Metadata (RFC 9728); tokens are issued by our backend, which delegates user login to Hevy.
+- Which revision and which client registration method Claude and ChatGPT support today is checked in a spike before the authorization is built. The result is recorded in `docs/DECISIONS.md`.
+- The server has no model of its own. The user's own assistant answers.
+
+| Tool | Kind | Returns |
+| --- | --- | --- |
+| `get_program` | read | Current program, training maxes, week of the cycle |
+| `preview_next_session` | read | The next session with weights and the calculation |
+| `explain_weight` | read | Where one specific weight comes from |
+| `list_changes` | read | The change log |
+| `propose_training_max` | read | A training max change as a proposal with the routine diff; writes nothing |
+| `apply_change` | write | Applies a previously prepared proposal |
+| `undo_last_change` | write | Reverts the last change |
+
+Read tools carry `readOnlyHint`. Write tools carry `destructiveHint`, apply only a proposal prepared earlier and go through the same path as the app. The user can switch MCP writes off in the app settings.
+
+Fallback if remote authorization costs too much time: a local stdio server with a key generated in the app, documented in the README.
+
+## Hosting
+
+Railway or Fly.io, own domain, HTTPS, public addresses for the webhook and `/mcp`. `main` deploys automatically to staging.
+
+CI on every pull request: engine tests, backend tests, lint, type checks, secret scan, contract check, web build.
+
+## Privacy
+
+Minimal OAuth scopes: `read-workout`, `read-routine`, `modify-routine`, `read-exercise`. The privacy page states what is stored, where and for how long, and that data returned by MCP tools goes to the assistant the user connected.
