@@ -43,9 +43,9 @@ Uzupełniona 23.12 z odpowiedzi Dawida: testu technicznego nie było; Hevy Pro j
 | 006 | Robocza strona prywatności `/privacy` | D/G | Opus | **scalone** 23.12, PR #7, `Review 2/3: APPROVED`, CI zielone na 7d3cc05. Zostają 3 pola PLACEHOLDER dla Dawida i sugestia: przełącznik zapisów MCP a `propose_training_max` |
 | - | Przeróbka `RULES-531` na postęp per bój (D15) | A | Opus | gotowe, na `main` (467 linii; 20 decyzji nadal czeka na Dawida; 268 sprawdzeń liczb, dwie niezależne implementacje) |
 | 007 | Typy silnika i definicja 5/3/1 jako dane | A | **Fable** | **scalone** 23.12, PR #9, `Review 2/3: APPROVED` (critical-reviewer), CI zielone na cf46298. Typy ZAMROŻONE (wpis w `docs/DECISIONS.md`) |
-| 008 | Arytmetyka ciężarów, zaokrąglanie, pomocnicze TM (`briefs/008-weight-arithmetic.md`) | A | Opus | w toku; review: critical-reviewer (Fable) |
-| 009 | Walidacja stanu, domyślne preferencje, kodek JSON, README silnika (`briefs/009-engine-validation-codec.md`) | A | Opus | w toku |
-| 010 | Odbiornik webhooka zapisujący surowe żądania, migracja 0002 (`briefs/010-webhook-receiver.md`) | C | Opus | w toku |
+| 008 | Arytmetyka ciężarów, zaokrąglanie, pomocnicze TM | A | Opus | PR #12 (840 linii, 630 to testy z tabelami; wyjątek przyjęty), CI zielone; `Review 1/3` u critical-reviewer (Fable) w toku |
+| 009 | Walidacja stanu, domyślne preferencje, README silnika | A | Opus | PR #11 (670 linii, 445 to testy), CI zielone; review 1/3 w toku. Kodek JSON wydzielony do zadania 013 |
+| 010 | Odbiornik webhooka, migracja 0002 | C | Opus | PR #10, `Review 1/3: CHANGES REQUESTED` (critical-reviewer, Fable): wartości wierszy w logach błędów bazy; sesja użyta po zakończeniu żądania. Autor poprawia, potem runda 2 |
 
 `docs/CONVENTIONS.md` i `docs/DECISIONS.md` napisane przez CTO, commit lokalny na `main`.
 
@@ -70,7 +70,7 @@ Brak.
 
 ## Licznik Fable
 
-Zadania zlecone: 15. Na Fable: 2 (projekt typów, review typów). Review 008 będzie trzecim.
+Zadania zlecone: 18 (z review). Na Fable: 4 (projekt typów, review typów, review webhooka, review arytmetyki).
 
 ## Odpowiedzi Dawida 23.12 (wieczór)
 
