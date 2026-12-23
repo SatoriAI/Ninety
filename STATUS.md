@@ -42,7 +42,7 @@ Uzupełniona 23.12 z odpowiedzi Dawida: testu technicznego nie było; Hevy Pro j
 | 005 | Jedna usługa do wdrożenia: Dockerfile, serwer podaje zbudowaną aplikację | B/C | Opus | **scalone** 23.12, PR #8, `Review 1/3: APPROVED`, CI zielone (7 zadań) |
 | 006 | Robocza strona prywatności `/privacy` | D/G | Opus | **scalone** 23.12, PR #7, `Review 2/3: APPROVED`, CI zielone na 7d3cc05. Zostają 3 pola PLACEHOLDER dla Dawida i sugestia: przełącznik zapisów MCP a `propose_training_max` |
 | - | Przeróbka `RULES-531` na postęp per bój (D15) | A | Opus | gotowe, na `main` (467 linii; 20 decyzji nadal czeka na Dawida; 268 sprawdzeń liczb, dwie niezależne implementacje) |
-| 007 | Typy silnika i definicja 5/3/1 jako dane | A | **Fable** | PR #9 gotowy (1113 linii, wyjątek od limitu), CI zielone; `Review 1/3` u `critical-reviewer` (Fable) w toku. Po scaleniu: 007b (testy walidacji, README, domyślne preferencje) |
+| 007 | Typy silnika i definicja 5/3/1 jako dane | A | **Fable** | PR #9, `Review 1/3: CHANGES REQUESTED` (5 blokujących: float w tolerancji i `Explained`; D10a/D17b/D6a nie są zmianą wartości; kontrakt `Advance` przy edycji TM; brak rewizji definicji w stanie; nietestowane zabezpieczenia i stałe). Autor poprawia; decyzja CTO: rewizja przyjęta, do tego tagowana unia `TmChange`, tory po slugu, nazwa sesji. Potem runda 2 |
 
 `docs/CONVENTIONS.md` i `docs/DECISIONS.md` napisane przez CTO, commit lokalny na `main`.
 
