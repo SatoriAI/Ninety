@@ -1,0 +1,44 @@
+"""Encryption of Hevy tokens before they are stored."""
+
+import json
+import os
+from dataclasses import dataclass
+from hashlib import sha256
+
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from pydantic import SecretStr
+
+from server.hevy.oauth import HevyTokens
+
+KEY_BYTES = 32
+NONCE_BYTES = 12
+
+
+@dataclass(frozen=True)
+class SealedTokens:
+    # Which key opens them, so that a second key can be introduced beside this one.
+    key_id: str
+    ciphertext: bytes
+
+
+class TokenSealer:
+    """AES-256-GCM. The Hevy user ID is authenticated with the tokens, so a ciphertext copied to
+    the row of another user does not open."""
+
+    def __init__(self, key: bytes) -> None:
+        if len(key) != KEY_BYTES:
+            raise ValueError(f"The token encryption key must be {KEY_BYTES} bytes long")
+        self._cipher = AESGCM(key)
+        self._key_id = sha256(b"ninety token key" + key).hexdigest()[:16]
+
+    def seal(self, tokens: HevyTokens, hevy_user_id: str) -> SealedTokens:
+        plain = json.dumps([tokens.access.get_secret_value(), tokens.refresh.get_secret_value()])
+        nonce = os.urandom(NONCE_BYTES)
+        sealed = self._cipher.encrypt(nonce, plain.encode(), hevy_user_id.encode())
+        return SealedTokens(self._key_id, nonce + sealed)
+
+    def open(self, sealed: SealedTokens, hevy_user_id: str) -> HevyTokens:
+        """Raises `InvalidTag` for another key, another user or a changed ciphertext."""
+        nonce, body = sealed.ciphertext[:NONCE_BYTES], sealed.ciphertext[NONCE_BYTES:]
+        access, refresh = json.loads(self._cipher.decrypt(nonce, body, hevy_user_id.encode()))
+        return HevyTokens(SecretStr(access), SecretStr(refresh))

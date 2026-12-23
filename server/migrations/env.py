@@ -4,9 +4,10 @@ from alembic import context
 from sqlalchemy import NullPool, create_engine
 
 from server.config.settings import Settings
-from server.domain.base import Base
 
-# Imported for the tables they declare: a model that is not listed here is invisible to Alembic.
+# The models are imported for the tables they declare: one not listed is invisible to Alembic.
+from server.domain.accounts import models as accounts  # noqa: F401
+from server.domain.base import Base
 from server.domain.webhooks import models as webhooks  # noqa: F401
 
 logging.basicConfig(level=logging.INFO)
