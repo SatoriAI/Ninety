@@ -2,6 +2,14 @@
 
 One dated entry per decision: the decision, why, and what was rejected. Newest first.
 
+## 2026-12-23: The engine types are frozen
+
+The types in `engine/src/ninety_engine/` (`weights`, `program`, `prefs`, `state`, `plans`) and the signatures in `core` are the contract the core, the server and the tests are written against. Changing a field, a member or a signature is its own pull request with an entry here. Not a change of shape, and so allowed in ordinary tasks: function bodies, methods on `Weight` for exact arithmetic (each returning a `Weight` through one private constructor that takes a finite, non-negative `Decimal`), validation, an engine-owned JSON codec, and tests.
+
+A definition carries a `revision` and a state records the revision it was written under. Changing any value of a published definition, or any arithmetic that changes a plan, needs a new revision and a migration of stored states; the core refuses a state written under another revision. A test pins the content of `FIVE_THREE_ONE` at its revision: when it fails after a real change of value, bump the revision; when it fails after a change of spelling only (a renamed or reordered field), re-pin without a bump.
+
+Known limits of the program format, recorded instead of solved: a rule that adds weight when the total reps of a session reach a number (GZCLP T3), and more than one bar or plate set in one program.
+
 ## 2026-12-23: Recorded webhook requests live for 14 days
 
 The webhook receiver keeps each raw request (headers without credentials, and the body, which carries a workout ID and a user ID) so that a delivery can be replayed while the loop is being built and debugged. A recording is deleted after 14 days and when its user disconnects. The privacy page discloses it. Rejected: keeping recordings indefinitely, and not recording at all, which would leave a failed delivery impossible to reproduce.
