@@ -50,7 +50,8 @@ Uzupełniona 23.12 z odpowiedzi Dawida: testu technicznego nie było; Hevy Pro j
 | 014 | Pierwsza pełna wersja `server/openapi.yaml` (30 operacji) + kontrola kontraktu na czas budowy | C | **Fable** | **scalone** 23.12, PR #15, `Review 3/3: APPROVED` (trzy rundy, limit wykorzystany, bez otwartych uwag), CI zielone na 52da578. Kontrakt ZAMROŻONY (wpis w `docs/DECISIONS.md`). CTO przeczytał `docs/API.md` w całości i zarys kontraktu (operacje, zabezpieczenia, schematy), nie każdą linię 2342-liniowego YAML-a |
 | 015 | `plan` i `initial_state` w silniku | A | Opus | PR #16 (źródło +149, testy +578), CI zielone na aef3d36; `Review 1/3` u critical-reviewer (Fable) w toku. Do decyzji: brzmienie notatki dla FSL AMRAP i etykieta zestawów uzupełniających |
 | 016 | Tekst strony prywatności wg kontraktu + własny port testów przeglądarkowych | D/G | Opus | **scalone** 23.12, PR #17, `Review 2/3: APPROVED`, CI zielone na 28d97a6. Do sprawdzenia przez Dawida w aplikacji Hevy: ekran połączonych aplikacji. Sugestie na później: "can never change your settings" a preferencje przez propozycję; czas życia tokenu asystenta |
-| 017 | Logowanie przez Hevy, konta i sesje na serwerze, migracja 0003 (`briefs/017-sign-in-and-sessions.md`) | B/C | Opus | w toku; do podziału na 017a/017b przez wykonawcę; review: critical-reviewer (Fable) |
+| 017a | Konta, tokeny Hevy szyfrowane (AES-256-GCM), klient OAuth Hevy (prawdziwy + zastępczy), migracja 0003 | B/C | Opus | PR #18 (1250 linii, 650 to testy), CI zielone na 1920043; `Review 1/3` u critical-reviewer (Fable) w toku |
+| 017b | Sześć operacji sesji, zależność uwierzytelniająca, limit zapytań, przejście lokalne | C | Opus | w toku, gałąź `task/017b-session-routes` na stosie 017a |
 | 010 | Odbiornik webhooka, migracja 0002 | C | Opus | **scalone** 23.12, PR #10, `Review 2/3: APPROVED` (critical-reviewer), CI zielone na 7e659f4 |
 
 `docs/CONVENTIONS.md` i `docs/DECISIONS.md` napisane przez CTO, commit lokalny na `main`.
@@ -76,7 +77,7 @@ Brak.
 
 ## Licznik Fable
 
-Zadania zlecone: 31 (z review). Na Fable: 6 (projekt typów, review typów, review webhooka, review arytmetyki, projekt kontraktu, review `plan`). To 20%: zgłoszone Dawidowi 23.12.
+Zadania zlecone: 33 (z review). Na Fable: 7 (projekt typów, review typów, review webhooka, review arytmetyki, projekt kontraktu, review `plan`, review 017a). To 21%: zgłoszone Dawidowi 23.12.
 
 ## Odpowiedzi Dawida 23.12 (wieczór)
 
@@ -121,6 +122,9 @@ Do rozstrzygnięcia w regułach przed implementacją cofania: czy zapis cofnięc
 ## Railway (stan 23.12)
 
 Usługa `Ninety-API` utworzona w Mark 0 / production (id 2a82a7d4-bab1-43c0-bcb8-d74c6eb31960), BEZ podłączonego źródła. Ustawione: `ENVIRONMENT=production`, `DATABASE_URL` jako referencja do zmiennych usługi Postgres z bazą `ninety`, Dockerfile `./Dockerfile`, komenda przed wdrożeniem `alembic -c server/alembic.ini upgrade head`, health check `/health`, restart ON_FAILURE x5, region europe-west4, prywatna nazwa `ninety-api`. Domeny jeszcze nie ma.
+Domena wygenerowana 23.12: `ninety-api-production-d299a995.up.railway.app` (usługa nadal bez źródła, nic nie wdrożone).
+Dla aplikacji OAuth w portalu Hevy: redirect URI `https://ninety-api-production-d299a995.up.railway.app/api/v1/auth/hevy/callback`, webhook `https://ninety-api-production-d299a995.up.railway.app/webhooks/hevy`, zakresy `read-workout`, `modify-routine`, `read-exercise`.
+Przed scaleniem 017b na `main` (albo przed pierwszym wdrożeniem po nim) na usłudze muszą istnieć: `HEVY_CLIENT_ID`, `HEVY_CLIENT_SECRET`, publiczny adres bazowy, `TOKEN_ENCRYPTION_KEY` (32 bajty, base64; generuje Dawid, nie trafia na czat). Bez nich usługa nie wystartuje.
 Czeka na: `CREATE DATABASE ninety;` od Dawida. Potem: podłączyć repo `SatoriAI/Ninety` (gałąź `main`), wygenerować domenę, sprawdzić `/health` i `/privacy`, podać Dawidowi redirect URI i adres webhooka.
 Do strony prywatności: region bazy to europe-west4 (Holandia); wolumen Postgresa ma kopie DAILY i WEEKLY (okres przechowywania kopii do ustalenia).
 
