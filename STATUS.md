@@ -39,10 +39,10 @@ Uzupełniona 23.12 z odpowiedzi Dawida: testu technicznego nie było; Hevy Pro j
 | 002 | Poprawki z review szkieletu | C | Opus | **scalone** 23.12, PR #3, `Review 1/3: APPROVED`, CI zielone na be4d815 |
 | 003 | Szkielet Expo w przeglądarce + zadanie `app` w CI | D | Opus | **scalone** 23.12, PR #4, `Review 1/3: APPROVED`, CI zielone na d9c024c (po wciągnięciu `main`) |
 | 004 | Test Playwright w bramce + sugestie z review #4 | D | Opus | **scalone** 23.12, PR #5, `Review 1/3: APPROVED`, CI zielone na 3f11402 |
-| 005 | Jedna usługa do wdrożenia: Dockerfile, serwer podaje zbudowaną aplikację | B/C | Opus | PR #8, CI zielone, review 1/3 w toku |
-| 006 | Robocza strona prywatności `/privacy` | D/G | Opus | PR #7, `Review 1/3: CHANGES REQUESTED` (3 blokujące: dziennik a dane treningowe, nagrania webhooka, test przewijania); autor poprawia, potem runda 2 |
+| 005 | Jedna usługa do wdrożenia: Dockerfile, serwer podaje zbudowaną aplikację | B/C | Opus | **scalone** 23.12, PR #8, `Review 1/3: APPROVED`, CI zielone (7 zadań) |
+| 006 | Robocza strona prywatności `/privacy` | D/G | Opus | PR #7, `Review 2/3: APPROVED`; `main` wciągnięty do gałęzi, czekam na CI, potem scalam |
 | - | Przeróbka `RULES-531` na postęp per bój (D15) | A | Opus | gotowe, na `main` (467 linii; 20 decyzji nadal czeka na Dawida; 268 sprawdzeń liczb, dwie niezależne implementacje) |
-| 007 | Typy silnika i definicja 5/3/1 jako dane | A | **Fable** | PR #9 w toku. Decyzja CTO 23.12: wyjątek od limitu 400 linii (ok. 1000; typy + testy tabel + program w kształcie GZCLP jako dowód), reszta (testy walidacji, README, domyślne preferencje) jako zadanie 007b po scaleniu. Review: `critical-reviewer` (Fable) |
+| 007 | Typy silnika i definicja 5/3/1 jako dane | A | **Fable** | PR #9 gotowy (1113 linii, wyjątek od limitu), CI zielone; `Review 1/3` u `critical-reviewer` (Fable) w toku. Po scaleniu: 007b (testy walidacji, README, domyślne preferencje) |
 
 `docs/CONVENTIONS.md` i `docs/DECISIONS.md` napisane przez CTO, commit lokalny na `main`.
 
@@ -67,7 +67,7 @@ Brak.
 
 ## Licznik Fable
 
-Zadania zlecone: 11. Na Fable: 1.
+Zadania zlecone: 12 (w tym review #9). Na Fable: 2 (projekt typów, review typów).
 
 ## Odpowiedzi Dawida 23.12 (wieczór)
 
@@ -78,8 +78,14 @@ Zadania zlecone: 11. Na Fable: 1.
 
 UWAGA przy pracy w Mark 0: to produkcja innych aplikacji. Nie ruszać cudzych usług ani wspólnych zmiennych. Slip stosuje `.railway/railway.ts` jako nazwaną część `slip`; nie dotyka zasobów, których nie zadeklarował.
 
+## Railway (stan 23.12)
+
+Usługa `Ninety-API` utworzona w Mark 0 / production (id 2a82a7d4-bab1-43c0-bcb8-d74c6eb31960), BEZ podłączonego źródła. Ustawione: `ENVIRONMENT=production`, `DATABASE_URL` jako referencja do zmiennych usługi Postgres z bazą `ninety`, Dockerfile `./Dockerfile`, komenda przed wdrożeniem `alembic -c server/alembic.ini upgrade head`, health check `/health`, restart ON_FAILURE x5, region europe-west4, prywatna nazwa `ninety-api`. Domeny jeszcze nie ma.
+Czeka na: `CREATE DATABASE ninety;` od Dawida. Potem: podłączyć repo `SatoriAI/Ninety` (gałąź `main`), wygenerować domenę, sprawdzić `/health` i `/privacy`, podać Dawidowi redirect URI i adres webhooka.
+Do strony prywatności: region bazy to europe-west4 (Holandia); wolumen Postgresa ma kopie DAILY i WEEKLY (okres przechowywania kopii do ustalenia).
+
 ## Następne trzy kroki
 
-1. Po raporcie o `RULES-531`: commit, lista decyzji do Dawida, zlecić typy silnika i `server/openapi.yaml` (Fable; review przez innego agenta).
-2. Review i scalenie 005 i 006. Potem utworzyć usługę `Ninety-API` w Mark 0 (z repo, gałąź `main`), ustawić zmienne, wygenerować domenę. Baza: decyzja Dawida 23.12, wspólny Postgres w Mark 0 (wersja 18; domyślna baza jest pusta, więc aplikacje mają osobne bazy). Potrzebna baza `ninety`: nie mam dostępu SQL, Dawid wykonuje `CREATE DATABASE ninety;` w zakładce Data usługi Postgres. `DATABASE_URL` usługi ustawić jako referencję do zmiennych Postgresa z nazwą bazy `ninety`, bez wpisywania hasła.
-3. Zadanie 007: odbiornik webhooka zapisujący surowe żądania (migracja 0002), po scaleniu 005.
+1. Scalić PR #7 po zielonym CI. Po review PR #9: poprawki albo scalenie; potem 007b i brief na `server/openapi.yaml` (Fable).
+2. Po utworzeniu bazy przez Dawida: pierwsze wdrożenie `Ninety-API`, domena, test ręczny `/health`.
+3. Zadanie 008: odbiornik webhooka zapisujący surowe żądania (migracja 0002, usuwanie po 14 dniach).
