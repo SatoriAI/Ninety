@@ -99,7 +99,7 @@ One variant is active for all four lifts and can be changed at any time (section
 | Variant | Sets | Weight |
 | --- | --- | --- |
 | `none` | - | - |
-| `bbb` | 5 x 10 | 50%, 60% or 70% of TM, the same in weeks 1-3 |
+| `bbb_50`, `bbb_60`, `bbb_70` | 5 x 10 | 50%, 60% or 70% of TM, the same in weeks 1-3. Three variants, so that a variant is one value from a closed set and carries no parameter |
 | `fsl` | 5 x 5 | Percentage of main set 1 that week: 65%, 70%, 75% |
 | `fsl_amrap` | 1 x 5+ | Same as `fsl` |
 
