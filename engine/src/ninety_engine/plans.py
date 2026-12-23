@@ -58,8 +58,8 @@ class Held(Enum):
 @dataclass(frozen=True)
 class Verdict:
     """What happened to one track: exactly one of `outcome` (it moved) and `held` is set.
-    `explanation` is the line for a training max change or for not moving, where section 9
-    defines one."""
+    `explanation` is the not-advanced line of section 9.1 for a held track that has one; the
+    line of a training max change is on the training max in the new state."""
 
     track: str
     outcome: Outcome | None

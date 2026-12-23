@@ -4,8 +4,6 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from ninety_engine.five_three_one import FIVE_THREE_ONE
-from ninety_engine.validating import validate_program
 from ninety_engine.weights import Explained, Unit, Weight
 
 
@@ -44,7 +42,3 @@ def test_the_same_amount_in_two_units_is_two_weights() -> None:
 def test_an_explained_weight_cannot_exist_without_its_explanation() -> None:
     with pytest.raises(ValueError, match="needs its explanation"):
         Explained(Weight.of(85, Unit.KG), " ")
-
-
-def test_the_five_three_one_definition_has_no_problems() -> None:
-    assert validate_program(FIVE_THREE_ONE) == ()

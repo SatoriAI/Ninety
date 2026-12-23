@@ -17,7 +17,8 @@ class Outcome(Enum):
 
 @dataclass(frozen=True)
 class QuotedSet:
-    """A logged set an explanation quotes: `2 of 3 reps at 85 kg`."""
+    """A logged set an explanation quotes: `2 of 3 reps at 85 kg`. The weight is kept as
+    logged, in kilograms, and converted only in the text (section 7.5)."""
 
     weight: Weight
     reps: int
@@ -26,8 +27,9 @@ class QuotedSet:
 
 @dataclass(frozen=True)
 class WeekResult:
-    """A week the track has left in this cycle. `amrap` is the last matched main set when it
-    was prescribed as AMRAP; `missed` is the first main set short of its reps."""
+    """A judged week the track has left in this cycle. `amrap` is the last matched main set
+    when it was prescribed as AMRAP; `missed` is the first main set short of its reps. A week
+    counted by hand, skipped, or cleared by a manual training max change has neither."""
 
     week: int
     outcome: Outcome
@@ -38,7 +40,7 @@ class WeekResult:
 @dataclass(frozen=True)
 class TrackState:
     """`cycle`, `stage` and `week` count from 1 and name the session the track does next.
-    `training_max` carries the line of its last change. A workout counts only if it started
+    `training_max` carries the line of its last change (section 9.2). A workout counts only if it started
     after `opened_at`, which must be timezone-aware (section 8.6)."""
 
     track: str

@@ -9,6 +9,7 @@ from ninety_engine.program import (
     FromFirstStage,
     Prescription,
     ProgramDefinition,
+    Reestimate,
     ScaleTo,
     StageMove,
     Step,
@@ -93,7 +94,7 @@ def _track_problems(program: ProgramDefinition, track: Track) -> Iterator[Proble
 
 def _step_is_valid(step: Step, *, is_last: bool) -> bool:
     match step.tm:
-        case ScaleTo(percent):
+        case ScaleTo(percent) | Reestimate(percent):
             amount_fits = 1 <= percent <= 100
         case AddIncrements(count) | FromFirstStage(count):
             amount_fits = count != 0

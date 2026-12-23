@@ -55,21 +55,27 @@ def count_anyway(
     at: datetime,
 ) -> Advance:
     """Move one track with the outcome the user chose for a workout that was held: `complete`
-    or `complete_missed` (section 8.3). `at` is that workout's start."""
+    or `complete_missed` (section 8.3). No logged set is stored. `at` is that workout's start."""
     raise NotImplementedError
 
 
 def set_training_max(
-    program: ProgramDefinition, state: ProgramState, prefs: UserPrefs, track: str, tm: Weight
+    program: ProgramDefinition,
+    state: ProgramState,
+    prefs: UserPrefs,
+    track: str,
+    tm: Weight | Explained,
 ) -> Advance:
-    """Replace one track's training max as entered, keeping its position; its earlier
-    `complete_missed` results in this cycle become `complete` (section 6.4)."""
+    """Replace one track's training max, keeping its position; its earlier `complete_missed`
+    results in this cycle become `complete` without sets (section 6.4). A `Weight` is taken
+    as entered and gets the manual-change line; an `Explained` from `training_max_from_1rm`
+    keeps its own line."""
     raise NotImplementedError
 
 
 def change_unit(program: ProgramDefinition, state: ProgramState, prefs: UserPrefs) -> Advance:
-    """Convert every training max to the unit of `prefs`, floored to the grid, keeping every
-    position, and plan every routine again (section 3.2)."""
+    """Convert every training max to the unit of `prefs`, floored to the grid without
+    dividing, keeping every position, and plan every routine again (section 3.2)."""
     raise NotImplementedError
 
 
@@ -91,7 +97,8 @@ def training_max_from_1rm(
 
 
 def direct_training_max(weight: Weight) -> Explained:
-    """A training max as entered: greater than 0, at most 2 decimal places, not rounded."""
+    """A training max as entered, with its line: greater than 0, at most 2 decimal places,
+    not rounded (sections 3.1 and 9.2)."""
     raise NotImplementedError
 
 

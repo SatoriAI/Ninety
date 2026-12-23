@@ -59,7 +59,10 @@ class ScaleTo:
 
 @dataclass(frozen=True)
 class Reestimate:
-    """`floor_tm(e1RM of the first missed set x ratio)` (D10 option a)."""
+    """`floor_tm(e1RM of the missed AMRAP set x ratio)`, never above the current training max
+    (D10 option a). Where section 6.2 leaves that undefined, `ScaleTo(fallback_percent)`."""
+
+    fallback_percent: int
 
 
 @dataclass(frozen=True)
