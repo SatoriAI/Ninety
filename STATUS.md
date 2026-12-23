@@ -41,7 +41,8 @@ Uzupełniona 23.12 z odpowiedzi Dawida: testu technicznego nie było; Hevy Pro j
 | 004 | Test Playwright w bramce + sugestie z review #4 | D | Opus | **scalone** 23.12, PR #5, `Review 1/3: APPROVED`, CI zielone na 3f11402 |
 | 005 | Jedna usługa do wdrożenia: Dockerfile, serwer podaje zbudowaną aplikację (`briefs/005-deployable-service.md`) | B/C | Opus | w toku |
 | 006 | Robocza strona prywatności `/privacy` (`briefs/006-privacy-page.md`) | D/G | Opus | w toku |
-| - | Przeróbka `RULES-531` na postęp per bój (D15) | A | Opus | w toku (wznowiony autor) |
+| - | Przeróbka `RULES-531` na postęp per bój (D15) | A | Opus | gotowe, na `main` (467 linii; 20 decyzji nadal czeka na Dawida; 268 sprawdzeń liczb, dwie niezależne implementacje) |
+| 007 | Typy silnika i definicja 5/3/1 jako dane (`briefs/007-engine-types.md`) | A | **Fable** | w toku; review zrobi `critical-reviewer` |
 
 `docs/CONVENTIONS.md` i `docs/DECISIONS.md` napisane przez CTO, commit lokalny na `main`.
 
@@ -66,7 +67,7 @@ Brak.
 
 ## Licznik Fable
 
-Zadania zlecone: 10. Na Fable: 0.
+Zadania zlecone: 11. Na Fable: 1.
 
 ## Odpowiedzi Dawida 23.12 (wieczór)
 
