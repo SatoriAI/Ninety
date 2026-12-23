@@ -23,7 +23,7 @@ def test_a_deployment_must_name_its_environment() -> None:
         Settings()
 
 
-@pytest.mark.parametrize("url", [None, ""])
+@pytest.mark.parametrize("url", [None, "", " \t\n"])
 def test_a_deployment_without_a_database_url_refuses_to_start(
     monkeypatch: pytest.MonkeyPatch, url: str | None
 ) -> None:

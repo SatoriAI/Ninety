@@ -11,6 +11,8 @@ from server.api.schemas.errors import ErrorBody
 
 logger = logging.getLogger(__name__)
 
+NEUTRAL_SENTENCE = "Something went wrong. Try again in a moment."
+
 
 def error_response(
     status: int,
@@ -24,8 +26,12 @@ def error_response(
 
 
 async def handle_http_error(_: Request, error: HTTPException) -> JSONResponse:
-    code = HTTPStatus(error.status_code).name.lower()
-    return error_response(error.status_code, error.detail, code, headers=error.headers)
+    status = error.status_code
+    code = HTTPStatus(status).name.lower() if status in HTTPStatus else f"http_{status}"
+    # FastAPI accepts any `detail`, and an unlisted status without one gets an empty string.
+    written = isinstance(error.detail, str) and error.detail != ""
+    detail = error.detail if written else NEUTRAL_SENTENCE
+    return error_response(status, detail, code, headers=error.headers)
 
 
 async def handle_invalid_request(_: Request, error: RequestValidationError) -> JSONResponse:
@@ -44,7 +50,7 @@ async def handle_unexpected_error(request: Request, _: Exception) -> JSONRespons
     # this handler, and the server logs the traceback.
     template = getattr(request.scope.get("route"), "path", "an unmatched route")
     logger.error("Unhandled exception in %s %s", request.method, template)
-    return error_response(500, "Something went wrong. Try again in a moment.", "internal_error")
+    return error_response(500, NEUTRAL_SENTENCE, "internal_error")
 
 
 def install_error_handlers(app: FastAPI) -> None:
