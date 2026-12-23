@@ -33,7 +33,7 @@ Uzupełniona 23.12 z odpowiedzi Dawida: testu technicznego nie było; Hevy Pro j
 | --- | --- | --- | --- | --- |
 | - | Audyt Slip → `SLIP-AUDIT.md` | F | Opus | gotowy (148 linii), commit lokalny |
 | - | Wymagania review Hevy → `HEVY-RESEARCH-2026-12-23.md`, wnioski w `docs/HEVY-API-NOTES.md` | B | Opus | gotowe |
-| - | `docs/RULES-531.md` (szkic do zatwierdzenia przez Dawida) | A | Opus | w toku |
+| - | `docs/RULES-531.md` (szkic, 426 linii, 21 decyzji D1-D21 czeka na Dawida) | A | Opus | gotowy, commit lokalny na `main` |
 | 001 | Szkielet repo, bramka `make check`, CI (`briefs/001-repo-skeleton.md`) | B/C | Opus | w toku, lokalna gałąź `task/001-repo-skeleton`, bez PR do czasu przełączenia repo |
 
 `docs/CONVENTIONS.md` i `docs/DECISIONS.md` napisane przez CTO, commit lokalny na `main`.
