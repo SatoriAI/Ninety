@@ -53,11 +53,11 @@ Run from the repository root. `make check` is the whole gate; it needs `make ins
 | `make install` | Installs `engine/`, `server/` and `app/` from their lock files, fetches gitleaks, creates `.env` if it is missing |
 | `make hooks` | Installs the pre-commit hook: secrets, lint, engine tests |
 | `make db` | Starts Postgres 17 on port 5445 |
-| `make migrate` | Applies migrations |
+| `make migrate` | Applies migrations to the development database, the one `make dev` uses |
 | `make dev` | Runs the API on port 8810 with reload |
 | `make lint` | Ruff and mypy; oxlint, Prettier and `tsc` for `app/` |
-| `make test-engine`, `make test-server` | Tests; the server tests need Postgres |
-| `make secrets`, `make contract-check`, `make migrations-check` | The other gate steps |
+| `make test-engine`, `make test-server` | Tests; the server tests need Postgres and use a database of their own |
+| `make secrets`, `make contract-check`, `make migrations-check` | The other gate steps; the migrations check needs Postgres and never touches the development database |
 | `make client` | Regenerates `app/src/api/schema.d.ts` from `server/openapi.yaml` |
 | `make build-web` | Exports the web app to `app/dist` against `EXPO_PUBLIC_API_URL` |
 | `make test-app` | App logic tests, the web build, then browser tests on that build. Needs Chromium: run `npx playwright install chromium` in `app/` once, or set `PLAYWRIGHT_CHROMIUM_PATH` to a browser that is already installed |
@@ -66,7 +66,7 @@ Run from the repository root. `make check` is the whole gate; it needs `make ins
 
 In `app/`: `npm start` runs the app in a browser with reload, `npm run format` applies Prettier.
 
-New migration: `uv run --project server alembic -c server/alembic.ini revision --autogenerate --rev-id 0002 -m "add accounts"`.
+New migration: `uv run --project server alembic -c server/alembic.ini revision --autogenerate --rev-id 0002 -m "add accounts"`. It compares the models with the development database, so run `make migrate` first.
 
 ## Executor report
 

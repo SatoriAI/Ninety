@@ -25,7 +25,9 @@ def database_name(development: str, checkout: Path) -> str:
 def empty_database(development: URL, name: str) -> Iterator[URL]:
     # Dropped before as well as after: a killed run never reaches the second drop.
     drop = text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
-    server = create_engine(development, isolation_level="AUTOCOMMIT", poolclass=NullPool)
+    # Through `postgres`, so the development database can be in any state, or missing.
+    maintenance = development.set(database="postgres")
+    server = create_engine(maintenance, isolation_level="AUTOCOMMIT", poolclass=NullPool)
     with server.connect() as connection:
         connection.execute(drop)
         connection.execute(text(f'CREATE DATABASE "{name}"'))
