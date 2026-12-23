@@ -39,10 +39,10 @@ Uzupełniona 23.12 z odpowiedzi Dawida: testu technicznego nie było; Hevy Pro j
 | 002 | Poprawki z review szkieletu | C | Opus | **scalone** 23.12, PR #3, `Review 1/3: APPROVED`, CI zielone na be4d815 |
 | 003 | Szkielet Expo w przeglądarce + zadanie `app` w CI | D | Opus | **scalone** 23.12, PR #4, `Review 1/3: APPROVED`, CI zielone na d9c024c (po wciągnięciu `main`) |
 | 004 | Test Playwright w bramce + sugestie z review #4 | D | Opus | **scalone** 23.12, PR #5, `Review 1/3: APPROVED`, CI zielone na 3f11402 |
-| 005 | Jedna usługa do wdrożenia: Dockerfile, serwer podaje zbudowaną aplikację (`briefs/005-deployable-service.md`) | B/C | Opus | w toku |
-| 006 | Robocza strona prywatności `/privacy` (`briefs/006-privacy-page.md`) | D/G | Opus | w toku |
+| 005 | Jedna usługa do wdrożenia: Dockerfile, serwer podaje zbudowaną aplikację | B/C | Opus | PR #8, CI zielone, review 1/3 w toku |
+| 006 | Robocza strona prywatności `/privacy` | D/G | Opus | PR #7, `Review 1/3: CHANGES REQUESTED` (3 blokujące: dziennik a dane treningowe, nagrania webhooka, test przewijania); autor poprawia, potem runda 2 |
 | - | Przeróbka `RULES-531` na postęp per bój (D15) | A | Opus | gotowe, na `main` (467 linii; 20 decyzji nadal czeka na Dawida; 268 sprawdzeń liczb, dwie niezależne implementacje) |
-| 007 | Typy silnika i definicja 5/3/1 jako dane (`briefs/007-engine-types.md`) | A | **Fable** | w toku; review zrobi `critical-reviewer` |
+| 007 | Typy silnika i definicja 5/3/1 jako dane | A | **Fable** | PR #9 w toku. Decyzja CTO 23.12: wyjątek od limitu 400 linii (ok. 1000; typy + testy tabel + program w kształcie GZCLP jako dowód), reszta (testy walidacji, README, domyślne preferencje) jako zadanie 007b po scaleniu. Review: `critical-reviewer` (Fable) |
 
 `docs/CONVENTIONS.md` i `docs/DECISIONS.md` napisane przez CTO, commit lokalny na `main`.
 
