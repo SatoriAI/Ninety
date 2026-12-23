@@ -4,14 +4,34 @@ from collections.abc import Iterator
 from dataclasses import replace
 
 import pytest
-from equipment import KG_PLATES, KG_PREFS, LB_PREFS, kg, lb, prefs_with
 from hypothesis import given
 from hypothesis import strategies as st
 
 from ninety_engine.core import to_hevy_kg
-from ninety_engine.prefs import Plate, Rounding, UserPrefs
-from ninety_engine.rounding import quoted, round_load
+from ninety_engine.five_three_one import FIVE_THREE_ONE
+from ninety_engine.prefs import Plate, Rounding, UserPrefs, default_prefs
+from ninety_engine.rounding import _lightest_loads, quoted, round_load
+from ninety_engine.validating import validate_prefs
 from ninety_engine.weights import Unit, Weight
+
+KG_PREFS = default_prefs(FIVE_THREE_ONE, Unit.KG)
+LB_PREFS = default_prefs(FIVE_THREE_ONE, Unit.LB)
+
+
+def kg(amount: str | int) -> Weight:
+    return Weight(amount, Unit.KG)
+
+
+def lb(amount: str | int) -> Weight:
+    return Weight(amount, Unit.LB)
+
+
+def prefs_with(
+    bar: Weight, *plates: str, rounding: Rounding = Rounding.NEAREST_TIES_DOWN
+) -> UserPrefs:
+    sizes = tuple(Plate(Weight(plate, bar.unit)) for plate in plates)
+    return replace(KG_PREFS, bar=bar, plates=sizes, rounding=rounding)
+
 
 # Copied from the rules row by row: percent of TM, exact product, rounded weight.
 BENCH_95_KG = [
@@ -149,6 +169,44 @@ def test_a_plate_with_a_limited_number_of_pairs_is_refused_and_not_treated_as_un
         round_load(kg(100), prefs)
 
 
+@pytest.mark.parametrize(
+    ("bar", "plates", "message"),
+    [
+        ("0", ["20"], "bar: weighs more than zero"),
+        ("20.125", ["20"], "bar: has at most 2 decimal places"),
+        ("20", [], "plates: needs at least one plate"),
+        ("20", ["0"], "plates: each weighs more than zero"),
+        ("20", ["1.000000000001", "1"], "plates: each has at most 2 decimal places"),
+        ("20", ["1000.01", "1000"], "plates: each weighs at most 100"),
+        ("20", [str(size) for size in range(1, 14)], "plates: has at most 12 sizes"),
+    ],
+)
+def test_equipment_that_was_not_validated_is_refused_before_it_is_searched(
+    bar: str, plates: list[str], message: str
+) -> None:
+    with pytest.raises(ValueError, match=message):
+        round_load(kg(100), prefs_with(kg(bar), *plates))
+
+
+def test_the_longest_search_the_limits_allow_goes_through_ten_thousand_loads() -> None:
+    plates = [hundredths(10_000 - size) for size in range(12)]
+    prefs = prefs_with(kg(20), *plates)
+    pairs = tuple(sorted(2 * (10_000 - size) for size in range(12)))
+
+    assert validate_prefs(FIVE_THREE_ONE, prefs) == ()
+    assert len(_lightest_loads(pairs)) == 9_989
+    # Two pairs hold at most 400 above the bar and three at least 599.34.
+    assert round_load(kg(470), prefs) == kg(420)
+    assert round_load(kg(550), prefs) == kg("619.34")
+
+
+def test_a_rounding_mode_that_is_not_one_of_the_three_is_refused() -> None:
+    prefs = replace(KG_PREFS, rounding="down")  # type: ignore[arg-type]
+
+    with pytest.raises(ValueError, match="Not a rounding mode: 'down'"):
+        round_load(kg(10), prefs)
+
+
 def test_a_weight_in_another_unit_than_the_bar_is_refused() -> None:
     with pytest.raises(ValueError, match="Units do not mix"):
         round_load(lb(135), KG_PREFS)
@@ -208,7 +266,7 @@ def test_a_rounded_weight_is_the_bar_and_a_whole_number_of_steps(
     amounts,
     st.integers(1, 100),
     st.sampled_from(Rounding),
-    st.sampled_from([KG_PLATES, ("1.25", "0.5"), ("7", "3", "1.1")]),
+    st.sampled_from([("25", "10", "1.25"), ("1.25", "0.5"), ("7", "3", "1.1")]),
 )
 def test_a_higher_training_max_never_gives_a_lower_weight(
     one: str, other: str, percent: int, rounding: Rounding, plates: tuple[str, ...]

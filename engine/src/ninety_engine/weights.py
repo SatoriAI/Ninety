@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
-from decimal import Context, Decimal, DivisionByZero, Inexact, InvalidOperation, Overflow
+from decimal import Context, Decimal, DecimalException, Inexact, InvalidOperation
 from enum import Enum
 
 # Plain digits with an optional fraction: no sign, exponent, underscore, NaN or infinity.
@@ -13,8 +14,9 @@ _PLAIN_DECIMAL = re.compile(r"[0-9]+(\.[0-9]+)?", re.ASCII)
 KG_PER_LB = Decimal("0.45359237")
 
 # Every operation runs here, never in the caller's context, and one that would have to round
-# raises `Inexact` instead. No real weight comes near the precision.
-_EXACT = Context(prec=200, traps=[Inexact, InvalidOperation, DivisionByZero, Overflow])
+# is an error instead. No real weight comes near the precision. An overflow is always inexact
+# too, and a grid of zero is refused before it divides, so neither needs a trap of its own.
+_EXACT = Context(prec=200, traps=[Inexact, InvalidOperation])
 
 
 class Unit(Enum):
@@ -57,11 +59,11 @@ class Weight:
         return weight
 
     def __add__(self, other: Weight) -> Weight:
-        return Weight._of(_EXACT.add(self.amount, self._amount_of(other)), self.unit)
+        return Weight._of(_exactly(_EXACT.add, self.amount, self._amount_of(other)), self.unit)
 
     def __sub__(self, other: Weight) -> Weight:
         """Raises `ValueError` when `other` is heavier: a weight is never negative."""
-        return Weight._of(_EXACT.subtract(self.amount, self._amount_of(other)), self.unit)
+        return Weight._of(_exactly(_EXACT.subtract, self.amount, self._amount_of(other)), self.unit)
 
     # Python answers `>` and `>=` with these two, the operands swapped.
     def __lt__(self, other: Weight) -> bool:
@@ -73,7 +75,7 @@ class Weight:
     def times(self, factor: str | int) -> Weight:
         """The exact product, in the same unit; `factor` is written like an amount."""
         number = _plain_number(factor, "A factor")
-        return Weight._of(_EXACT.multiply(self.amount, number), self.unit)
+        return Weight._of(_exactly(_EXACT.multiply, self.amount, number), self.unit)
 
     def percent(self, percent: int) -> Weight:
         """`weight x percent / 100`, exact and in the same unit (section 1)."""
@@ -85,7 +87,7 @@ class Weight:
         """The exact weight in kilograms (section 7.4, before it is quantized)."""
         if self.unit is Unit.KG:
             return self
-        return Weight._of(_EXACT.multiply(self.amount, KG_PER_LB), Unit.KG)
+        return Weight._of(_exactly(_EXACT.multiply, self.amount, KG_PER_LB), Unit.KG)
 
     def floored(self, grid: Weight) -> Weight:
         """The largest multiple of `grid` that is not above this weight."""
@@ -99,7 +101,7 @@ class Weight:
         its grid. It counts whole grids in kilograms and never holds a quotient (section 3.2)."""
         if not grid.amount:
             raise ValueError("A grid is more than zero")
-        count = _EXACT.divide_int(self.in_kg().amount, grid.in_kg().amount)
+        count = _exactly(_EXACT.divide_int, self.in_kg().amount, grid.in_kg().amount)
         return grid.times(int(count))
 
     @property
@@ -107,6 +109,11 @@ class Weight:
         """The amount for a line of text: no exponent and no trailing zeros (section 9.1)."""
         text = f"{self.amount:f}"
         return text.rstrip("0").rstrip(".") if "." in text else text
+
+    @property
+    def decimal_places(self) -> int:
+        """How many the value needs: trailing zeros do not count."""
+        return len(self.digits.partition(".")[2])
 
     def __str__(self) -> str:
         return f"{self.digits} {self.unit.value}"
@@ -117,6 +124,15 @@ class Weight:
         if other.unit is not self.unit:
             raise ValueError(f"Units do not mix: {self} and {other}")
         return other.amount
+
+
+def _exactly(
+    operation: Callable[[Decimal, Decimal], Decimal], one: Decimal, other: Decimal
+) -> Decimal:
+    try:
+        return operation(one, other)
+    except DecimalException as error:
+        raise ValueError("A weight has too many digits to be calculated exactly") from error
 
 
 def _plain_number(value: str | int, name: str) -> Decimal:

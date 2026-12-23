@@ -1,6 +1,6 @@
 from collections.abc import Callable
 from dataclasses import replace
-from decimal import ROUND_FLOOR, Decimal, Inexact, localcontext
+from decimal import ROUND_FLOOR, Decimal, localcontext
 
 import pytest
 from hypothesis import given
@@ -175,9 +175,20 @@ def test_the_callers_decimal_context_never_changes_a_result(amount: int, percent
     assert kilograms.times(100_000_000) == Weight(amount * 45359237, Unit.KG)
 
 
-def test_a_result_too_long_to_be_exact_is_an_error_and_never_rounded() -> None:
-    with pytest.raises(Inexact):
-        Weight("9" * 200, Unit.KG).times(11)
+def test_a_result_is_exact_up_to_200_digits() -> None:
+    assert Weight("9" * 200, Unit.KG).times(1) == Weight("9" * 200, Unit.KG)
+
+
+@pytest.mark.parametrize(
+    "operation",
+    [lambda weight: weight.times(11), lambda weight: weight.floored(Weight("0.5", Unit.KG))],
+    ids=["product", "quotient"],
+)
+def test_a_result_too_long_to_be_exact_is_a_value_error_and_never_rounded(
+    operation: Callable[[Weight], Weight],
+) -> None:
+    with pytest.raises(ValueError, match="too many digits"):
+        operation(Weight("9" * 200, Unit.KG))
 
 
 @pytest.mark.parametrize(

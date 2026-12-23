@@ -108,6 +108,8 @@ def training_max_from_1rm(
         raise ValueError("; ".join(f"{problem.where}: {problem.message}" for problem in problems))
     if weight.unit is not prefs.unit:
         raise ValueError(f"The 1RM is in {weight.unit.value}, the user's unit is another")
+    if reps is not None and type(reps) is not int:
+        raise TypeError(f"Reps are a whole number, not {reps!r}")
     rule = program.training_max
     if reps is None or (reps == 1 and rule.single_rep_is_tested):
         one_rep_max = weight
@@ -132,7 +134,7 @@ def direct_training_max(weight: Weight) -> Explained:
     not rounded (sections 3.1 and 9.2)."""
     if not weight.amount:
         raise ValueError("A training max is greater than 0")
-    if weight.floored(Weight("0.01", weight.unit)) != weight:
+    if weight.decimal_places > 2:
         raise ValueError(f"A training max has at most 2 decimal places, not {weight.digits}")
     return Explained(weight, f"TM {weight}, entered directly")
 
@@ -143,6 +145,6 @@ def to_hevy_kg(weight: Weight) -> Weight:
     if weight.unit is Unit.KG:
         return weight
     exact = weight.in_kg()
-    grid = Weight(f"{Decimal(1).scaleb(-HEVY_KG_PLACES):f}", Unit.KG)
+    grid = Weight(f"0.{1:0{HEVY_KG_PLACES}}", Unit.KG)
     lower = exact.floored(grid)
     return nearer(exact, lower, lower + grid, ties_up=True)

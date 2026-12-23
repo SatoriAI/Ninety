@@ -38,6 +38,10 @@ MISSED = "tracks.overhead_press.stages.1.progression.missed"
 WEEK = "tracks.overhead_press.stages.1.weeks.1"
 
 
+def sizes(count: int) -> tuple[Plate, ...]:
+    return tuple(Plate(Weight(number, Unit.KG)) for number in range(1, count + 1))
+
+
 def problems(program: ProgramDefinition) -> list[str]:
     return [problem.where for problem in validate_program(program)]
 
@@ -189,7 +193,11 @@ def test_a_value_of_the_wrong_type_is_reported_and_not_raised(
     [
         (replace(PREFS, bar=Weight(0, Unit.KG)), "bar"),
         (replace(PREFS, plates=()), "plates"),
+        (replace(PREFS, bar=Weight("20.125", Unit.KG)), "bar"),
         (replace(PREFS, plates=(Plate(LB),)), "plates"),
+        (replace(PREFS, plates=(Plate(Weight("1.125", Unit.KG)),)), "plates"),
+        (replace(PREFS, plates=(Plate(Weight("100.01", Unit.KG)),)), "plates"),
+        (replace(PREFS, plates=sizes(13)), "plates"),
         (replace(PREFS, plates=(Plate(Weight(0, Unit.KG)),)), "plates"),
         (replace(PREFS, plates=(Plate(KG), Plate(KG, pairs=2))), "plates"),
         (replace(PREFS, plates=(Plate(KG, pairs=0),)), "plates"),
@@ -204,6 +212,19 @@ def test_preferences_that_cannot_be_planned_with_are_a_problem(
     prefs: UserPrefs, where: str
 ) -> None:
     assert [problem.where for problem in validate_prefs(FIVE_THREE_ONE, prefs)] == [where]
+
+
+@pytest.mark.parametrize(
+    "prefs",
+    [
+        replace(PREFS, bar=Weight("20.250", Unit.KG)),
+        replace(PREFS, plates=(Plate(Weight("1.250", Unit.KG)), Plate(Weight(100, Unit.KG)))),
+        replace(PREFS, plates=sizes(12)),
+    ],
+    ids=["bar", "plate", "sizes"],
+)
+def test_equipment_at_its_limits_has_no_problems(prefs: UserPrefs) -> None:
+    assert validate_prefs(FIVE_THREE_ONE, prefs) == ()
 
 
 @pytest.mark.parametrize(

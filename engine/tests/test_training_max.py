@@ -3,17 +3,27 @@
 from dataclasses import replace
 
 import pytest
-from equipment import KG_PREFS, LB_PREFS, kg, lb
 from hypothesis import given
 from hypothesis import strategies as st
 
 from ninety_engine.core import direct_training_max, training_max_from_1rm
 from ninety_engine.five_three_one import FIVE_THREE_ONE
-from ninety_engine.prefs import UserPrefs
+from ninety_engine.prefs import UserPrefs, default_prefs
 from ninety_engine.program import TrainingMaxRule
 from ninety_engine.rounding import converted_training_max, round_load
 from ninety_engine.weights import Explained, Unit, Weight
 
+
+def kg(amount: str | int) -> Weight:
+    return Weight(amount, Unit.KG)
+
+
+def lb(amount: str | int) -> Weight:
+    return Weight(amount, Unit.LB)
+
+
+KG_PREFS = default_prefs(FIVE_THREE_ONE, Unit.KG)
+LB_PREFS = default_prefs(FIVE_THREE_ONE, Unit.LB)
 HALF_KILO = kg("0.5")
 ONE_POUND = lb(1)
 
@@ -66,6 +76,17 @@ def test_ten_reps_are_estimated_and_eleven_are_refused() -> None:
 def test_a_1rm_is_not_estimated_from_fewer_than_one_rep(reps: int) -> None:
     with pytest.raises(ValueError, match=f"cannot be estimated from {reps} reps"):
         estimated(kg(100), reps)
+
+
+@pytest.mark.parametrize("reps", [True, 1.0, "5"])
+def test_reps_are_a_whole_number(reps: object) -> None:
+    with pytest.raises(TypeError, match="Reps are a whole number"):
+        estimated(kg(100), reps)  # type: ignore[arg-type]
+
+
+def test_a_1rm_with_too_many_digits_is_a_value_error() -> None:
+    with pytest.raises(ValueError, match="too many digits"):
+        estimated(kg("9" * 200), 5)
 
 
 def test_the_limits_and_the_grid_are_the_programs_own() -> None:
@@ -156,6 +177,11 @@ def test_a_change_of_unit_floors_the_training_max_in_the_new_unit(
 ) -> None:
     line = line or f"Unit change: TM {tm} = {converted}"
     assert converted_training_max(tm, grid) == Explained(converted, line)
+
+
+def test_a_change_to_the_unit_the_training_max_already_has_is_refused() -> None:
+    with pytest.raises(ValueError, match="already in kg"):
+        converted_training_max(kg(95), HALF_KILO)
 
 
 def test_a_training_max_too_light_for_the_new_unit_is_refused() -> None:
