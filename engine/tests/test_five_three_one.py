@@ -154,8 +154,21 @@ def test_a_state_can_hold_the_last_row_of_section_11_2() -> None:
     state = ProgramState(
         FIVE_THREE_ONE.slug,
         (
-            track("overhead_press", "62.5", "AMRAP 4 reps at 57.5 kg; cycle complete: TM 60 -> 62.5 kg", 2, 1),
-            track("deadlift", "160", "TM 160 kg, entered directly", 1, 2, WeekResult(1, Outcome.COMPLETE)),
+            track(
+                "overhead_press",
+                "62.5",
+                "AMRAP 4 reps at 57.5 kg; cycle complete: TM 60 -> 62.5 kg",
+                2,
+                1,
+            ),
+            track(
+                "deadlift",
+                "160",
+                "TM 160 kg, entered directly",
+                1,
+                2,
+                WeekResult(1, Outcome.COMPLETE),
+            ),
             track(
                 "bench_press",
                 "95",

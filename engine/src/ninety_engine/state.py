@@ -40,8 +40,8 @@ class WeekResult:
 @dataclass(frozen=True)
 class TrackState:
     """`cycle`, `stage` and `week` count from 1 and name the session the track does next.
-    `training_max` carries the line of its last change (section 9.2). A workout counts only if it started
-    after `opened_at`, which must be timezone-aware (section 8.6)."""
+    `training_max` carries the line of its last change (section 9.2). A workout counts only
+    if it started after `opened_at`, which must be timezone-aware (section 8.6)."""
 
     track: str
     training_max: Explained
