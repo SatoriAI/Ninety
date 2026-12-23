@@ -8,13 +8,30 @@ Working notes on the Hevy public API as used by Ninety. The facts below were rea
 - **Resources:** workouts (read, write, count, events), routines (`GET`, `POST`, `PUT`; no `DELETE`), routine folders, exercise templates, exercise history, user info.
 - **Set fields:** `weight_kg`, `reps`, `distance_meters`, `duration_seconds`, `custom_metric`, `rep_range`. Workout sets also carry `rpe`. Weights are always in kilograms.
 - **OAuth:** access tokens live for 1 hour. Refresh tokens rotate and are single-use.
-- **Scopes Ninety requests:** `read-workout`, `read-routine`, `modify-routine`, `read-exercise`. Nothing else.
+- **Scopes Ninety requests:** `read-workout`, `modify-routine` (which includes `read-routine`), `read-exercise`. Nothing else.
 - **Webhook:** `POST` on `workout.created` with `workoutId` and `userId`. Signed in the `Hevy-Signature` header: HMAC SHA-256 of the raw body, keyed with the client secret. The endpoint must answer 200 within 5 seconds. Retries after 1, 5 and 15 minutes.
 - **Rate limits:** 1000 requests per 5 minutes per IP; `POST` routines 40 per 5 minutes; `PUT` routine 20 per 5 minutes per account.
 - **Review:** an OAuth app works for 10 accounts immediately. Opening it to everyone requires a review by Hevy.
 - **Plans:** creating an integration requires Hevy Pro. Users of the integration do not need Pro. A free Hevy account is limited to 4 routines, so Ninety never needs more than 4.
 - **Routine write-back:** after a workout Hevy updates the routine values by default. The user can switch this off on the save screen.
 - **Developer terms:** no combining data across users, no selling data, no training models on user data. AI features may only answer what the user asked for, with providers and retention disclosed.
+
+## Verified on 23 December 2026
+
+Read from developers.hevy.com (authentication, rate limits, `openapi.json`, the app forms). Every fact in the list above was confirmed. Additions and corrections:
+
+- **Scopes:** `modify-X` includes `read-X`, so `read-routine` is redundant beside `modify-routine`. Scopes are chosen when the app is created and no control for editing them later was found. Reading the user's display unit (`GET /v1/user/info`) needs `read-profile`; Ninety keeps the unit as its own setting and does not request it.
+- **Redirect URIs:** up to 5, exact match, `https` only (`http` allowed for localhost). Editable after creation, as is the webhook URL.
+- **Webhook signature:** the header value is `sha256=` followed by the hex digest. Only status 200 counts as delivered; any other 2xx is a failure and redirects are not followed. After the last failed retry Hevy removes the webhook URL from the app and e-mails the developer, so a staging outage longer than the retry window needs the URL set again.
+- **Rate limits:** per-account limits are shared with the user's other apps and API key. A 429 has an empty body and no `Retry-After`; the adapter backs off on its own schedule. Also: `POST` routine folders 20 and `POST` pinned notes 100 per 5 minutes.
+- **Free accounts:** creating a fifth routine returns 403.
+- **Workout to routine (question 3):** a workout carries a nullable `routine_id`. Still to test on staging: whether it is set for a workout started from a routine and later edited.
+- **Where the calculation goes (question 4):** exercise `notes` is deprecated. Use `pinned_notes`, an array of `{content}` of 1 to 10,000 characters each. A `PUT` that sends it replaces all pinned notes on that exercise and their IDs change. Sets have no note field. Set types are `warmup`, `normal`, `failure`, `dropset`; there is no AMRAP type, so the AMRAP marker is our convention (pinned note, possibly with `rep_range`). To test: how each renders in the app.
+- **Routine-level notes** can be written but are not returned by `GET`, so a `PUT` cannot preserve them. Ninety only writes routines it created, which keeps this harmless.
+- **Edited and deleted workouts (question 6):** `workout.created` is the only webhook. Updates and deletions are read by polling `GET /v1/workouts/events` (`since`, page size at most 10), which returns `updated` with the full workout and `deleted` with the ID.
+- **Review (question 1):** requested from the app page in the developer portal. Required: name, contact e-mail, a description of at most 500 characters that is shown to users, a link to a demo (repository, website or prototype), and a confirmation that the app is not a clone of or competitor to Hevy. Optional: terms URL and privacy policy URL; the developer terms require a published privacy notice regardless. The portal says to allow 5 to 7 days. The 10-account limit stays in force during review.
+- **Developer terms:** data must be deleted when the user disconnects. AI features must name each provider and its retention. The terms forbid a general-purpose proxy that gives third parties access to the API or to data through our credentials; the MCP tools therefore return only Ninety's own program data, never raw Hevy responses.
+- **Not documented:** PKCE, refresh token lifetime, a revocation endpoint. To be established on staging.
 
 ## Open questions
 
