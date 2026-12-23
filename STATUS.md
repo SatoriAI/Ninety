@@ -43,11 +43,11 @@ Uzupełniona 23.12 z odpowiedzi Dawida: testu technicznego nie było; Hevy Pro j
 | 006 | Robocza strona prywatności `/privacy` | D/G | Opus | **scalone** 23.12, PR #7, `Review 2/3: APPROVED`, CI zielone na 7d3cc05. Zostają 3 pola PLACEHOLDER dla Dawida i sugestia: przełącznik zapisów MCP a `propose_training_max` |
 | - | Przeróbka `RULES-531` na postęp per bój (D15) | A | Opus | gotowe, na `main` (467 linii; 20 decyzji nadal czeka na Dawida; 268 sprawdzeń liczb, dwie niezależne implementacje) |
 | 007 | Typy silnika i definicja 5/3/1 jako dane | A | **Fable** | **scalone** 23.12, PR #9, `Review 2/3: APPROVED` (critical-reviewer), CI zielone na cf46298. Typy ZAMROŻONE (wpis w `docs/DECISIONS.md`) |
-| 008 | Arytmetyka ciężarów, zaokrąglanie, pomocnicze TM | A | Opus | PR #12, `Review 1/3: CHANGES REQUESTED` (kontekst dziesiętny w `to_hevy_kg`; nieograniczona praca `round_load`). Poprawione w 750020d, CI zielone; runda 2 u critical-reviewer w toku. Limity talerzy w regułach: 2 miejsca, 12 rozmiarów, najwyżej 100 |
+| 008 | Arytmetyka ciężarów, zaokrąglanie, pomocnicze TM | A | Opus | **scalone** 23.12, PR #12, `Review 2/3: APPROVED` (critical-reviewer), CI zielone na 750020d. Recenzent: 144 wartości tabel, 3,68 mln porównań zaokrąglania i 317 tys. konwersji bez rozbieżności |
 | 009 | Walidacja stanu, domyślne preferencje, README silnika | A | Opus | **scalone** 23.12, PR #11, `Review 2/3: APPROVED`, CI zielone na 3dd6834. Kodek JSON: zadanie 013 (do zlecenia) |
 | 011 | `make migrations-check` na własnej bazie checkoutu | B | Opus | **scalone** 23.12, PR #13, `Review 1/3: APPROVED`, CI zielone na ad494d5 (po wciągnięciu `main` z #10) |
 | 013 | Kodek JSON silnika | A | Opus | PR #14, CI zielone na 7fdbad2; review 1/3 w toku |
-| 014 | Pierwsza pełna wersja `server/openapi.yaml` (30 operacji) + kontrola kontraktu na czas budowy | C | **Fable** | PR #15, CI zielone na 59b417b; review 1/3 (Opus) w toku. 8 pytań do Dawida, 20 decyzji projektanta do zapisania w `docs/DECISIONS.md` po review |
+| 014 | Pierwsza pełna wersja `server/openapi.yaml` (30 operacji) + kontrola kontraktu na czas budowy | C | **Fable** | PR #15: `Review 1/3: CHANGES REQUESTED` (8), `Review 2/3: CHANGES REQUESTED` (4, samo sformułowanie reguł zapisu, ponawiania, asystenta i szyfrowania tokenów). Autor poprawia; runda 3 jest OSTATNIA. Odpowiedzi na 8 pytań właściciela przyjęte tymczasowo przez CTO, do potwierdzenia przez Dawida |
 | 010 | Odbiornik webhooka, migracja 0002 | C | Opus | **scalone** 23.12, PR #10, `Review 2/3: APPROVED` (critical-reviewer), CI zielone na 7e659f4 |
 
 `docs/CONVENTIONS.md` i `docs/DECISIONS.md` napisane przez CTO, commit lokalny na `main`.
