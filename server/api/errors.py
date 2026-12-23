@@ -1,0 +1,53 @@
+import logging
+from collections.abc import Mapping
+from http import HTTPStatus
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException
+
+from server.api.schemas.errors import ErrorBody
+
+logger = logging.getLogger(__name__)
+
+
+def error_response(
+    status: int,
+    detail: str,
+    code: str,
+    fields: dict[str, list[str]] | None = None,
+    headers: Mapping[str, str] | None = None,
+) -> JSONResponse:
+    body = ErrorBody(detail=detail, codes=[code], fields=fields or {})
+    return JSONResponse(body.model_dump(), status_code=status, headers=headers)
+
+
+async def handle_http_error(_: Request, error: HTTPException) -> JSONResponse:
+    code = HTTPStatus(error.status_code).name.lower()
+    return error_response(error.status_code, error.detail, code, headers=error.headers)
+
+
+async def handle_invalid_request(_: Request, error: RequestValidationError) -> JSONResponse:
+    fields: dict[str, list[str]] = {}
+    for problem in error.errors():
+        # The first part of `loc` is where the value was sent. Malformed JSON has a character
+        # offset after it, which is not a field.
+        name = ".".join(str(part) for part in problem["loc"][1:])
+        if name and problem["type"] != "json_invalid":
+            fields.setdefault(name, []).append(problem["msg"])
+    return error_response(422, "The request is not valid.", "invalid_request", fields)
+
+
+async def handle_unexpected_error(request: Request, _: Exception) -> JSONResponse:
+    # The path can carry a token, so only the template is logged. Starlette re-raises after
+    # this handler, and the server logs the traceback.
+    template = getattr(request.scope.get("route"), "path", "an unmatched route")
+    logger.error("Unhandled exception in %s %s", request.method, template)
+    return error_response(500, "Something went wrong. Try again in a moment.", "internal_error")
+
+
+def install_error_handlers(app: FastAPI) -> None:
+    app.exception_handler(HTTPException)(handle_http_error)
+    app.exception_handler(RequestValidationError)(handle_invalid_request)
+    app.exception_handler(Exception)(handle_unexpected_error)

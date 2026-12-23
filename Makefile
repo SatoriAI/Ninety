@@ -1,0 +1,77 @@
+.PHONY: install db migrate dev worker client hooks check
+.PHONY: secrets lint test-engine contract-check migrations-check test-server test-app
+
+# Run from the repository root, because `server/` is itself the package.
+SERVER := uv run --project server --locked
+ALEMBIC := $(SERVER) alembic -c server/alembic.ini
+
+GITLEAKS_VERSION := 8.30.1
+GITLEAKS := .tools/gitleaks-$(GITLEAKS_VERSION)
+GITLEAKS_PLATFORM := $(shell uname -s | tr A-Z a-z)_$(subst x86_64,x64,$(subst aarch64,arm64,$(shell uname -m)))
+GITLEAKS_SHA256_linux_x64 := 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+GITLEAKS_SHA256_linux_arm64 := e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080
+GITLEAKS_SHA256_darwin_x64 := dfe101a4db2255fc85120ac7f3d25e4342c3c20cf749f2c20a18081af1952709
+GITLEAKS_SHA256_darwin_arm64 := b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5
+
+install: .env $(GITLEAKS)
+	cd engine && uv sync --locked
+	cd server && uv sync --locked
+
+.env:
+	cp .env.example .env
+
+$(GITLEAKS):
+	mkdir -p .tools
+	curl -fsSL -o $@.tar.gz https://github.com/gitleaks/gitleaks/releases/download/v$(GITLEAKS_VERSION)/gitleaks_$(GITLEAKS_VERSION)_$(GITLEAKS_PLATFORM).tar.gz
+	echo "$(GITLEAKS_SHA256_$(GITLEAKS_PLATFORM))  $@.tar.gz" | shasum -a 256 -c -
+	tar -xzf $@.tar.gz -C .tools gitleaks
+	mv .tools/gitleaks $@
+	rm $@.tar.gz
+
+db:
+	docker compose up -d --wait db
+
+migrate:
+	$(ALEMBIC) upgrade head
+
+# No access log: it prints paths and query strings, which can carry tokens.
+dev:
+	$(SERVER) uvicorn server.api.app:create_app --factory --reload --reload-dir server --port 8810 --no-access-log
+
+worker:
+	@echo "The worker is not there yet."
+
+client:
+	@echo "The app is not there yet, so there is no client to generate."
+
+hooks:
+	$(SERVER) pre-commit install
+
+# The whole history, then what is staged and not yet part of it.
+secrets: $(GITLEAKS)
+	$(GITLEAKS) git --no-banner --redact .
+	$(GITLEAKS) git --no-banner --redact --staged .
+
+lint:
+	cd engine && uv run --locked ruff check . && uv run --locked ruff format --check . && uv run --locked mypy .
+	$(SERVER) ruff check server
+	$(SERVER) ruff format --check server
+	$(SERVER) mypy --config-file server/pyproject.toml server
+
+test-engine:
+	cd engine && uv run --locked pytest
+
+contract-check:
+	$(SERVER) python -m server.contract_check
+
+# Alembic compares the models with a live database, so that database is migrated first.
+migrations-check: migrate
+	$(ALEMBIC) check
+
+test-server:
+	$(SERVER) pytest -c server/pyproject.toml server
+
+test-app:
+	@echo "The app is not there yet."
+
+check: secrets lint test-engine contract-check migrations-check test-server test-app

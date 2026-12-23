@@ -1,0 +1,55 @@
+openapi: 3.1.0
+info:
+  title: Ninety API
+  version: "1"
+paths:
+  /health:
+    get:
+      operationId: read_health
+      summary: Read Health
+      description: Say that the service is running.
+      responses:
+        "200":
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+        default:
+          description: Any error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+components:
+  schemas:
+    ErrorBody:
+      title: ErrorBody
+      description: Every error the API returns.
+      type: object
+      required: [detail, codes, fields]
+      properties:
+        detail:
+          title: Detail
+          type: string
+        codes:
+          title: Codes
+          type: array
+          items:
+            type: string
+        fields:
+          title: Fields
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+    Health:
+      title: Health
+      type: object
+      required: [status]
+      properties:
+        status:
+          title: Status
+          type: string
+          const: ok
