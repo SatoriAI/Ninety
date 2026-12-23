@@ -1,0 +1,13 @@
+{
+  "expo": {
+    "name": "Ninety",
+    "slug": "ninety",
+    "scheme": "ninety",
+    "version": "0.1.0",
+    "platforms": ["web", "ios", "android"],
+    "plugins": ["expo-router"],
+    "web": {
+      "output": "single"
+    }
+  }
+}

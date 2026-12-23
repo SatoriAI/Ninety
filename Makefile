@@ -1,5 +1,5 @@
 .PHONY: install db migrate dev worker client hooks check
-.PHONY: secrets lint test-engine contract-check migrations-check test-server test-app
+.PHONY: secrets lint test-engine contract-check migrations-check test-server build-web test-app
 
 # Run from the repository root, because `server/` is itself the package.
 SERVER := uv run --project server --locked
@@ -13,9 +13,16 @@ GITLEAKS_SHA256_linux_arm64 := e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3
 GITLEAKS_SHA256_darwin_x64 := dfe101a4db2255fc85120ac7f3d25e4342c3c20cf749f2c20a18081af1952709
 GITLEAKS_SHA256_darwin_arm64 := b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5
 
-install: .env $(GITLEAKS)
+APP_INSTALLED := app/node_modules/.installed
+
+install: .env $(GITLEAKS) $(APP_INSTALLED)
 	cd engine && uv sync --locked
 	cd server && uv sync --locked
+
+# The app's counterpart of `uv run --locked`: installs again only when the lock file changed.
+$(APP_INSTALLED): app/package.json app/package-lock.json
+	cd app && npm ci
+	touch $@
 
 .env:
 	cp .env.example .env
@@ -41,8 +48,8 @@ dev:
 worker:
 	@echo "The worker is not there yet."
 
-client:
-	@echo "The app is not there yet, so there is no client to generate."
+client: $(APP_INSTALLED)
+	cd app && npm run client
 
 hooks:
 	$(SERVER) pre-commit install
@@ -52,17 +59,19 @@ secrets: $(GITLEAKS)
 	$(GITLEAKS) git --no-banner --redact .
 	$(GITLEAKS) git --no-banner --redact --staged .
 
-lint:
+lint: $(APP_INSTALLED)
 	cd engine && uv run --locked ruff check . && uv run --locked ruff format --check . && uv run --locked mypy .
 	$(SERVER) ruff check server
 	$(SERVER) ruff format --check server
 	$(SERVER) mypy --config-file server/pyproject.toml server
+	cd app && npm run lint
 
 test-engine:
 	cd engine && uv run --locked pytest
 
-contract-check:
+contract-check: $(APP_INSTALLED)
 	$(SERVER) python -m server.contract_check
+	cd app && npm run client:check
 
 # Alembic compares the models with a live database, so that database is migrated first.
 migrations-check: migrate
@@ -71,7 +80,12 @@ migrations-check: migrate
 test-server:
 	$(SERVER) pytest -c server/pyproject.toml server
 
-test-app:
-	@echo "The app is not there yet."
+build-web: export EXPO_NO_TELEMETRY := 1
+build-web: $(APP_INSTALLED)
+	cd app && npm run build:web
+
+test-app: $(APP_INSTALLED)
+	cd app && npm test
+	$(MAKE) build-web
 
 check: secrets lint test-engine contract-check migrations-check test-server test-app
