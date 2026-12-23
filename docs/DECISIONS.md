@@ -10,9 +10,15 @@ The explanation for each exercise goes into `pinned_notes` on the routine exerci
 
 `modify-routine` includes `read-routine`, so the fourth scope was redundant. `read-profile` is not requested: the display unit is a Ninety setting, and the fewer scopes the consent screen lists, the better. Scopes appear to be fixed when the OAuth app is created, so this is settled before the app exists.
 
-## 2026-12-23: Staging runs on Railway, in its own project
+## 2026-12-23: One deployed environment, on Railway, one origin
 
-Railway is already in use by the owner, and a separate project keeps a deploy token from reaching anything else. The first public address is the Railway-provided domain; an own domain is attached later. Rejected: Fly.io, which would need a new account and a first deploy with no existing conventions.
+Ninety runs as services named `Ninety-*` in the owner's existing shared Railway project, in its single `production` environment, on the Railway-provided domain. There is no separate staging environment: wherever the documentation says "staging", it means this deployment. The API service also serves the exported web app, so the browser talks to one origin and the server needs no CORS. Rejected: a project of its own (the owner keeps his services in one project), a second environment (nothing to protect yet), and separate UI and API services (two origins, CORS, and a second domain for the OAuth redirect).
+
+Railway settings are made through the Railway API for now and listed in `README.md`. Settings as code, applied on merge, would need a project token in this repository whose reach is the whole shared environment; that is revisited when the service set is stable.
+
+## 2026-12-23: 5/3/1 advances each lift on its own
+
+Every lift keeps its own week counter, so the routine for a lift is recalculated as soon as that lift's session is done, and a skipped day holds back only its own lift. Rejected for now: advancing the whole week together, where three workouts out of four change nothing in Hevy and one missed day blocks the week. It may return as a selectable mode once the first mode is complete.
 
 ## 2026-12-23: Server persistence is SQLAlchemy 2 with Alembic
 
