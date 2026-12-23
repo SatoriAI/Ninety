@@ -84,6 +84,7 @@ app/src/components/   shared primitives (ui.tsx), tokens
 app/src/features/<area>/
 app/src/i18n/         en.ts and a typed t()
 app/src/lib/          pure helpers
+app/browser-tests/    what serves the web build to the browser tests, on a port of the checkout
 ```
 
 - `PascalCase.tsx` components, `camelCase.ts` logic, `useX.ts` hooks, named exports. Pure logic never lives in a `.tsx` file.
