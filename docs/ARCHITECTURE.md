@@ -22,7 +22,7 @@ Hevy app ──workout.created──▶ webhook ──▶ queue + worker ──�
 A pure library: no network, no database, no clock. It takes a program definition, the program state and a workout result, and returns the new state, the routine plans and the explanations.
 
 ```python
-def plan_week(program: ProgramDefinition, state: ProgramState, prefs: UserPrefs) -> list[RoutinePlan]: ...
+def plan(program: ProgramDefinition, state: ProgramState, prefs: UserPrefs) -> list[RoutinePlan]: ...
 def advance(program: ProgramDefinition, state: ProgramState, result: WorkoutResult) -> Advance: ...
 # Advance = (new_state, routine_plans, explanations, advanced: bool)
 ```
@@ -31,7 +31,7 @@ def advance(program: ProgramDefinition, state: ProgramState, result: WorkoutResu
 - Weights are computed without floating point (`Decimal` or integer grams) and rounded to the plates the user has, in kg and lb.
 - Every number in a plan carries an explanation generated together with it, for example `TM 100 kg x 85% = 85 kg`.
 - The exact program rules live in `docs/RULES-531.md` and `docs/RULES-GZCLP.md`. The engine implements those documents and nothing else.
-- Tests: unit tests on cases taken from the original spreadsheets, plus property-based tests (Hypothesis). Example invariants: every weight is a multiple of the smallest step; a higher training max never gives a lower weight; processing the same workout twice gives the same state; a partial workout returns `advanced = False`.
+- Tests: unit tests on cases taken from the original spreadsheets, plus property-based tests (Hypothesis). Example invariants: every weight minus the bar is a whole multiple of twice the smallest plate; a higher training max never gives a lower weight; processing the same workout twice gives the same state; a partial workout returns `advanced = False`.
 
 ## Backend (`server/`)
 
