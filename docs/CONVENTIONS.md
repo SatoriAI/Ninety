@@ -103,7 +103,7 @@ app/src/lib/          pure helpers
 
 ## CI and deploy
 
-- One workflow per part, cheapest step first, read-only token, timeouts, superseded runs cancelled. No `paths:` filters. Actions are pinned by SHA. Installs use the lock file.
+- One workflow per part, cheapest step first, read-only token, timeouts. A superseded run is cancelled on a pull request and never on `main`. No `paths:` filters. Actions are pinned by SHA. Installs use the lock file.
 - `main` deploys to staging after CI passes. Migrations run before the release. The service exposes `/health`.
 - Hosting settings live in the repository as code, without secret values.
 
