@@ -42,7 +42,10 @@ Uzupełniona 23.12 z odpowiedzi Dawida: testu technicznego nie było; Hevy Pro j
 | 005 | Jedna usługa do wdrożenia: Dockerfile, serwer podaje zbudowaną aplikację | B/C | Opus | **scalone** 23.12, PR #8, `Review 1/3: APPROVED`, CI zielone (7 zadań) |
 | 006 | Robocza strona prywatności `/privacy` | D/G | Opus | **scalone** 23.12, PR #7, `Review 2/3: APPROVED`, CI zielone na 7d3cc05. Zostają 3 pola PLACEHOLDER dla Dawida i sugestia: przełącznik zapisów MCP a `propose_training_max` |
 | - | Przeróbka `RULES-531` na postęp per bój (D15) | A | Opus | gotowe, na `main` (467 linii; 20 decyzji nadal czeka na Dawida; 268 sprawdzeń liczb, dwie niezależne implementacje) |
-| 007 | Typy silnika i definicja 5/3/1 jako dane | A | **Fable** | PR #9, `Review 1/3: CHANGES REQUESTED` (5 blokujących: float w tolerancji i `Explained`; D10a/D17b/D6a nie są zmianą wartości; kontrakt `Advance` przy edycji TM; brak rewizji definicji w stanie; nietestowane zabezpieczenia i stałe). Autor poprawia; decyzja CTO: rewizja przyjęta, do tego tagowana unia `TmChange`, tory po slugu, nazwa sesji. Potem runda 2 |
+| 007 | Typy silnika i definicja 5/3/1 jako dane | A | **Fable** | **scalone** 23.12, PR #9, `Review 2/3: APPROVED` (critical-reviewer), CI zielone na cf46298. Typy ZAMROŻONE (wpis w `docs/DECISIONS.md`) |
+| 008 | Arytmetyka ciężarów, zaokrąglanie, pomocnicze TM (`briefs/008-weight-arithmetic.md`) | A | Opus | w toku; review: critical-reviewer (Fable) |
+| 009 | Walidacja stanu, domyślne preferencje, kodek JSON, README silnika (`briefs/009-engine-validation-codec.md`) | A | Opus | w toku |
+| 010 | Odbiornik webhooka zapisujący surowe żądania, migracja 0002 (`briefs/010-webhook-receiver.md`) | C | Opus | w toku |
 
 `docs/CONVENTIONS.md` i `docs/DECISIONS.md` napisane przez CTO, commit lokalny na `main`.
 
@@ -67,7 +70,7 @@ Brak.
 
 ## Licznik Fable
 
-Zadania zlecone: 12 (w tym review #9). Na Fable: 2 (projekt typów, review typów).
+Zadania zlecone: 15. Na Fable: 2 (projekt typów, review typów). Review 008 będzie trzecim.
 
 ## Odpowiedzi Dawida 23.12 (wieczór)
 
@@ -86,6 +89,6 @@ Do strony prywatności: region bazy to europe-west4 (Holandia); wolumen Postgres
 
 ## Następne trzy kroki
 
-1. Po review PR #9: poprawki albo scalenie; potem 007b i brief na `server/openapi.yaml` (Fable).
+1. Review i scalenie 008, 009, 010. Potem: `plan()` (011), `advance()` (012), brief na `server/openapi.yaml` (Fable). Migracje: 0002 przydzielona zadaniu 010.
 2. Po utworzeniu bazy przez Dawida: pierwsze wdrożenie `Ninety-API`, domena, test ręczny `/health`.
 3. Zadanie 008: odbiornik webhooka zapisujący surowe żądania (migracja 0002, usuwanie po 14 dniach).
