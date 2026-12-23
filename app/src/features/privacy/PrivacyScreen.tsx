@@ -29,13 +29,16 @@ export function PrivacyScreen() {
         ]}
       />
       <Body>{t('privacy.access.nothingElse')}</Body>
+      <Body>{t('privacy.access.profile')}</Body>
 
       <SectionHeading>{t('privacy.stored.heading')}</SectionHeading>
       <BulletList
         items={[
           t('privacy.stored.program'),
+          t('privacy.stored.results'),
           t('privacy.stored.tokens'),
           t('privacy.stored.changeLog'),
+          t('privacy.stored.proposals'),
           t('privacy.stored.identifiers'),
           t('privacy.stored.notifications'),
           t('privacy.stored.pushTokens'),
@@ -53,6 +56,8 @@ export function PrivacyScreen() {
 
       <SectionHeading>{t('privacy.retention.heading')}</SectionHeading>
       <Body>{t('privacy.retention.duration')}</Body>
+      <Body>{t('privacy.retention.lostAccess')}</Body>
+      <Body>{t('privacy.retention.sessions')}</Body>
       <Body>{t('privacy.retention.deletion')}</Body>
       <Body>{t('privacy.retention.routines')}</Body>
       <Callout>{t('privacy.retention.backupsPlaceholder')}</Callout>
@@ -69,6 +74,7 @@ export function PrivacyScreen() {
       <SectionHeading>{t('privacy.assistants.heading')}</SectionHeading>
       <Body>{t('privacy.assistants.noModel')}</Body>
       <Body>{t('privacy.assistants.optional')}</Body>
+      <Body>{t('privacy.assistants.writes')}</Body>
       <Body>{t('privacy.assistants.provider')}</Body>
 
       <TextLink href="/">{t('privacy.homeLink')}</TextLink>
