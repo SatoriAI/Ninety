@@ -79,4 +79,7 @@ jobs:
     steps:
       - *checkout
       - *node
+      - run: make app/node_modules/.installed
+      - run: npx playwright install --with-deps --only-shell chromium
+        working-directory: app
       - run: make test-app

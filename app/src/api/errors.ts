@@ -17,6 +17,14 @@ export class ApiError extends Error {
   }
 }
 
+/** The request got no answer at all. */
+export class UnreachableError extends Error {
+  constructor(cause: unknown) {
+    super('The API did not answer', { cause });
+    this.name = 'UnreachableError';
+  }
+}
+
 function isErrorBody(body: unknown): body is ErrorBody {
   return (
     typeof body === 'object' &&
@@ -32,6 +40,7 @@ function isErrorBody(body: unknown): body is ErrorBody {
 }
 
 export function errText(error: unknown, t: Translate): string {
-  if (!(error instanceof ApiError)) return t('error.unreachable');
-  return error.body?.detail ?? t('error.unexpected');
+  if (error instanceof UnreachableError) return t('error.unreachable');
+  const detail = error instanceof ApiError ? error.body?.detail : undefined;
+  return detail ?? t('error.unexpected');
 }

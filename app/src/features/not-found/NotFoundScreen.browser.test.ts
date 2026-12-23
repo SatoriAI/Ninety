@@ -1,0 +1,16 @@
+import { expect, test } from '@playwright/test';
+
+import { t } from '@/i18n/t';
+
+test('an unknown address says so and leads home', async ({ page }) => {
+  await page.goto('/no/such/page');
+  await expect(page.getByRole('heading', { name: t('notFound.heading') })).toBeVisible();
+  await page.getByRole('link', { name: t('notFound.homeLink') }).tap();
+  await expect(page.getByRole('heading', { name: t('health.heading') })).toBeVisible();
+  await expect(page).toHaveURL('/');
+});
+
+test('the list of routes is not served', async ({ page }) => {
+  await page.goto('/_sitemap');
+  await expect(page.getByRole('heading', { name: t('notFound.heading') })).toBeVisible();
+});

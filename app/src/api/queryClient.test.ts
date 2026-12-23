@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest';
 
-import { ApiError } from './errors';
+import { ApiError, UnreachableError } from './errors';
 import { createQueryClient } from './queryClient';
 
 async function attemptsWhenFailingWith(error: Error): Promise<number> {
@@ -19,5 +19,7 @@ test('a server error is retried three times', async () => {
 });
 
 test('a failed connection is retried three times', async () => {
-  expect(await attemptsWhenFailingWith(new TypeError('Failed to fetch'))).toBe(4);
+  expect(
+    await attemptsWhenFailingWith(new UnreachableError(new TypeError('Failed to fetch'))),
+  ).toBe(4);
 });
