@@ -7,3 +7,5 @@ export const colors = {
 export const spacing = { row: 8, screen: 24 } as const;
 
 export const fontSizes = { body: 16, heading: 28 } as const;
+
+export const controlHeight = 48;

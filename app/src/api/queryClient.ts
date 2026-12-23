@@ -16,5 +16,5 @@ export function createQueryClient(): QueryClient {
 
 // The same request gets the same refusal, so asking again only delays the message.
 function isRefusal(error: Error): boolean {
-  return error instanceof ApiError && error.status >= 400 && error.status < 500;
+  return error instanceof ApiError && error.status < 500;
 }

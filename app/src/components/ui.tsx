@@ -1,8 +1,9 @@
+import { Link, type Href } from 'expo-router';
 import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { colors, fontSizes, spacing } from './tokens';
+import { colors, controlHeight, fontSizes, spacing } from './tokens';
 
 type WithChildren = { children: ReactNode };
 
@@ -36,10 +37,23 @@ export function ErrorNote({ children }: WithChildren) {
   );
 }
 
+export function TextLink({ href, children }: WithChildren & { href: Href }) {
+  return (
+    <Link href={href} style={[styles.body, styles.link]}>
+      {children}
+    </Link>
+  );
+}
+
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.ground },
   column: { gap: spacing.row, padding: spacing.screen },
   heading: { color: colors.text, fontSize: fontSizes.heading, fontWeight: '700' },
   body: { color: colors.text, fontSize: fontSizes.body },
   error: { color: colors.danger },
+  link: {
+    alignSelf: 'flex-start',
+    lineHeight: controlHeight,
+    textDecorationLine: 'underline',
+  },
 });
