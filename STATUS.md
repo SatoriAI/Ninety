@@ -36,8 +36,8 @@ Uzupełniona 23.12 z odpowiedzi Dawida: testu technicznego nie było; Hevy Pro j
 | - | `docs/RULES-531.md` (szkic, 426 linii, 21 decyzji D1-D21 czeka na Dawida) | A | Opus | gotowy, commit lokalny na `main` |
 | 001 | Szkielet repo i bramka `make check` | B/C | Opus | **scalone** 23.12, PR #1, `Review 1/3: APPROVED`, commit 99c3df3. CI na samym #1 nie było (workflow jest w #2); kod przeszedł CI jako część #2 |
 | 001b | CI, szablon PR, Dependabot, Commands | B | Opus | **scalone** 23.12, PR #2, `Review 2/3: APPROVED`, CI zielone na 9aee664 (5 zadań) |
-| 002 | Poprawki z review szkieletu (`briefs/002-skeleton-fixes.md`) | C | Opus | w toku, gałąź `task/002-skeleton-fixes` |
-| 003 | Szkielet Expo w przeglądarce + zadanie `app` w CI (`briefs/003-app-skeleton.md`) | D | Opus | w toku, gałąź `task/003-app-skeleton` |
+| 002 | Poprawki z review szkieletu | C | Opus | **scalone** 23.12, PR #3, `Review 1/3: APPROVED`, CI zielone na be4d815 |
+| 003 | Szkielet Expo w przeglądarce + zadanie `app` w CI | D | Opus | w toku, PR #4 otwarty przez wykonawcę, raportu jeszcze nie ma |
 
 `docs/CONVENTIONS.md` i `docs/DECISIONS.md` napisane przez CTO, commit lokalny na `main`.
 
@@ -72,8 +72,7 @@ Zadania zlecone: 6. Na Fable: 0.
 
 ## Zadania naprawcze do zlecenia (sugestie z review, nieblokujące)
 
-- `handle_http_error` zwraca 500 dla `HTTPException` z `detail` innym niż tekst albo statusem spoza `HTTPStatus`: naprawić przed pierwszą trasą z 409.
-- `DATABASE_URL` z samych spacji przechodzi kontrolę sekretów.
-- Wspólna baza `ninety_test` dla wszystkich worktree: równoległe `make test-server` się psują. Naprawić przed równoległymi zadaniami serwera.
-- Cache `uv` w CI wspólny dla wszystkich zadań; `cancel-in-progress` działa też na `main`.
-- Brak testu ścieżki błędu `contract_check`.
+- `make migrations-check` migruje wspólną bazę deweloperską: dwa równoległe zadania z migracjami się zderzą. Do poprawki migracje zlecam pojedynczo.
+- `handle_http_error`: status poniżej 200, powyżej 599 oraz 204/304 kończy się zerwanym połączeniem albo wyjątkiem w logu; `detail` z samych spacji przechodzi.
+- `parse_weight("abc")` rzuca `InvalidOperation` zamiast `ValueError`; `"-0"` jest przyjmowane. Do rozstrzygnięcia przy typach silnika.
+- W kontenerze została pusta baza `ninety_test` po starym schemacie nazw.
