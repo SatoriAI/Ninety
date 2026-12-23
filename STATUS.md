@@ -40,7 +40,7 @@ Uzupełniona 23.12 z odpowiedzi Dawida: testu technicznego nie było; Hevy Pro j
 | 003 | Szkielet Expo w przeglądarce + zadanie `app` w CI | D | Opus | **scalone** 23.12, PR #4, `Review 1/3: APPROVED`, CI zielone na d9c024c (po wciągnięciu `main`) |
 | 004 | Test Playwright w bramce + sugestie z review #4 | D | Opus | **scalone** 23.12, PR #5, `Review 1/3: APPROVED`, CI zielone na 3f11402 |
 | 005 | Jedna usługa do wdrożenia: Dockerfile, serwer podaje zbudowaną aplikację | B/C | Opus | **scalone** 23.12, PR #8, `Review 1/3: APPROVED`, CI zielone (7 zadań) |
-| 006 | Robocza strona prywatności `/privacy` | D/G | Opus | PR #7, `Review 2/3: APPROVED`; `main` wciągnięty do gałęzi, czekam na CI, potem scalam |
+| 006 | Robocza strona prywatności `/privacy` | D/G | Opus | **scalone** 23.12, PR #7, `Review 2/3: APPROVED`, CI zielone na 7d3cc05. Zostają 3 pola PLACEHOLDER dla Dawida i sugestia: przełącznik zapisów MCP a `propose_training_max` |
 | - | Przeróbka `RULES-531` na postęp per bój (D15) | A | Opus | gotowe, na `main` (467 linii; 20 decyzji nadal czeka na Dawida; 268 sprawdzeń liczb, dwie niezależne implementacje) |
 | 007 | Typy silnika i definicja 5/3/1 jako dane | A | **Fable** | PR #9 gotowy (1113 linii, wyjątek od limitu), CI zielone; `Review 1/3` u `critical-reviewer` (Fable) w toku. Po scaleniu: 007b (testy walidacji, README, domyślne preferencje) |
 
@@ -86,6 +86,6 @@ Do strony prywatności: region bazy to europe-west4 (Holandia); wolumen Postgres
 
 ## Następne trzy kroki
 
-1. Scalić PR #7 po zielonym CI. Po review PR #9: poprawki albo scalenie; potem 007b i brief na `server/openapi.yaml` (Fable).
+1. Po review PR #9: poprawki albo scalenie; potem 007b i brief na `server/openapi.yaml` (Fable).
 2. Po utworzeniu bazy przez Dawida: pierwsze wdrożenie `Ninety-API`, domena, test ręczny `/health`.
 3. Zadanie 008: odbiornik webhooka zapisujący surowe żądania (migracja 0002, usuwanie po 14 dniach).
