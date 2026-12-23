@@ -46,10 +46,10 @@ Uzupełniona 23.12 z odpowiedzi Dawida: testu technicznego nie było; Hevy Pro j
 | 008 | Arytmetyka ciężarów, zaokrąglanie, pomocnicze TM | A | Opus | **scalone** 23.12, PR #12, `Review 2/3: APPROVED` (critical-reviewer), CI zielone na 750020d. Recenzent: 144 wartości tabel, 3,68 mln porównań zaokrąglania i 317 tys. konwersji bez rozbieżności |
 | 009 | Walidacja stanu, domyślne preferencje, README silnika | A | Opus | **scalone** 23.12, PR #11, `Review 2/3: APPROVED`, CI zielone na 3dd6834. Kodek JSON: zadanie 013 (do zlecenia) |
 | 011 | `make migrations-check` na własnej bazie checkoutu | B | Opus | **scalone** 23.12, PR #13, `Review 1/3: APPROVED`, CI zielone na ad494d5 (po wciągnięciu `main` z #10) |
-| 013 | Kodek JSON silnika | A | Opus | PR #14, CI zielone na 7fdbad2; review 1/3 w toku |
+| 013 | Kodek JSON silnika | A | Opus | PR #14, `Review 1/3: APPROVED`; autor robi 4 drobne poprawki przed scaleniem (wciągnięcie `main` i `Weight.digits`, niestabilny test Hypothesis, zdanie w README, `typing.Union` w kontroli typów); potem krótka runda 2 i scalenie |
 | 014 | Pierwsza pełna wersja `server/openapi.yaml` (30 operacji) + kontrola kontraktu na czas budowy | C | **Fable** | **scalone** 23.12, PR #15, `Review 3/3: APPROVED` (trzy rundy, limit wykorzystany, bez otwartych uwag), CI zielone na 52da578. Kontrakt ZAMROŻONY (wpis w `docs/DECISIONS.md`). CTO przeczytał `docs/API.md` w całości i zarys kontraktu (operacje, zabezpieczenia, schematy), nie każdą linię 2342-liniowego YAML-a |
-| 015 | `plan` i `initial_state` w silniku (`briefs/015-plan.md`) | A | Opus | w toku; review: critical-reviewer (Fable) |
-| 016 | Tekst strony prywatności wg kontraktu + własny port testów przeglądarkowych (`briefs/016-privacy-text-and-test-port.md`) | D/G | Opus | w toku |
+| 015 | `plan` i `initial_state` w silniku | A | Opus | PR #16 (źródło +149, testy +578), CI zielone na aef3d36; `Review 1/3` u critical-reviewer (Fable) w toku. Do decyzji: brzmienie notatki dla FSL AMRAP i etykieta zestawów uzupełniających |
+| 016 | Tekst strony prywatności wg kontraktu + własny port testów przeglądarkowych | D/G | Opus | PR #17, `Review 1/3: CHANGES REQUESTED` (3 zdania: cofanie pierwszej zmiany, pełna lista tego, co czyta asystent, "disconnects Hevy"). Autor poprawia, potem runda 2 |
 | 010 | Odbiornik webhooka, migracja 0002 | C | Opus | **scalone** 23.12, PR #10, `Review 2/3: APPROVED` (critical-reviewer), CI zielone na 7e659f4 |
 
 `docs/CONVENTIONS.md` i `docs/DECISIONS.md` napisane przez CTO, commit lokalny na `main`.
@@ -75,7 +75,7 @@ Brak.
 
 ## Licznik Fable
 
-Zadania zlecone: 27 (z review). Na Fable: 5 (projekt typów, review typów, review webhooka, review arytmetyki, projekt kontraktu). To 20%: zgłoszone Dawidowi 23.12.
+Zadania zlecone: 30 (z review). Na Fable: 6 (projekt typów, review typów, review webhooka, review arytmetyki, projekt kontraktu, review `plan`). To 20%: zgłoszone Dawidowi 23.12.
 
 ## Odpowiedzi Dawida 23.12 (wieczór)
 
@@ -93,6 +93,12 @@ Kontrakt jest scalony z tymi odpowiedziami. Zmiana po potwierdzeniu = PR zmiany 
 Do tego: pierwszej zmiany (utworzenie folderu i rutyn) nie da się cofnąć, co jest napięciem z zasadą 2 w `CLAUDE.md`; dopisanie wyjątku do zasady wymaga zgody Dawida.
 
 Do rozstrzygnięcia w regułach przed implementacją cofania: czy zapis cofnięcia przesuwa `opened_at` (sekcja 8.6) i wyjątek dla ponownego przeliczenia cofniętego treningu.
+
+## Do zadań serwera (z review #14, #15, #17)
+
+- Usunięcie konta nie odwołuje zgody po stronie Hevy (brak udokumentowanego endpointu): Hevy może dalej wysyłać webhooki dla usuniętego użytkownika. Odbiornik nie może ich nagrywać (nieznany `userId` = odpowiedź 200 bez zapisu).
+- Kodek przyjmuje znak NUL w tekście, a `jsonb` go odrzuci: sprawdzić przy pierwszym zapisie stanu.
+- Pierwszy zapis do Hevy, na który nie przyszła odpowiedź (timeout): zmiana stoi z rutyną `pending`.
 
 ## Zadania naprawcze i ustalenia z review #10 i #13
 
