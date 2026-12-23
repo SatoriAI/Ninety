@@ -45,8 +45,8 @@ Uzupełniona 23.12 z odpowiedzi Dawida: testu technicznego nie było; Hevy Pro j
 | 007 | Typy silnika i definicja 5/3/1 jako dane | A | **Fable** | **scalone** 23.12, PR #9, `Review 2/3: APPROVED` (critical-reviewer), CI zielone na cf46298. Typy ZAMROŻONE (wpis w `docs/DECISIONS.md`) |
 | 008 | Arytmetyka ciężarów, zaokrąglanie, pomocnicze TM | A | Opus | PR #12 (840 linii, 630 to testy z tabelami; wyjątek przyjęty), CI zielone; `Review 1/3` u critical-reviewer (Fable) w toku |
 | 009 | Walidacja stanu, domyślne preferencje, README silnika | A | Opus | **scalone** 23.12, PR #11, `Review 2/3: APPROVED`, CI zielone na 3dd6834. Kodek JSON: zadanie 013 (do zlecenia) |
-| 011 | `make migrations-check` na własnej bazie checkoutu (`briefs/011-migrations-check-isolation.md`) | B | Opus | w toku |
-| 010 | Odbiornik webhooka, migracja 0002 | C | Opus | PR #10, `Review 1/3: CHANGES REQUESTED` (critical-reviewer, Fable): wartości wierszy w logach błędów bazy; sesja użyta po zakończeniu żądania. Autor poprawia, potem runda 2 |
+| 011 | `make migrations-check` na własnej bazie checkoutu | B | Opus | PR #13, `Review 1/3: APPROVED`; `main` wciągnięty po scaleniu #10, czekam na CI, potem scalam |
+| 010 | Odbiornik webhooka, migracja 0002 | C | Opus | **scalone** 23.12, PR #10, `Review 2/3: APPROVED` (critical-reviewer), CI zielone na 7e659f4 |
 
 `docs/CONVENTIONS.md` i `docs/DECISIONS.md` napisane przez CTO, commit lokalny na `main`.
 
@@ -81,6 +81,16 @@ Zadania zlecone: 20 (z review). Na Fable: 4 (projekt typów, review typów, revi
 - Review: Dawid pyta, czy to review od komisji. Wyjaśnione: nie, to osobny przegląd aplikacji OAuth przez Hevy (limit 10 kont). Decyzja nadal otwarta.
 
 UWAGA przy pracy w Mark 0: to produkcja innych aplikacji. Nie ruszać cudzych usług ani wspólnych zmiennych. Slip stosuje `.railway/railway.ts` jako nazwaną część `slip`; nie dotyka zasobów, których nie zadeklarował.
+
+## Zadania naprawcze i ustalenia z review #10 i #13
+
+- Log samego Postgresa nadal zawiera wartości wierszy przy błędach (`DETAIL: Failing row contains ...`). Na Railway to wspólny Postgres Dawida: `log_error_verbosity = terse` to ustawienie całego serwera, decyzja Dawida. Załatwić przed pierwszą tabelą z tokenami.
+- Dwie ścieżki poza przepisywaniem błędów: konwersja odczytanej wartości kolumny `Enum` i silnik Alembica. Nie dodawać kolumny `Enum` ani migracji danych bez domknięcia tego.
+- Usunięcie `close_resets_only=False` zawiesza testy zamiast je wywrócić; komunikat NOT NULL nie podaje kolumny.
+- `test_migrations_check` nie wykrywa modelu z migracją, który nie jest zaimportowany w `server/migrations/env.py` (sprawdzenie biegnie w pytest, gdzie modele są już załadowane). Dopisać test albo uruchamiać `alembic check` w osobnym procesie.
+- Testy przeglądarkowe: stały port 8812, równoległe biegi dwóch checkoutów testują ten sam build. Własny port na checkout albo błąd przy zajętym porcie.
+- Lista dozwolonych nagłówków w nagraniu webhooka: przy pierwszej prawdziwej dostawie Hevy nie zobaczymy innych nagłówków (pytanie otwarte 7).
+- Czyszczenie nagrań (`python -m server.worker.clean_up`) nie jest nigdzie uruchamiane: ustawić dzienne zadanie na Railway po wdrożeniu. Pula połączeń i `connect_timeout` do ustawienia przy wdrożeniu.
 
 ## Do dopisania w RULES-531 (po review PR #12, jednym commitem)
 
