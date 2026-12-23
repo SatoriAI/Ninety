@@ -50,6 +50,7 @@ Uzupełniona 23.12 z odpowiedzi Dawida: testu technicznego nie było; Hevy Pro j
 | 014 | Pierwsza pełna wersja `server/openapi.yaml` (30 operacji) + kontrola kontraktu na czas budowy | C | **Fable** | **scalone** 23.12, PR #15, `Review 3/3: APPROVED` (trzy rundy, limit wykorzystany, bez otwartych uwag), CI zielone na 52da578. Kontrakt ZAMROŻONY (wpis w `docs/DECISIONS.md`). CTO przeczytał `docs/API.md` w całości i zarys kontraktu (operacje, zabezpieczenia, schematy), nie każdą linię 2342-liniowego YAML-a |
 | 015 | `plan` i `initial_state` w silniku | A | Opus | PR #16 (źródło +149, testy +578), CI zielone na aef3d36; `Review 1/3` u critical-reviewer (Fable) w toku. Do decyzji: brzmienie notatki dla FSL AMRAP i etykieta zestawów uzupełniających |
 | 016 | Tekst strony prywatności wg kontraktu + własny port testów przeglądarkowych | D/G | Opus | **scalone** 23.12, PR #17, `Review 2/3: APPROVED`, CI zielone na 28d97a6. Do sprawdzenia przez Dawida w aplikacji Hevy: ekran połączonych aplikacji. Sugestie na później: "can never change your settings" a preferencje przez propozycję; czas życia tokenu asystenta |
+| 017 | Logowanie przez Hevy, konta i sesje na serwerze, migracja 0003 (`briefs/017-sign-in-and-sessions.md`) | B/C | Opus | w toku; do podziału na 017a/017b przez wykonawcę; review: critical-reviewer (Fable) |
 | 010 | Odbiornik webhooka, migracja 0002 | C | Opus | **scalone** 23.12, PR #10, `Review 2/3: APPROVED` (critical-reviewer), CI zielone na 7e659f4 |
 
 `docs/CONVENTIONS.md` i `docs/DECISIONS.md` napisane przez CTO, commit lokalny na `main`.
@@ -75,7 +76,7 @@ Brak.
 
 ## Licznik Fable
 
-Zadania zlecone: 30 (z review). Na Fable: 6 (projekt typów, review typów, review webhooka, review arytmetyki, projekt kontraktu, review `plan`). To 20%: zgłoszone Dawidowi 23.12.
+Zadania zlecone: 31 (z review). Na Fable: 6 (projekt typów, review typów, review webhooka, review arytmetyki, projekt kontraktu, review `plan`). To 20%: zgłoszone Dawidowi 23.12.
 
 ## Odpowiedzi Dawida 23.12 (wieczór)
 
