@@ -19,7 +19,7 @@ How code in this repository is written. Technology and versions are in `docs/ARC
 1. `make secrets`: secret scan.
 2. `make lint`: ruff check, ruff format check, mypy; TypeScript lint and `tsc --noEmit`.
 3. `make test-engine`: no database, no network.
-4. `make contract-check`: the FastAPI schema equals `server/openapi.yaml`, and the regenerated TypeScript client has no diff.
+4. `make contract-check`: every operation the app serves equals its definition in `server/openapi.yaml`, every operation it does not serve yet is listed in `server/not_implemented_yet.txt`, and the regenerated TypeScript client has no diff.
 5. `make migrations-check`: models and migrations agree.
 6. `make test-server`: real Postgres, stub Hevy client.
 7. `make test-app`: logic tests, the web build, browser tests on that build.
@@ -68,7 +68,7 @@ server/tests/
 
 ## API contract
 
-- `server/openapi.yaml` is written first and is the source of truth. `contract-check` compares the running app's schema with it and never overwrites it. A change to the contract is its own pull request.
+- `server/openapi.yaml` is written first and is the source of truth. `contract-check` compares the running app's schema with it and never overwrites it. A change to the contract is its own pull request. Implementing an operation removes its ID from `server/not_implemented_yet.txt`; that list only shrinks. `docs/API.md` explains how the operations fit together.
 - Paths carry the full `/api/v1/...` prefix.
 - Weights are decimal strings on the wire, always with their unit beside them.
 - Closed sets (program, change status, failure reason) are slugs. A client prints an unknown slug as it came.

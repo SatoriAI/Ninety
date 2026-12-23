@@ -1,55 +1,2361 @@
+# The REST contract of Ninety: the source of truth for the server, the app and the MCP tools.
+# Written by hand and frozen: a change is its own pull request with an entry in docs/DECISIONS.md.
+# docs/API.md explains the flows; server/not_implemented_yet.txt names what the app does not serve yet.
+#
+# Each operation ends its description with what it does to Hevy (`Hevy: ...`) and the deliberate
+# error codes it answers with (`Errors: ...`). Every error has the one body, `ErrorBody`.
+# The spelling follows what FastAPI emits, so that the app can serve it exactly: a value that
+# can be absent is `anyOf` with `null`, and schema `title`s are left out.
 openapi: 3.1.0
 info:
   title: Ninety API
-  version: "1"
+  version: '1'
 paths:
   /health:
     get:
-      operationId: read_health
       summary: Read Health
       description: Say that the service is running.
+      operationId: read_health
       responses:
-        "200":
+        '200':
           description: Successful Response
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Health"
+                $ref: '#/components/schemas/Health'
         default:
           description: Any error
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorBody"
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/sign-ins:
+    post:
+      tags: [session]
+      summary: Start Sign In
+      description: |-
+        Start signing in with Hevy and return the address of Hevy's consent page.
+
+        Hevy is the only way in. The `state` in the address is random, names this sign-in and
+        works once. The challenge ties the sign-in to the client that started it: the code the
+        browser returns with is of no use without the verifier.
+
+        Hevy: no call.
+        Errors: 422 `invalid_request`, 429 `rate_limited`.
+      operationId: start_sign_in
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignInRequest'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignIn'
+        default:
+          description: Any error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/auth/hevy/callback:
+    get:
+      tags: [session]
+      summary: Complete Hevy Authorization
+      description: |-
+        Where Hevy sends the browser back. No client calls it; it is in the contract because
+        the app depends on what it redirects to.
+
+        The server exchanges Hevy's code and redirects to the `return_to` address of the sign-in
+        with `#code=` in the fragment: a single-use code for `create_session`, bound to this
+        sign-in, that expires within minutes. When signing in did not work it redirects with
+        `#error=` and one `SignInError` slug instead. Every case it handles is a redirect; the
+        error body of the `default` response is met only by a request that is not Hevy's. A
+        session token is never put in an address.
+
+        Hevy's tokens are encrypted from the moment they are stored, here, with the unfinished
+        sign-in, and belong to no account yet. `create_session` attaches them to the account.
+        An unfinished sign-in and its tokens are deleted when it expires or when its code is
+        spent on a failed attempt.
+
+        Hevy: exchanges the authorization code; reads and writes nothing else.
+      operationId: complete_hevy_authorization
+      parameters:
+      - name: code
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: Hevy's authorization code.
+        description: Hevy's authorization code.
+      - name: state
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: Names the sign-in it belongs to.
+        description: Names the sign-in it belongs to.
+      - name: error
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: '`access_denied` when declined.'
+        description: '`access_denied` when declined.'
+      responses:
+        '303':
+          description: Successful Response
+        default:
+          description: Any error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/session:
+    get:
+      tags: [session]
+      summary: Read Session
+      description: |-
+        Read the current session.
+
+        Hevy: no call.
+        Errors: 401 `unauthorized`.
+      operationId: read_session
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        default:
+          description: Any error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+      security:
+      - SessionToken: []
+    post:
+      tags: [session]
+      summary: Create Session
+      description: |-
+        Finish signing in: exchange the code the browser came back with for a session.
+
+        The verifier must match the challenge of the sign-in the code belongs to. This is the
+        moment the account is created, or found by its Hevy user ID, and the moment the Hevy
+        tokens of the sign-in, encrypted since the callback stored them, are attached to it. A
+        failed attempt deletes the sign-in and its tokens. Sessions that already exist stay.
+
+        Hevy: no call.
+        Errors: 409 `sign_in_expired` (the code is unknown, spent or expired, or the verifier
+        does not match), 422 `invalid_request`, 429 `rate_limited`.
+      operationId: create_session
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SessionRequest'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NewSession'
+        default:
+          description: Any error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+    delete:
+      tags: [session]
+      summary: Delete Session
+      description: |-
+        Sign out: end this session. Other sessions, the program and the Hevy connection stay.
+
+        Hevy: no call.
+        Errors: 401 `unauthorized`.
+      operationId: delete_session
+      responses:
+        '204':
+          description: Successful Response
+        default:
+          description: Any error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+      security:
+      - SessionToken: []
+  /api/v1/sessions:
+    delete:
+      tags: [session]
+      summary: Delete All Sessions
+      description: |-
+        Sign out everywhere: end every session of the account, this one and every token an
+        assistant holds included. It is what a user does about a token that may have leaked. The
+        program and the Hevy connection stay.
+
+        Hevy: no call.
+        Errors: 401 `unauthorized`, 403 `assistant_not_allowed`.
+      operationId: delete_all_sessions
+      responses:
+        '204':
+          description: Successful Response
+        default:
+          description: Any error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+      security:
+      - SessionToken: []
+  /api/v1/programs:
+    get:
+      tags: [onboarding]
+      summary: List Programs
+      description: |-
+        List the programs on offer with the choices each one gives. Needs no session.
+
+        Hevy: no call.
+        Errors: 422 `invalid_request`, 429 `rate_limited`.
+      operationId: list_programs
+      parameters:
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: '`next_cursor` of the page before; absent for the first page.'
+        description: '`next_cursor` of the page before; absent for the first page.'
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          description: The most items to return.
+          default: 20
+        description: The most items to return.
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProgramOfferPage'
+        default:
+          description: Any error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/preview:
+    post:
+      tags: [onboarding]
+      summary: Preview Program
+      description: |-
+        Plan one week of a program from training maxes and preferences, with every
+        explanation. Needs no session and no Hevy account. Nothing is stored and nothing is
+        written anywhere.
+
+        Hevy: no call.
+        Errors: 422 `invalid_request`, 429 `rate_limited`.
+      operationId: preview_program
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PreviewRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProgramPreview'
+        default:
+          description: Any error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/settings:
+    get:
+      tags: [settings]
+      summary: Read Settings
+      description: |-
+        Read the switches of the account.
+
+        Hevy: no call.
+        Errors: 401 `unauthorized`.
+      operationId: read_settings
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Settings'
+        default:
+          description: Any error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+      security:
+      - SessionToken: []
+    put:
+      tags: [settings]
+      summary: Update Settings
+      description: |-
+        Replace the switches of the account. They take effect from the next workout and the
+        next request; a proposal that is pending stays pending.
+
+        Hevy: no call.
+        Errors: 401 `unauthorized`, 403 `assistant_not_allowed` (an assistant never changes what
+        an assistant may do), 422 `invalid_request`.
+      operationId: update_settings
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Settings'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Settings'
+        default:
+          description: Any error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+      security:
+      - SessionToken: []
+  /api/v1/program:
+    get:
+      tags: [program]
+      summary: Read Program
+      description: |-
+        Read the user's program: where each track stands, every routine as planned with each
+        weight and its explanation, and whether Hevy holds that plan.
+
+        Hevy: no call.
+        Errors: 401 `unauthorized`, 404 `no_program`.
+      operationId: read_program
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Program'
+        default:
+          description: Any error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+      security:
+      - SessionToken: []
+    post:
+      tags: [program]
+      summary: Propose Program
+      description: |-
+        Prepare a program for the user: every track in week 1 of cycle 1, with training maxes
+        entered directly or derived by the server from a one-rep max. Without training maxes the
+        program is a demo program, made from sample ones.
+
+        Nothing exists until the proposal is accepted: accepting creates the Ninety folder and
+        the routines in Hevy. An account that already has a program gets it replaced, in the same
+        routines. It touches every track.
+
+        Hevy: no call.
+        Errors: 401 `unauthorized`, 409 `proposal_pending`, 422 `invalid_request`.
+      operationId: propose_program
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProgramRequest'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Proposal'
+        default:
+          description: Any error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+      security:
+      - SessionToken: []
+  /api/v1/program/preferences:
+    post:
+      tags: [program]
+      summary: Propose Preferences
+      description: |-
+        Prepare a change of preferences. Every routine is planned again for its track's
+        current week; no position changes. It touches every track.
+
+        A bar in another unit changes the unit: every training max is converted, with its line,
+        and the plates are sent in the new unit, chosen again and not converted. A change that
+        alters no routine is still a proposal, with no routine in its effect.
+
+        Hevy: no call.
+        Errors: 401 `unauthorized`, 404 `no_program`, 409 `proposal_pending`,
+        422 `invalid_request`.
+      operationId: propose_preferences
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Preferences'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Proposal'
+        default:
+          description: Any error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+      security:
+      - SessionToken: []
+  /api/v1/program/tracks/{track}/training-max:
+    post:
+      tags: [program]
+      summary: Propose Training Max
+      description: |-
+        Prepare a new training max for one track, entered directly or derived from a one-rep
+        max. The track keeps its position and only its routine is planned again.
+
+        Hevy: no call.
+        Errors: 401 `unauthorized`, 404 `no_program`, 404 `not_found` (no such track),
+        409 `proposal_pending`, 422 `invalid_request`.
+      operationId: propose_training_max
+      security:
+      - SessionToken: []
+      parameters:
+      - name: track
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+              - $ref: '#/components/schemas/DirectTrainingMax'
+              - $ref: '#/components/schemas/TestedOneRepMax'
+              - $ref: '#/components/schemas/EstimatedOneRepMax'
+              discriminator:
+                propertyName: method
+                mapping:
+                  direct: '#/components/schemas/DirectTrainingMax'
+                  tested_1rm: '#/components/schemas/TestedOneRepMax'
+                  estimated_1rm: '#/components/schemas/EstimatedOneRepMax'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Proposal'
+        default:
+          description: Any error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/program/tracks/{track}/skip:
+    post:
+      tags: [program]
+      summary: Propose Skip
+      description: |-
+        Prepare moving one track to its next week without a workout, recorded as skipped.
+
+        Hevy: no call.
+        Errors: 401 `unauthorized`, 404 `no_program`, 404 `not_found` (no such track),
+        409 `proposal_pending`.
+      operationId: propose_skip
+      security:
+      - SessionToken: []
+      parameters:
+      - name: track
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Proposal'
+        default:
+          description: Any error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/proposals:
+    get:
+      tags: [proposals]
+      summary: List Proposals
+      description: |-
+        List proposals, newest first.
+
+        Hevy: no call.
+        Errors: 401 `unauthorized`, 422 `invalid_request`.
+      operationId: list_proposals
+      security:
+      - SessionToken: []
+      parameters:
+      - name: status
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - $ref: '#/components/schemas/ProposalStatus'
+          - type: 'null'
+          description: Only proposals in this status.
+        description: Only proposals in this status.
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: '`next_cursor` of the page before; absent for the first page.'
+        description: '`next_cursor` of the page before; absent for the first page.'
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          description: The most items to return.
+          default: 20
+        description: The most items to return.
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProposalPage'
+        default:
+          description: Any error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/proposals/{proposal_id}:
+    get:
+      tags: [proposals]
+      summary: Read Proposal
+      description: |-
+        Read one proposal.
+
+        Hevy: no call.
+        Errors: 401 `unauthorized`, 404 `not_found`.
+      operationId: read_proposal
+      security:
+      - SessionToken: []
+      parameters:
+      - name: proposal_id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Proposal'
+        default:
+          description: Any error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/proposals/{proposal_id}/accept:
+    post:
+      tags: [proposals]
+      summary: Accept Proposal
+      description: |-
+        Accept a pending proposal: write its routines to Hevy, move the program and record
+        the change. This and `undo_last_change` are the only operations that write to Hevy, and
+        this one can only name a proposal that already exists.
+
+        The answer is the proposal, `applied`, with the ID of its change; the change holds the
+        state of each routine. When the change stands, what a refused write does and what
+        sending this again does are the one rule written at `RoutineWrite`. For a new program
+        at the limit of a free account that rule gives: the proposal is `applied`, the program
+        exists, `read_program` shows the routines that were created as `written` and the others
+        as `failed` with `hevy_routine_limit`, also when the very first one was refused, and
+        accepting again after a routine is removed in Hevy creates only the missing ones. An
+        applied proposal cannot be rejected.
+
+        An assistant may accept any proposal that exists, whatever its origin, when `mcp_writes`
+        is on, and none when it is off.
+
+        Hevy: writes routines, only ones Ninety created. Creates the folder and the routines
+        when the program is new, and again when one it owns is gone.
+        Errors: 401 `unauthorized`, 403 `mcp_writes_off`, 403 `hevy_not_connected`,
+        404 `not_found`, 409 `proposal_stale`, 409 `proposal_rejected`, 503 `hevy_unavailable`.
+      operationId: accept_proposal
+      security:
+      - SessionToken: []
+      parameters:
+      - name: proposal_id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Proposal'
+        default:
+          description: Any error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/proposals/{proposal_id}/reject:
+    post:
+      tags: [proposals]
+      summary: Reject Proposal
+      description: |-
+        Reject a pending proposal. The program stays where it is, and the workout behind it
+        is not judged again unless the user asks. Rejecting a proposal that is already rejected
+        or stale changes nothing and answers with it.
+
+        An assistant may reject a proposal of origin `assistant` and no other, whether
+        `mcp_writes` is on or off. A workout's proposal and the user's are rejected by the user.
+
+        Hevy: no call.
+        Errors: 401 `unauthorized`, 403 `assistant_not_allowed`, 404 `not_found`,
+        409 `proposal_applied`.
+      operationId: reject_proposal
+      security:
+      - SessionToken: []
+      parameters:
+      - name: proposal_id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Proposal'
+        default:
+          description: Any error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/workouts:
+    get:
+      tags: [workouts]
+      summary: List Workouts
+      description: |-
+        List what Ninety decided about each workout it was told of, newest first.
+
+        Hevy: no call.
+        Errors: 401 `unauthorized`, 422 `invalid_request`.
+      operationId: list_workouts
+      security:
+      - SessionToken: []
+      parameters:
+      - name: status
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - $ref: '#/components/schemas/WorkoutStatus'
+          - type: 'null'
+          description: Only workouts in this status.
+        description: Only workouts in this status.
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: '`next_cursor` of the page before; absent for the first page.'
+        description: '`next_cursor` of the page before; absent for the first page.'
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          description: The most items to return.
+          default: 20
+        description: The most items to return.
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkoutPage'
+        default:
+          description: Any error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/workouts/{workout_id}:
+    get:
+      tags: [workouts]
+      summary: Read Workout
+      description: |-
+        Read what Ninety decided about one workout.
+
+        Hevy: no call.
+        Errors: 401 `unauthorized`, 404 `not_found`.
+      operationId: read_workout
+      security:
+      - SessionToken: []
+      parameters:
+      - name: workout_id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Workout'
+        default:
+          description: Any error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/workouts/{workout_id}/count:
+    post:
+      tags: [workouts]
+      summary: Propose Count Anyway
+      description: |-
+        Prepare counting a held workout anyway, with the outcome the user chose. The week is
+        then counted by hand: no logged set is stored or quoted.
+
+        Hevy: no call.
+        Errors: 401 `unauthorized`, 404 `no_program`, 404 `not_found`, 409 `workout_closed`
+        (`can_count` is false), 409 `proposal_pending`, 422 `invalid_request`.
+      operationId: propose_count_anyway
+      security:
+      - SessionToken: []
+      parameters:
+      - name: workout_id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CountRequest'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Proposal'
+        default:
+          description: Any error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/recalculations:
+    post:
+      tags: [workouts]
+      summary: Recalculate
+      description: |-
+        Recalculate now: judge workouts without waiting for Hevy to announce them. With a
+        workout it judges that one again, which Ninety never does by itself after a rejection or
+        an undo. Without one it asks Hevy for the workouts it has not judged.
+
+        Each workout is handled as if Hevy had just announced it: a workout that moves a track
+        gets a proposal, and in automatic mode the server then accepts that proposal.
+
+        Hevy: reads workouts. In automatic mode the accepted proposals write routines.
+        Errors: 401 `unauthorized`, 403 `assistant_not_allowed`, 403 `hevy_not_connected`,
+        404 `no_program`, 404 `not_found`, 409 `workout_closed` (`can_recalculate` is false),
+        422 `invalid_request`, 503 `hevy_unavailable`.
+      operationId: recalculate
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecalculationRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Recalculation'
+        default:
+          description: Any error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+      security:
+      - SessionToken: []
+  /api/v1/dry-runs:
+    post:
+      tags: [workouts]
+      summary: Dry Run
+      description: |-
+        Judge a workout against the program as it stands and return what it would do, without
+        storing or writing anything: no workout record, no proposal, no change. A workout that
+        was already counted is judged like any other, so it is usually `stale`.
+
+        Hevy: reads one workout.
+        Errors: 401 `unauthorized`, 403 `hevy_not_connected`, 404 `no_program`, 404 `not_found`,
+        404 `no_workout` (Hevy has none), 422 `invalid_request`, 503 `hevy_unavailable`.
+      operationId: dry_run
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DryRunRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DryRun'
+        default:
+          description: Any error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+      security:
+      - SessionToken: []
+  /api/v1/demo/workouts:
+    post:
+      tags: [workouts]
+      summary: Simulate Workout
+      description: |-
+        Demo mode: record a workout nobody trained, so that an account with no history can
+        walk the whole path. Only a demo program takes one. The server makes the logged sets
+        from the track's current plan and handles the workout as if Hevy had announced it, so
+        the proposal, the acceptance, the change log and undo are the real ones. No workout is
+        created in Hevy.
+
+        Hevy: no call. In automatic mode the accepted proposal writes a routine.
+        Errors: 401 `unauthorized`, 403 `assistant_not_allowed`, 404 `no_program`,
+        404 `not_found` (no such track), 409 `not_demo`, 422 `invalid_request`.
+      operationId: simulate_workout
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SimulationRequest'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Workout'
+        default:
+          description: Any error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+      security:
+      - SessionToken: []
+  /api/v1/changes:
+    get:
+      tags: [changes]
+      summary: List Changes
+      description: |-
+        List the change log, newest first: every change with the program and the routines
+        before and after, and the calculation.
+
+        Hevy: no call.
+        Errors: 401 `unauthorized`, 422 `invalid_request`.
+      operationId: list_changes
+      security:
+      - SessionToken: []
+      parameters:
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: '`next_cursor` of the page before; absent for the first page.'
+        description: '`next_cursor` of the page before; absent for the first page.'
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          description: The most items to return.
+          default: 20
+        description: The most items to return.
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChangePage'
+        default:
+          description: Any error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/changes/{change_id}:
+    get:
+      tags: [changes]
+      summary: Read Change
+      description: |-
+        Read one change.
+
+        Hevy: no call.
+        Errors: 401 `unauthorized`, 404 `not_found`.
+      operationId: read_change
+      security:
+      - SessionToken: []
+      parameters:
+      - name: change_id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Change'
+        default:
+          description: Any error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/changes/{change_id}/undo:
+    post:
+      tags: [changes]
+      summary: Undo Last Change
+      description: |-
+        Undo the last change: put the routines and the program back as its record holds them,
+        and return the undo, which is a change itself. The caller names the change it believes
+        is the last, so that an undo never lands on a change the user has not seen. The workout
+        behind an undone change is not judged again unless the user asks. Every pending proposal
+        that touches the same tracks becomes stale.
+
+        When the undo stands, what a refused write does and what sending this again does are
+        the one rule written at `RoutineWrite`. Sending this again for a change that is already
+        undone answers with the undo that was made and tries the routines that undo still owes,
+        whatever has been accepted since for other routines.
+
+        An assistant may undo the last change when `mcp_writes` is on, and not when it is off.
+
+        Hevy: writes routines, only ones Ninety created.
+        Errors: 401 `unauthorized`, 403 `mcp_writes_off`, 403 `hevy_not_connected`,
+        404 `not_found`, 409 `change_not_undoable` (the change was never undone and `can_undo`
+        is false), 503 `hevy_unavailable`.
+      operationId: undo_last_change
+      security:
+      - SessionToken: []
+      parameters:
+      - name: change_id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Change'
+        default:
+          description: Any error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/account:
+    delete:
+      tags: [account]
+      summary: Delete Account
+      description: |-
+        Disconnect Hevy and delete the account. The two are one act, because Ninety has
+        nothing to keep without Hevy: it removes everything stored about the user, which is the
+        Hevy tokens and user ID, the program, the proposals, the change log, the workout
+        records, recorded webhook requests, every session and every push token. It cannot be
+        undone. The same removal runs by itself 30 days after Hevy access is lost.
+
+        Hevy: no call. The routines already written stay in the user's Hevy account.
+        Errors: 401 `unauthorized`, 403 `assistant_not_allowed`.
+      operationId: delete_account
+      responses:
+        '204':
+          description: Successful Response
+        default:
+          description: Any error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+      security:
+      - SessionToken: []
 components:
   schemas:
-    ErrorBody:
-      title: ErrorBody
-      description: Every error the API returns.
+    Actor:
+      type: string
+      enum: [user, assistant, ninety]
+    Change:
+      properties:
+        id:
+          type: string
+        kind:
+          $ref: '#/components/schemas/ChangeKind'
+        applied_by:
+          $ref: '#/components/schemas/Actor'
+          description: 'Who accepted or undid: `user` in the app, `assistant` through MCP, `ninety` in
+            automatic mode.'
+        created_at:
+          type: string
+          format: date-time
+        proposal_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: '`null` for an undo.'
+        workout_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+        effect:
+          $ref: '#/components/schemas/Effect'
+        routines:
+          items:
+            $ref: '#/components/schemas/RoutineWrite'
+          type: array
+        undoes:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: 'For an undo: the change it reverted.'
+        undone_by:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: The undo that reverted this change.
+        can_undo:
+          type: boolean
+          description: 'True for one change at most: the newest that is not an undo and has not been undone.
+            False for the change that first created the routines in Hevy, which has no delete.'
       type: object
-      required: [detail, codes, fields]
+      required:
+      - id
+      - kind
+      - applied_by
+      - created_at
+      - proposal_id
+      - workout_id
+      - effect
+      - routines
+      - undoes
+      - undone_by
+      - can_undo
+      description: |-
+        One change Ninety made: the program and the routines before and after, and the
+        calculation.
+    ChangeKind:
+      type: string
+      enum:
+      - workout
+      - count_anyway
+      - skip
+      - training_max
+      - preferences
+      - program
+      - undo
+    ChangePage:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/Change'
+          type: array
+          description: Newest first.
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: '`null` on the last page.'
+      type: object
+      required: [items, next_cursor]
+    CountRequest:
+      properties:
+        track:
+          type: string
+          description: The track to move. For a workout started from a Ninety routine it is a track of
+            that routine.
+        outcome:
+          type: string
+          enum: [complete, complete_missed]
+      type: object
+      required: [track, outcome]
+    DirectTrainingMax:
+      properties:
+        method:
+          type: string
+          const: direct
+        weight:
+          $ref: '#/components/schemas/Weight'
+      type: object
+      required: [method, weight]
+      description: 'A training max as entered: greater than 0, at most 2 decimal places, not rounded.'
+    DryRun:
+      properties:
+        started_at:
+          type: string
+          format: date-time
+        held:
+          anyOf:
+          - $ref: '#/components/schemas/WorkoutHeld'
+          - type: 'null'
+        effect:
+          $ref: '#/components/schemas/Effect'
+      type: object
+      required: [started_at, held, effect]
+      description: |-
+        What a workout would do, judged against the program as it stands. Nothing about it is
+        stored and it cannot be accepted.
+    DryRunRequest:
+      properties:
+        workout_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: A workout Ninety has recorded. `null` takes the newest workout in Hevy, judged
+            or not.
+      type: object
+      required: [workout_id]
+    Effect:
+      properties:
+        verdicts:
+          items:
+            $ref: '#/components/schemas/Verdict'
+          type: array
+        tracks:
+          items:
+            $ref: '#/components/schemas/TrackChange'
+          type: array
+        preferences:
+          anyOf:
+          - $ref: '#/components/schemas/PreferencesChange'
+          - type: 'null'
+        routines:
+          items:
+            $ref: '#/components/schemas/RoutineChange'
+          type: array
+          description: Only the routines to write again.
+      type: object
+      required: [verdicts, tracks, preferences, routines]
+      description: |-
+        Everything one change does, with the calculation: the verdict on each track that was
+        judged, each track and each routine that changes, before and after. A proposal, a change
+        and a dry run all carry one. Lists are empty where nothing changes.
+    ErrorBody:
       properties:
         detail:
-          title: Detail
           type: string
         codes:
-          title: Codes
-          type: array
           items:
             type: string
+          type: array
         fields:
-          title: Fields
-          type: object
           additionalProperties:
-            type: array
             items:
               type: string
-    Health:
-      title: Health
+            type: array
+          type: object
       type: object
-      required: [status]
+      required: [detail, codes, fields]
+      description: Every error the API returns.
+    ErrorCode:
+      type: string
+      enum:
+      - unauthorized
+      - not_found
+      - invalid_request
+      - rate_limited
+      - internal_error
+      - sign_in_expired
+      - assistant_not_allowed
+      - mcp_writes_off
+      - hevy_not_connected
+      - hevy_unavailable
+      - no_program
+      - no_workout
+      - not_demo
+      - proposal_pending
+      - proposal_stale
+      - proposal_rejected
+      - proposal_applied
+      - workout_closed
+      - change_not_undoable
+      description: |-
+        Every deliberate code in `ErrorBody.codes`: what a client branches on, never the
+        sentence. `codes` itself stays a list of strings, and a client treats a code it does
+        not know as the status alone.
+
+        - `unauthorized` (401): no session, or it ended. The client forgets its token.
+        - `not_found` (404): no such thing, or it is somebody else's.
+        - `invalid_request` (422): the request is malformed or breaks a rule; `fields` says
+          where. Every operation that takes a body, a path or a query can answer it.
+        - `rate_limited` (429): too many requests; try again later.
+        - `internal_error` (500): ours.
+        - `sign_in_expired` (409): the sign-in code is unknown, spent or expired, or the verifier
+          does not match. Start signing in again.
+        - `assistant_not_allowed` (403): the operation is never open to an assistant, or not
+          for this proposal: an assistant may reject only a proposal of origin `assistant`.
+        - `mcp_writes_off` (403): writes by assistants are off, as they are until the user
+          switches them on. With them on an assistant may accept any proposal that exists and
+          undo the last change.
+        - `hevy_not_connected` (403): Hevy no longer accepts the stored tokens. Sign in again.
+        - `hevy_unavailable` (503): Hevy could not be reached before anything was attempted.
+          Nothing was changed; the same request can be sent again. Once Hevy has written or
+          refused anything the change stands, and a refusal is a `failed` routine of that
+          change with a `RoutineFailure`, never this code.
+        - `no_program` (404): the account has no program yet.
+        - `no_workout` (404): Hevy has no workout to judge.
+        - `not_demo` (409): only a demo program takes a simulated workout.
+        - `proposal_pending` (409): a track this would change is held by a pending proposal of
+          origin `workout` or `user`. That one is accepted or rejected first, by the user.
+        - `proposal_stale` (409): the program moved after the proposal was calculated. Ask again.
+        - `proposal_rejected` (409): the proposal was rejected and cannot be accepted.
+        - `proposal_applied` (409): the proposal was applied and cannot be rejected. Undo its change.
+        - `workout_closed` (409): the workout is queued, waits on a proposal or is counted.
+        - `change_not_undoable` (409): only the newest change that has not been undone can be
+          undone, and never the one that first created the routines. A change that is already
+          undone is not this case: undoing it again answers with its undo.
+    EstimatedOneRepMax:
+      properties:
+        method:
+          type: string
+          const: estimated_1rm
+        weight:
+          $ref: '#/components/schemas/Weight'
+        reps:
+          type: integer
+          minimum: 1
+          description: At most the program's `estimate_max_reps`.
+      type: object
+      required: [method, weight, reps]
+      description: |-
+        A set of several reps. The server estimates the one-rep max and derives the training
+        max from it.
+    ExercisePlan:
+      properties:
+        track:
+          type: string
+        lift:
+          type: string
+        name:
+          type: string
+        cycle:
+          type: integer
+        stage:
+          type: integer
+        week:
+          type: integer
+        training_max:
+          $ref: '#/components/schemas/Explained'
+          description: With the line of its last change.
+        sets:
+          items:
+            $ref: '#/components/schemas/SetPlan'
+          type: array
+        note:
+          items:
+            type: string
+          type: array
+          description: The note pinned to the exercise in Hevy, line by line.
+      type: object
+      required:
+      - track
+      - lift
+      - name
+      - cycle
+      - stage
+      - week
+      - training_max
+      - sets
+      - note
+      description: A track's next session.
+    Explained:
+      properties:
+        weight:
+          $ref: '#/components/schemas/Weight'
+        explanation:
+          type: string
+          examples: [TM 95 kg x 85% = 80.75 -> 80 kg]
+      type: object
+      required: [weight, explanation]
+      description: |-
+        A weight and the line that derives it. The engine builds both in one step; no weight a
+        client is shown arrives without one.
+    Health:
       properties:
         status:
-          title: Status
           type: string
           const: ok
+      type: object
+      required: [status]
+    Held:
+      type: string
+      enum: [not_ninety, stale, partial, off_plan, missed_reps]
+    HevyConnection:
+      type: string
+      enum: [connected, reconnect_required]
+    HevyWrite:
+      type: string
+      enum: [written, pending, failed]
+    NewSession:
+      properties:
+        token:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: The session token, returned here and nowhere else. Never `null` for the delivery
+            `token`.
+        session:
+          $ref: '#/components/schemas/Session'
+      type: object
+      required: [token, session]
+    Outcome:
+      type: string
+      enum: [complete, complete_missed, skipped]
+    Plate:
+      properties:
+        weight:
+          $ref: '#/components/schemas/Weight'
+        pairs:
+          anyOf:
+          - type: integer
+            minimum: 1
+          - type: 'null'
+          description: Pairs owned; `null` is as many as needed. A counted number is refused until the
+            rules say what it does (D12).
+      type: object
+      required: [weight, pairs]
+      description: A plate denomination.
+    Preferences:
+      properties:
+        bar:
+          $ref: '#/components/schemas/Weight'
+        plates:
+          items:
+            $ref: '#/components/schemas/Plate'
+          type: array
+          minItems: 1
+        tm_ratio:
+          type: integer
+          description: Percent of a one-rep max that becomes a training max; one of the program's `tm_ratios`.
+            It is used when a training max is derived, never afterwards.
+        supplemental:
+          type: string
+          description: One of the program's `supplementals`.
+        warmup:
+          type: boolean
+          description: Whether warm-up sets are planned.
+        rounding:
+          $ref: '#/components/schemas/Rounding'
+      type: object
+      required: [bar, plates, tm_ratio, supplemental, warmup, rounding]
+      description: |-
+        What the user chooses for a program. It is always sent and returned whole. The unit of
+        the bar is the user's unit: every plate, and every training max sent beside these
+        preferences, is in it.
+    PreferencesChange:
+      properties:
+        before:
+          $ref: '#/components/schemas/Preferences'
+        after:
+          $ref: '#/components/schemas/Preferences'
+      type: object
+      required: [before, after]
+    PreviewRequest:
+      properties:
+        program:
+          type: string
+        preferences:
+          $ref: '#/components/schemas/Preferences'
+        training_maxes:
+          anyOf:
+          - additionalProperties:
+              oneOf:
+              - $ref: '#/components/schemas/DirectTrainingMax'
+              - $ref: '#/components/schemas/TestedOneRepMax'
+              - $ref: '#/components/schemas/EstimatedOneRepMax'
+              discriminator:
+                propertyName: method
+                mapping:
+                  direct: '#/components/schemas/DirectTrainingMax'
+                  estimated_1rm: '#/components/schemas/EstimatedOneRepMax'
+                  tested_1rm: '#/components/schemas/TestedOneRepMax'
+            type: object
+          - type: 'null'
+          description: One entry per track of the program, keyed by track slug. `null` takes the program's
+            sample training maxes.
+        week:
+          type: integer
+          minimum: 1
+          description: 'The week of the first cycle every track is planned in: one of the program''s `weeks`.'
+      type: object
+      required: [program, preferences, training_maxes, week]
+    Program:
+      properties:
+        program:
+          type: string
+        revision:
+          type: integer
+        demo:
+          type: boolean
+          description: True for a program made from sample training maxes. Only such a program takes simulated
+            workouts.
+        preferences:
+          $ref: '#/components/schemas/Preferences'
+        standing:
+          $ref: '#/components/schemas/ProgramStanding'
+        next_session:
+          type: string
+          description: The session of the track furthest behind.
+        tracks:
+          items:
+            $ref: '#/components/schemas/ProgramTrack'
+          type: array
+        routines:
+          items:
+            $ref: '#/components/schemas/ProgramRoutine'
+          type: array
+          description: In day order.
+      type: object
+      required:
+      - program
+      - revision
+      - demo
+      - preferences
+      - standing
+      - next_session
+      - tracks
+      - routines
+      description: The user's program.
+    ProgramOffer:
+      properties:
+        program:
+          type: string
+        revision:
+          type: integer
+          description: The revision of the definition plans are made from.
+        tracks:
+          items:
+            $ref: '#/components/schemas/TrackOffer'
+          type: array
+        sessions:
+          items:
+            $ref: '#/components/schemas/SessionOffer'
+          type: array
+          description: In day order.
+        weeks:
+          items:
+            $ref: '#/components/schemas/WeekOffer'
+          type: array
+          description: 'The weeks of a cycle in the program''s first stage, in order: the weeks `preview_program`
+            can plan.'
+        tm_ratios:
+          items:
+            type: integer
+          type: array
+          description: Percent of a one-rep max.
+        supplementals:
+          items:
+            type: string
+          type: array
+        warmup:
+          $ref: '#/components/schemas/WarmupRule'
+          description: '`always` refuses preferences that turn the warm-up off.'
+        roundings:
+          items:
+            $ref: '#/components/schemas/Rounding'
+          type: array
+        estimate_max_reps:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          description: The most reps an estimated one-rep max accepts; `null` is any number.
+        defaults:
+          items:
+            $ref: '#/components/schemas/Preferences'
+          type: array
+          description: The preferences a new user starts from, one entry per unit. A client copies the
+            entry of the chosen unit and changes what the user changes.
+      type: object
+      required:
+      - program
+      - revision
+      - tracks
+      - sessions
+      - weeks
+      - tm_ratios
+      - supplementals
+      - warmup
+      - roundings
+      - estimate_max_reps
+      - defaults
+      description: |-
+        A program a user can choose, with every choice it offers. In each list of choices the
+        first entry is the default.
+    ProgramOfferPage:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/ProgramOffer'
+          type: array
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: '`null` on the last page.'
+      type: object
+      required: [items, next_cursor]
+    ProgramPreview:
+      properties:
+        program:
+          type: string
+        revision:
+          type: integer
+        preferences:
+          $ref: '#/components/schemas/Preferences'
+        tracks:
+          items:
+            $ref: '#/components/schemas/TrackPosition'
+          type: array
+        routines:
+          items:
+            $ref: '#/components/schemas/RoutinePlan'
+          type: array
+          description: In day order.
+      type: object
+      required: [program, revision, preferences, tracks, routines]
+      description: A planned week. Nothing about it is stored.
+    ProgramRequest:
+      properties:
+        program:
+          type: string
+        preferences:
+          $ref: '#/components/schemas/Preferences'
+        training_maxes:
+          anyOf:
+          - additionalProperties:
+              oneOf:
+              - $ref: '#/components/schemas/DirectTrainingMax'
+              - $ref: '#/components/schemas/TestedOneRepMax'
+              - $ref: '#/components/schemas/EstimatedOneRepMax'
+              discriminator:
+                propertyName: method
+                mapping:
+                  direct: '#/components/schemas/DirectTrainingMax'
+                  estimated_1rm: '#/components/schemas/EstimatedOneRepMax'
+                  tested_1rm: '#/components/schemas/TestedOneRepMax'
+            type: object
+          - type: 'null'
+          description: One entry per track of the program, keyed by track slug. `null` takes the program's
+            sample training maxes.
+      type: object
+      required: [program, preferences, training_maxes]
+    ProgramRoutine:
+      properties:
+        session:
+          type: string
+        name:
+          type: string
+        exercises:
+          items:
+            $ref: '#/components/schemas/ExercisePlan'
+          type: array
+        hevy:
+          $ref: '#/components/schemas/HevyWrite'
+          description: '`written`: Hevy holds this plan. `pending`: Hevy did not answer and the server
+            is still writing; it stops after 24 hours. `failed`: the write ended without Hevy holding
+            the plan, and `failure` says why.'
+        failure:
+          anyOf:
+          - $ref: '#/components/schemas/RoutineFailure'
+          - type: 'null'
+          description: 'Why the write failed; `null` unless `hevy` is `failed`. `hevy_routine_limit`:
+            the routine had to be created and a free Hevy account holds four; remove one in Hevy. `hevy_not_connected`:
+            Hevy no longer accepts the stored tokens; sign in again. `hevy_refused`: Hevy refused the
+            write for a reason Ninety cannot mend. `hevy_unavailable`: Hevy did not answer for 24 hours.
+            The change that owes the routine is finished by sending its operation again, as `RoutineWrite`
+            says.'
+        written_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          description: When Hevy last took a plan for it.
+        change_id:
+          type: string
+          description: 'The change that owes this routine: the newest that planned it. Sending that change''s
+            operation again is how a `failed` routine is finished.'
+      type: object
+      required: [session, name, exercises, hevy, failure, written_at, change_id]
+      description: 'A routine of the user''s program: the plan, and whether Hevy holds it yet.'
+    ProgramStanding:
+      properties:
+        cycle:
+          type: integer
+        week:
+          type: integer
+        tracks_ahead:
+          type: integer
+        tracks:
+          type: integer
+      type: object
+      required: [cycle, week, tracks_ahead, tracks]
+      description: |-
+        One position for the whole program, for display only: that of the track furthest
+        behind. `Cycle 1, week 1: 3 of 4 lifts done`.
+    ProgramTrack:
+      properties:
+        track:
+          type: string
+        lift:
+          type: string
+        name:
+          type: string
+        training_max:
+          $ref: '#/components/schemas/Explained'
+          description: With the line of its last change.
+        cycle:
+          type: integer
+          description: Counts from 1.
+        stage:
+          type: integer
+          description: Counts from 1. A program with one set scheme has one stage.
+        week:
+          type: integer
+          description: Counts from 1. One session of the track, not a calendar week.
+        results:
+          items:
+            $ref: '#/components/schemas/WeekResult'
+          type: array
+          description: The judged weeks the track has left in this cycle, with the sets its lines quote.
+            They decide the training max when the cycle ends.
+        pending_proposal_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: The proposal of origin `workout` or `user` that holds this track. Until it is decided
+            the track cannot be proposed for again and its workouts are held. An assistant's proposal
+            holds no track and is not named here.
+      type: object
+      required:
+      - track
+      - lift
+      - name
+      - training_max
+      - cycle
+      - stage
+      - week
+      - results
+      - pending_proposal_id
+      description: A track of the user's program.
+    Proposal:
+      properties:
+        id:
+          type: string
+        status:
+          $ref: '#/components/schemas/ProposalStatus'
+          description: '`stale` when the program moved under it, or when an assistant''s proposal was
+            displaced: it can no longer be accepted.'
+        kind:
+          $ref: '#/components/schemas/ProposalKind'
+          description: What it would do.
+        origin:
+          $ref: '#/components/schemas/ProposalOrigin'
+          description: 'Who it came from: `workout` when Ninety judged a workout, `user` in the app, `assistant`
+            through MCP. A proposal of origin `workout` or `user` holds its tracks; an assistant''s holds
+            none and becomes `stale` as soon as a workout or the user proposes for one of its tracks,
+            or the assistant proposes for it again. An assistant may reject a proposal of origin `assistant`
+            and no other; with `mcp_writes` on it may accept a proposal of any origin.'
+        created_at:
+          type: string
+          format: date-time
+        decided_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+        workout_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: The workout it was calculated from.
+        change_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: The change it became, once applied. The state of each routine in Hevy is there.
+        effect:
+          $ref: '#/components/schemas/Effect'
+      type: object
+      required:
+      - id
+      - status
+      - kind
+      - origin
+      - created_at
+      - decided_at
+      - workout_id
+      - change_id
+      - effect
+      description: |-
+        A change that has been calculated and not yet made. Accepting it is the only way a
+        plan reaches Hevy.
+    ProposalKind:
+      type: string
+      enum: [workout, count_anyway, skip, training_max, preferences, program]
+    ProposalOrigin:
+      type: string
+      enum: [workout, user, assistant]
+    ProposalPage:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/Proposal'
+          type: array
+          description: Newest first.
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: '`null` on the last page.'
+      type: object
+      required: [items, next_cursor]
+    ProposalStatus:
+      type: string
+      enum: [pending, applied, rejected, stale]
+    QuotedSet:
+      properties:
+        position:
+          type: integer
+          description: The main set it was matched to, counted from 1.
+        weight:
+          $ref: '#/components/schemas/Weight'
+          description: As logged, quoted in the user's unit.
+        reps:
+          type: integer
+        prescribed_reps:
+          type: integer
+      type: object
+      required: [position, weight, reps, prescribed_reps]
+      description: A logged set that an explanation quotes.
+    Recalculation:
+      properties:
+        workouts:
+          items:
+            $ref: '#/components/schemas/Workout'
+          type: array
+          description: Every workout that was judged, oldest first. Empty when Hevy had none.
+      type: object
+      required: [workouts]
+    RecalculationRequest:
+      properties:
+        workout_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: 'A workout Ninety has recorded, to judge again. `null` asks Hevy for every workout
+            Ninety has not judged: only those started after the program was created, and the 10 newest
+            of them at most.'
+      type: object
+      required: [workout_id]
+    ReturnTo:
+      type: string
+      enum: [web]
+    Rounding:
+      type: string
+      enum: [nearest_ties_down, nearest_ties_up, down]
+    RoutineChange:
+      properties:
+        session:
+          type: string
+        name:
+          type: string
+        before:
+          anyOf:
+          - $ref: '#/components/schemas/RoutinePlan'
+          - type: 'null'
+          description: '`null` when the routine is created.'
+        after:
+          $ref: '#/components/schemas/RoutinePlan'
+      type: object
+      required: [session, name, before, after]
+      description: |-
+        A routine before and after. `before` is the plan Ninety last wrote to Hevy, as Ninety
+        stored it, not the routine read back: Hevy copies a finished workout's values into its
+        routine.
+    RoutineFailure:
+      type: string
+      enum:
+      - hevy_routine_limit
+      - hevy_not_connected
+      - hevy_refused
+      - hevy_unavailable
+    RoutinePlan:
+      properties:
+        session:
+          type: string
+        name:
+          type: string
+        exercises:
+          items:
+            $ref: '#/components/schemas/ExercisePlan'
+          type: array
+      type: object
+      required: [session, name, exercises]
+      description: 'One routine as planned: every weight with its explanation.'
+    RoutineWrite:
+      properties:
+        session:
+          type: string
+        hevy:
+          $ref: '#/components/schemas/HevyWrite'
+          description: '`written`: Hevy holds this plan. `pending`: Hevy did not answer and the server
+            is still writing; it stops after 24 hours. `failed`: the write ended without Hevy holding
+            the plan, and `failure` says why.'
+        failure:
+          anyOf:
+          - $ref: '#/components/schemas/RoutineFailure'
+          - type: 'null'
+          description: 'Why the write failed; `null` unless `hevy` is `failed`. `hevy_routine_limit`:
+            the routine had to be created and a free Hevy account holds four; remove one in Hevy. `hevy_not_connected`:
+            Hevy no longer accepts the stored tokens; sign in again. `hevy_refused`: Hevy refused the
+            write for a reason Ninety cannot mend. `hevy_unavailable`: Hevy did not answer for 24 hours.
+            The change that owes the routine is finished by sending its operation again, as `RoutineWrite`
+            says.'
+        written_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+        created:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          description: 'True when this write created the routine: for a new program, or because the routine
+            Ninety owned was no longer in Hevy and was made again in Ninety''s folder. `null` until it
+            is written.'
+        differed:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          description: True when the routine in Hevy no longer held what Ninety had written (Hevy copies
+            a finished workout's values into it, and a user can edit it). An undo restores what it held.
+            `null` until it is written.
+      type: object
+      required: [session, hevy, failure, written_at, created, differed]
+      description: |-
+        One routine of a change and what became of its write. The rule below is the one rule
+        for `accept_proposal` and `undo_last_change`; no other text adds a condition to it.
+
+        When it stands. A change stands as soon as Hevy has answered for anything: written the
+        first routine, refused it, or created the folder. From then on the proposal is `applied`
+        (or the undo is made), the program has moved, and every routine of the change ends as
+        `written`, `pending` or `failed`. A refusal of the first or the only routine therefore
+        gives a change with a `failed` routine, never an error with nothing recorded. Only when
+        Hevy could not be reached before anything was attempted does the operation answer 503
+        `hevy_unavailable` with nothing changed. Nothing is ever in Hevy that no change names.
+
+        Whose routine it is. Each routine of the program is owed by one change, the newest that
+        planned it: `ProgramRoutine.change_id`. When a newer change plans the same routine, the
+        routine is the newer change's to write; the older change keeps the entry as it ended and
+        is no longer retried for it. A change to another track takes nothing over.
+
+        Sending it again. Repeating the operation that made a change, `accept_proposal` with its
+        `proposal_id` or `undo_last_change` with the ID in its `undoes`, always answers with
+        that change, never writes a routine Hevy already holds, and tries at once every routine
+        of the change that is `failed` or `pending` and is still owed by it. That is the one way
+        to finish a change, and it works whatever has been accepted or undone since for other
+        routines.
+
+        What is gone. A routine Ninety owns that is no longer in Hevy is created again in
+        Ninety's folder, and the folder too when it is gone. It is still a routine Ninety
+        created, so ownership is unchanged, and the change says `created`.
+
+        Which answers of Hevy end a write, to be verified against the live API: 404 for a
+        routine or the folder leads to creating it again; 403 when a routine is created is the
+        limit of a free account; 401 after Hevy rejected a token refresh is
+        `hevy_not_connected`; any other 4xx is `hevy_refused`. 429, 5xx and no answer end
+        nothing: the routine stays `pending`, for 24 hours at most.
+    Session:
+      properties:
+        expires_at:
+          type: string
+          format: date-time
+          description: '30 days after the session was created. It is fixed: using the session does not
+            move it and nothing renews it. After it the user signs in again.'
+        hevy:
+          $ref: '#/components/schemas/HevyConnection'
+          description: '`reconnect_required` when Hevy no longer accepts the stored tokens. What Ninety
+            holds can still be read; signing in again restores the connection.'
+        deletion_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          description: 'Set while `hevy` is `reconnect_required`: 30 days after access was lost, when
+            the account and everything stored about the user is deleted unless they sign in again. `null`
+            otherwise.'
+        program:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: The program the account runs; `null` before one.
+      type: object
+      required: [expires_at, hevy, deletion_at, program]
+      description: The signed-in account, as much as a client needs to choose its first screen.
+    SessionDelivery:
+      type: string
+      enum: [token]
+    SessionOffer:
+      properties:
+        session:
+          type: string
+        name:
+          type: string
+        tracks:
+          items:
+            type: string
+          type: array
+      type: object
+      required: [session, name, tracks]
+      description: One routine of a program and the tracks trained in it, in order.
+    SessionRequest:
+      properties:
+        code:
+          type: string
+          description: The `code` the browser came back with. One attempt spends it, whether or not the
+            verifier matches.
+        verifier:
+          type: string
+          pattern: ^[A-Za-z0-9._~-]{43,128}$
+          description: The string whose digest was sent to `start_sign_in`.
+        delivery:
+          $ref: '#/components/schemas/SessionDelivery'
+          description: 'How the client receives the session. `token`: in the response body, for the client
+            to keep and send as a bearer token. It is a slug so that a second way, a cookie a page''s
+            scripts cannot read, can be added for the web as a new value without changing any other operation.'
+      type: object
+      required: [code, verifier, delivery]
+    SetPlan:
+      properties:
+        role:
+          $ref: '#/components/schemas/SetRole'
+        load:
+          $ref: '#/components/schemas/Explained'
+          description: Rounded to a loadable weight, in the user's unit.
+        percent:
+          type: integer
+          description: Percent of the training max, as named in the explanation.
+        reps:
+          type: integer
+          description: A minimum when `amrap` is true.
+        amrap:
+          type: boolean
+      type: object
+      required: [role, load, percent, reps, amrap]
+      description: One set.
+    SetRole:
+      type: string
+      enum: [warmup, main, supplemental]
+    Settings:
+      properties:
+        automatic:
+          type: boolean
+          description: When true the server accepts the proposal a workout gives, without asking. Each
+            such write is in the change log with its calculation and can be undone. What the user or an
+            assistant proposes always waits for an acceptance. False for a new account.
+        mcp_writes:
+          type: boolean
+          description: When true an assistant may accept any proposal that exists, whatever its origin,
+            and undo the last change. When false it may do neither. Either way it can read, prepare proposals,
+            and reject or replace its own and no other. False for a new account.
+        paused:
+          type: boolean
+          description: 'When true no workout is judged: it is recorded as held with `paused`, and can
+            be recalculated afterwards.'
+      type: object
+      required: [automatic, mcp_writes, paused]
+      description: Switches of the account. None of them is a change to Hevy, so none is a proposal.
+    SignIn:
+      properties:
+        authorize_url:
+          type: string
+          description: Hevy's consent page for this sign-in. The client sends the browser there.
+        expires_at:
+          type: string
+          format: date-time
+          description: After this the sign-in cannot be completed.
+      type: object
+      required: [authorize_url, expires_at]
+    SignInError:
+      type: string
+      enum: [access_denied, sign_in_expired, hevy_unavailable, sign_in_failed]
+      description: |-
+        Why signing in did not work, as the `error` in the fragment the browser returns to the
+        app with.
+
+        - `access_denied`: the user declined on Hevy's consent page.
+        - `sign_in_expired`: the sign-in is unknown or took too long. Start again.
+        - `hevy_unavailable`: Hevy did not answer. Start again later.
+        - `sign_in_failed`: Hevy refused the exchange.
+    SignInRequest:
+      properties:
+        challenge:
+          type: string
+          pattern: ^[A-Za-z0-9_-]{43}$
+          description: The SHA-256 digest of the verifier, in base64url without padding. The verifier
+            is a random string the client makes for this sign-in and keeps to itself.
+        return_to:
+          $ref: '#/components/schemas/ReturnTo'
+          description: 'Where the browser is sent after Hevy. A slug and never a URL: the server holds
+            the address of each. `web` is the app''s `/sign-in/return`.'
+      type: object
+      required: [challenge, return_to]
+    SimulatedResult:
+      type: string
+      enum: [as_planned, missed_reps, partial]
+    SimulationRequest:
+      properties:
+        track:
+          type: string
+        result:
+          $ref: '#/components/schemas/SimulatedResult'
+          description: '`as_planned`: every main set with its prescribed reps. `missed_reps`: the last
+            main set one rep short. `partial`: the last main set left out.'
+      type: object
+      required: [track, result]
+    TestedOneRepMax:
+      properties:
+        method:
+          type: string
+          const: tested_1rm
+        weight:
+          $ref: '#/components/schemas/Weight'
+      type: object
+      required: [method, weight]
+      description: A one-rep max that was lifted. The server derives the training max from it.
+    TrackChange:
+      properties:
+        track:
+          type: string
+        before:
+          anyOf:
+          - $ref: '#/components/schemas/TrackPosition'
+          - type: 'null'
+          description: '`null` when the track is new.'
+        after:
+          $ref: '#/components/schemas/TrackPosition'
+      type: object
+      required: [track, before, after]
+      description: |-
+        A track before and after: its training max, its position and its week results. The
+        line on the training max in `after` is the calculation of its change. A result that is
+        in `after` and not in `before` is added by the change (a missed set is quoted there
+        before anything is accepted); one that differs was rewritten, as a manual training max
+        does to a miss; an empty `after` list is a cycle that ended.
+    TrackOffer:
+      properties:
+        track:
+          type: string
+        lift:
+          type: string
+          description: Names the exercise. A lift trained two ways is two tracks.
+        name:
+          type: string
+      type: object
+      required: [track, lift, name]
+      description: 'One progression of a program: a lift with its own training max and position.'
+    TrackPosition:
+      properties:
+        track:
+          type: string
+        lift:
+          type: string
+        name:
+          type: string
+        training_max:
+          $ref: '#/components/schemas/Explained'
+          description: With the line of its last change.
+        cycle:
+          type: integer
+          description: Counts from 1.
+        stage:
+          type: integer
+          description: Counts from 1. A program with one set scheme has one stage.
+        week:
+          type: integer
+          description: Counts from 1. One session of the track, not a calendar week.
+        results:
+          items:
+            $ref: '#/components/schemas/WeekResult'
+          type: array
+          description: The judged weeks the track has left in this cycle, with the sets its lines quote.
+            They decide the training max when the cycle ends.
+      type: object
+      required: [track, lift, name, training_max, cycle, stage, week, results]
+      description: 'Where a track stands: its training max and the session it does next.'
+    Unit:
+      type: string
+      enum: [kg, lb]
+    Verdict:
+      properties:
+        track:
+          type: string
+        outcome:
+          anyOf:
+          - $ref: '#/components/schemas/Outcome'
+          - type: 'null'
+        held:
+          anyOf:
+          - $ref: '#/components/schemas/Held'
+          - type: 'null'
+        explanation:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: The line for a held track that has one.
+          examples: ['2 of 3 main sets logged: bench press stays in week 1']
+      type: object
+      required: [track, outcome, held, explanation]
+      description: 'What happened to one track: exactly one of `outcome` (it moved) and `held` is set.'
+    WarmupRule:
+      type: string
+      enum: [always, default_on, default_off]
+    WeekOffer:
+      properties:
+        week:
+          type: integer
+          description: Counts from 1.
+        judged:
+          type: boolean
+          description: 'False for a deload: reps cannot be missed there and the week has no say in the
+            training max.'
+      type: object
+      required: [week, judged]
+      description: One week of a cycle.
+    WeekResult:
+      properties:
+        week:
+          type: integer
+        outcome:
+          $ref: '#/components/schemas/Outcome'
+        amrap:
+          anyOf:
+          - $ref: '#/components/schemas/QuotedSet'
+          - type: 'null'
+          description: The AMRAP set, where one was logged.
+        missed:
+          anyOf:
+          - $ref: '#/components/schemas/QuotedSet'
+          - type: 'null'
+          description: The first set short of its reps.
+      type: object
+      required: [week, outcome, amrap, missed]
+      description: A judged week the track has left in this cycle.
+    Weight:
+      properties:
+        amount:
+          type: string
+          pattern: ^[0-9]+(\.[0-9]+)?$
+          description: 'Plain digits with an optional fraction: no sign and no exponent.'
+          examples: ['82.5']
+        unit:
+          $ref: '#/components/schemas/Unit'
+      type: object
+      required: [amount, unit]
+      description: |-
+        An exact weight. The amount is a decimal string and never a number, so that no client
+        and no JSON parser can round it. A client prints it and never calculates with it.
+    Workout:
+      properties:
+        id:
+          type: string
+          description: Ninety's own ID, not Hevy's.
+        source:
+          $ref: '#/components/schemas/WorkoutSource'
+        started_at:
+          type: string
+          format: date-time
+        status:
+          $ref: '#/components/schemas/WorkoutStatus'
+          description: '`queued`: waiting to be judged. `held`: it moved no track. `proposed`: a proposal
+            of origin `workout` or `user` for it waits. `counted`: its proposal was applied. `rejected`,
+            `undone`: its proposal was rejected, its change undone. `failed`: it could not be read from
+            Hevy. A proposal that becomes `stale` decided nothing: a workout that was being counted by
+            hand is `held` again with the reason it had, and a workout that had moved a track is `queued`
+            and judged again. An assistant''s proposal to count a workout does not change the status:
+            the workout stays `held`, and countable by the user, until that proposal is accepted.'
+        held:
+          anyOf:
+          - $ref: '#/components/schemas/WorkoutHeld'
+          - type: 'null'
+          description: 'Why it moved no track. The engine''s reasons, and the server''s: `paused`, `awaiting_decision`
+            (a pending proposal held its track) and `no_program`.'
+        verdicts:
+          items:
+            $ref: '#/components/schemas/Verdict'
+          type: array
+          description: One per track that was judged.
+        proposal_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: The pending or applied proposal of origin `workout` or `user` for it.
+        can_count:
+          type: boolean
+          description: 'Whether `propose_count_anyway` would take it: it is held as `partial`, `off_plan`,
+            `not_ninety` or `awaiting_decision`, and the track is free. A workout that waited on a decision
+            stays countable after it, when judging it again would call it `stale`.'
+        can_recalculate:
+          type: boolean
+          description: Whether `recalculate` would judge it again.
+      type: object
+      required:
+      - id
+      - source
+      - started_at
+      - status
+      - held
+      - verdicts
+      - proposal_id
+      - can_count
+      - can_recalculate
+      description: |-
+        What Ninety decided about one finished workout. The workout itself stays in Hevy:
+        this holds no exercise and no set.
+    WorkoutHeld:
+      type: string
+      enum:
+      - not_ninety
+      - stale
+      - partial
+      - off_plan
+      - missed_reps
+      - paused
+      - awaiting_decision
+      - no_program
+    WorkoutPage:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/Workout'
+          type: array
+          description: Newest first.
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: '`null` on the last page.'
+      type: object
+      required: [items, next_cursor]
+    WorkoutSource:
+      type: string
+      enum: [hevy, demo]
+    WorkoutStatus:
+      type: string
+      enum: [queued, held, proposed, counted, rejected, undone, failed]
+  securitySchemes:
+    SessionToken:
+      type: http
+      description: 'A Ninety session token, sent as `Authorization: Bearer <token>`. It comes from `create_session`
+        and is the only credential a browser, a phone or an assistant ever holds. A Hevy token is never
+        accepted here and never returned.'
+      scheme: bearer

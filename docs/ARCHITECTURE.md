@@ -45,7 +45,7 @@ def advance(program: ProgramDefinition, state: ProgramState, prefs: UserPrefs, r
 - **Dry-run mode:** recalculate from a past workout or a recorded webhook request and return the proposal without writing to Hevy. Used for testing and for "recalculate now" previews.
 - **Demo mode:** a user with no history gets sample training maxes and can walk the whole path.
 - **Preview without login:** program, training max and a generated week with the calculation, with no Hevy account involved.
-- **Disconnect and account deletion:** both remove everything stored about the user: tokens, program state, the change log, prepared proposals, the Hevy user ID and workout IDs, recorded webhook requests, sessions and push tokens. Routines already written stay in the user's Hevy account; the API has no delete.
+- **Disconnect and account deletion** are one operation. It removes everything stored about the user: tokens, program state, the change log, prepared proposals, the Hevy user ID and workout IDs, recorded webhook requests, sessions and push tokens. Routines already written stay in the user's Hevy account; the API has no delete.
 
 ## App (`app/`)
 
