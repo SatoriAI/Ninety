@@ -1,18 +1,20 @@
 import { Link, type Href } from 'expo-router';
 import type { ReactNode } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { colors, controlHeight, fontSizes, spacing } from './tokens';
+import { bodyLineHeight, colors, controlHeight, fontSizes, spacing } from './tokens';
 
 type WithChildren = { children: ReactNode };
 
 export function Screen({ children }: WithChildren) {
   return (
     <SafeAreaView style={styles.screen}>
-      <View role="main" style={styles.column}>
-        {children}
-      </View>
+      <ScrollView>
+        <View role="main" style={styles.column}>
+          {children}
+        </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -25,8 +27,39 @@ export function Heading({ children }: WithChildren) {
   );
 }
 
+export function SectionHeading({ children }: WithChildren) {
+  return (
+    <Text role="heading" aria-level={2} style={styles.sectionHeading}>
+      {children}
+    </Text>
+  );
+}
+
 export function Body({ children }: WithChildren) {
   return <Text style={styles.body}>{children}</Text>;
+}
+
+export function BulletList({ items }: { items: string[] }) {
+  return (
+    <View role="list" style={styles.list}>
+      {items.map((item) => (
+        <View key={item} role="listitem" style={styles.listItem}>
+          <Text aria-hidden style={styles.body}>
+            {'\u2022'}
+          </Text>
+          <Text style={[styles.body, styles.listText]}>{item}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+export function Callout({ children }: WithChildren) {
+  return (
+    <View role="note" style={styles.callout}>
+      <Text style={[styles.body, styles.calloutText]}>{children}</Text>
+    </View>
+  );
 }
 
 export function ErrorNote({ children }: WithChildren) {
@@ -49,7 +82,23 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.ground },
   column: { gap: spacing.row, padding: spacing.screen },
   heading: { color: colors.text, fontSize: fontSizes.heading, fontWeight: '700' },
-  body: { color: colors.text, fontSize: fontSizes.body },
+  sectionHeading: {
+    color: colors.text,
+    fontSize: fontSizes.section,
+    fontWeight: '700',
+    marginTop: spacing.section,
+  },
+  body: { color: colors.text, fontSize: fontSizes.body, lineHeight: bodyLineHeight },
+  list: { gap: spacing.row },
+  listItem: { flexDirection: 'row', gap: spacing.row },
+  listText: { flex: 1 },
+  callout: {
+    backgroundColor: colors.notice,
+    borderColor: colors.noticeEdge,
+    borderWidth: 2,
+    padding: spacing.row,
+  },
+  calloutText: { fontWeight: '700' },
   error: { color: colors.danger },
   link: {
     alignSelf: 'flex-start',
