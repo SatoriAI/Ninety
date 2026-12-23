@@ -80,5 +80,5 @@ UWAGA przy pracy w Mark 0: to produkcja innych aplikacji. Nie ruszać cudzych us
 ## Następne trzy kroki
 
 1. Po raporcie o `RULES-531`: commit, lista decyzji do Dawida, zlecić typy silnika i `server/openapi.yaml` (Fable; review przez innego agenta).
-2. Review i scalenie 005 i 006. Potem utworzyć usługę `Ninety-API` w Mark 0 (z repo, gałąź `main`), ustawić zmienne, wygenerować domenę. Wymaga decyzji o bazie: osobna baza we wspólnym Postgresie czy własna usługa Postgres.
+2. Review i scalenie 005 i 006. Potem utworzyć usługę `Ninety-API` w Mark 0 (z repo, gałąź `main`), ustawić zmienne, wygenerować domenę. Baza: decyzja Dawida 23.12, wspólny Postgres w Mark 0 (wersja 18; domyślna baza jest pusta, więc aplikacje mają osobne bazy). Potrzebna baza `ninety`: nie mam dostępu SQL, Dawid wykonuje `CREATE DATABASE ninety;` w zakładce Data usługi Postgres. `DATABASE_URL` usługi ustawić jako referencję do zmiennych Postgresa z nazwą bazy `ninety`, bez wpisywania hasła.
 3. Zadanie 007: odbiornik webhooka zapisujący surowe żądania (migracja 0002), po scaleniu 005.
