@@ -1,0 +1,60 @@
+# Ninety engine
+
+Percentage programs as data and the functions that interpret them. Pure Python with no dependencies: no network, no database, no clock, no randomness. The behaviour is specified in [`docs/RULES-531.md`](../docs/RULES-531.md); section numbers in the code refer to it.
+
+## The types
+
+| Module | Types | What they hold |
+| --- | --- | --- |
+| `weights` | `Unit`, `Weight`, `Explained` | An exact decimal with its unit; a weight with the line that derives it |
+| `program` | `ProgramDefinition`, `Track`, `Stage`, `Week`, `Prescription`, `Progression`, `Session` | A program: what is trained, at which percentages, and what each result does to the training max |
+| `prefs` | `UserPrefs`, `Plate`, `Rounding` | What the user chooses. `default_prefs(program, unit)` is the starting point |
+| `state` | `ProgramState`, `TrackState`, `WeekResult` | Where each track stands, and what its last weeks gave |
+| `state` | `WorkoutResult`, `LoggedExercise`, `LoggedSet` | A finished workout |
+| `plans` | `RoutinePlan`, `ExercisePlan`, `SetPlan` | What to train next, every weight with its explanation |
+| `plans` | `Advance`, `Verdict`, `Held`, `Replan` | What a workout or a user's change did |
+| `core` | functions | `plan`, `advance`, `skip` and the rest of the contract; one that raises `NotImplementedError` is not written yet |
+| `validating` | `Problem` | `validate_program`, `validate_prefs` and `validate_state` return every problem found, and nothing when there is none |
+
+- A weight is built from a string or an integer: `Weight("82.5", Unit.KG)`. A float is refused.
+- A **track** is one progression: a lift with its own training max and position. A **session** is the routine that trains one or more tracks.
+- A **stage** is a cycle of weeks and the progression that follows it. 5/3/1 has one; a program that changes its set scheme after a failure has several.
+- Everything is frozen. A function returns a new state.
+
+## A program is data
+
+The main work and the progression of 5/3/1, from [`five_three_one.py`](src/ninety_engine/five_three_one.py):
+
+```python
+CYCLE = Stage(
+    weeks=(
+        _loading(Prescription(65, 5), Prescription(75, 5), Prescription(85, 5, amrap=True)),
+        _loading(Prescription(70, 3), Prescription(80, 3), Prescription(90, 3, amrap=True)),
+        _loading(Prescription(75, 5), Prescription(85, 3), Prescription(95, 1, amrap=True)),
+        Week((Prescription(40, 5), Prescription(50, 5), Prescription(60, 5)), judged=False),
+    ),
+    progression=Progression(
+        complete=Step(AddIncrements(1)),
+        missed=Step(ScaleTo(90)),
+        skipped=Step(Keep()),
+    ),
+)
+```
+
+`_loading` adds the warm-up and the supplemental variants to a week. `judged=False` is the deload: it has no say in the progression.
+
+## Adding a program
+
+1. Write its rules in `docs/RULES-<program>.md`.
+2. Write the definition in a module of its own, from the types in `program`. The core gets no branch for it; a rule the types cannot express is a change of the types, decided on its own.
+3. Test that `validate_program` returns nothing, and test the definition against the tables of its rules.
+4. Pin its digest at revision 1, as `test_five_three_one.py` does.
+
+`tests/test_program_format.py` holds a second program written this way.
+
+## Revisions
+
+A definition carries a `revision` and a state records the one it was written under. A workout is judged against the plan the definition gave, so a state is valid only for its own revision.
+
+- **A plan changes** (a percentage, an increment, a rule, or the arithmetic of the core): raise the revision, pin the new digest beside the old one, and migrate the stored states.
+- **Only the spelling changes** (a renamed or reordered field): pin the new digest under the same revision.
