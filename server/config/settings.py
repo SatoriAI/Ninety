@@ -11,12 +11,17 @@ REQUIRED_OUTSIDE_LOCAL = ("database_url",)
 class Settings(BaseSettings):
     # A validation error prints what it was given, and that would put a secret in the log.
     model_config = SettingsConfigDict(
-        env_file=REPOSITORY_ROOT / ".env", extra="ignore", hide_input_in_errors=True
+        env_file=REPOSITORY_ROOT / ".env",
+        # An empty path would mean the working directory, and that would be served to the web.
+        env_ignore_empty=True,
+        extra="ignore",
+        hide_input_in_errors=True,
     )
 
     # No default: a deployment that forgets it must stop, not run as a local machine.
     environment: Literal["local", "staging", "production"]
     database_url: SecretStr = SecretStr("postgresql://ninety:ninety@localhost:5445/ninety")
+    web_app_directory: Path | None = None
 
     @model_validator(mode="after")
     def refuse_missing_secrets(self) -> Self:

@@ -1,0 +1,14 @@
+# Everything stays out unless it is named here, so a stray `.env` never reaches an image.
+*
+!app
+!engine
+!server
+**/.env*
+**/node_modules
+**/dist
+**/.expo
+**/.venv
+**/.*_cache
+**/__pycache__
+**/tests
+app/test-results

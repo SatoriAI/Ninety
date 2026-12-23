@@ -3,11 +3,12 @@ from fastapi import FastAPI
 from server.api.errors import install_error_handlers
 from server.api.routes import health
 from server.api.schemas.errors import ErrorBody
+from server.api.web_app import WebApp
 from server.config.settings import Settings
 
 
 def create_app() -> FastAPI:
-    Settings()  # A missing secret stops the process here, before it accepts a request.
+    settings = Settings()  # A missing secret stops the process here, before it accepts a request.
     app = FastAPI(
         title="Ninety API",
         version="1",
@@ -17,4 +18,7 @@ def create_app() -> FastAPI:
     )
     install_error_handlers(app)
     app.include_router(health.router)
+    if settings.web_app_directory is not None:
+        # The router's fallback and not a mount at "/", which would take over its 405 answers.
+        app.router.default = WebApp(directory=settings.web_app_directory)
     return app

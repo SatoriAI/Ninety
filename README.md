@@ -13,6 +13,22 @@ make check
 make dev
 ```
 
+The app tests in `make check` need Chromium: run `npx playwright install chromium` in `app/` once, or set `PLAYWRIGHT_CHROMIUM_PATH` to a browser you already have.
+
 The API answers on `http://localhost:8810/health`.
 
 To run the app in a browser with reload, start it beside the API with `cd app && npm start`. It reads `EXPO_PUBLIC_API_URL` from `.env`.
+
+## Deploy it
+
+`make docker-build` builds the one image: the API, which also serves the web app from its own origin. The host is configured outside this repository and needs:
+
+| Setting | Value |
+| --- | --- |
+| Build | `Dockerfile` at the root |
+| Pre-deploy command | `alembic -c server/alembic.ini upgrade head` |
+| Start command | None: the image's own command listens on `0.0.0.0:$PORT` |
+| Health check path | `/health` |
+| Variables | `ENVIRONMENT` and `DATABASE_URL`, described in `.env.example` |
+
+`/api` and `/mcp` belong to the API: an unknown path below them is a JSON 404. Any other unknown `GET` is the web app's page.
