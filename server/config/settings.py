@@ -25,7 +25,8 @@ class Settings(BaseSettings):
         missing = [
             name.upper()
             for name in REQUIRED_OUTSIDE_LOCAL
-            if name not in self.model_fields_set or not getattr(self, name).get_secret_value()
+            if name not in self.model_fields_set
+            or not getattr(self, name).get_secret_value().strip()
         ]
         if missing:
             raise ValueError(f"{', '.join(missing)} must be set when ENVIRONMENT is not local")

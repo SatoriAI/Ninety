@@ -1,5 +1,5 @@
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
 
@@ -16,6 +16,14 @@ def failing_routes(app: FastAPI) -> None:
     @app.get("/broken/{token}")
     def fail(token: str) -> None:
         raise RuntimeError("internal wording")
+
+    @app.get("/structured-detail")
+    def refuse_with_a_structured_detail() -> None:
+        raise HTTPException(409, detail={"internal": "wording"})
+
+    @app.get("/unlisted-status")
+    def refuse_with_an_unlisted_status() -> None:
+        raise HTTPException(499, detail="The client went away.")
 
 
 def test_an_invalid_field_is_named_in_the_one_error_shape(client: TestClient) -> None:
@@ -61,6 +69,28 @@ def test_a_refused_method_keeps_its_headers_in_the_one_error_shape(client: TestC
         "fields": {},
     }
     assert response.headers["allow"] == "GET"
+
+
+def test_a_detail_that_is_not_a_sentence_becomes_the_neutral_one(client: TestClient) -> None:
+    response = client.get("/structured-detail")
+    assert response.status_code == 409
+    assert response.json() == {
+        "detail": "Something went wrong. Try again in a moment.",
+        "codes": ["conflict"],
+        "fields": {},
+    }
+
+
+def test_a_status_python_does_not_list_keeps_its_number_and_the_one_error_shape(
+    client: TestClient,
+) -> None:
+    response = client.get("/unlisted-status")
+    assert response.status_code == 499
+    assert response.json() == {
+        "detail": "The client went away.",
+        "codes": ["http_499"],
+        "fields": {},
+    }
 
 
 def test_the_published_schema_never_carries_the_framework_error_shape(app: FastAPI) -> None:

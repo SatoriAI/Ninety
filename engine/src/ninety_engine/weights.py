@@ -4,4 +4,7 @@ from decimal import Decimal
 
 
 def parse_weight(value: str | int) -> Decimal:
-    return Decimal(value)
+    weight = Decimal(value)
+    if not weight.is_finite() or weight < 0:
+        raise ValueError(f"A weight is a finite number, zero or more, not {value}")
+    return weight
