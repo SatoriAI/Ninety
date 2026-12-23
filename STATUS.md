@@ -34,8 +34,8 @@ Uzupełniona 23.12 z odpowiedzi Dawida: testu technicznego nie było; Hevy Pro j
 | - | Audyt Slip → `SLIP-AUDIT.md` | F | Opus | gotowy (148 linii), commit lokalny |
 | - | Wymagania review Hevy → `HEVY-RESEARCH-2026-12-23.md`, wnioski w `docs/HEVY-API-NOTES.md` | B | Opus | gotowe |
 | - | `docs/RULES-531.md` (szkic, 426 linii, 21 decyzji D1-D21 czeka na Dawida) | A | Opus | gotowy, commit lokalny na `main` |
-| 001 | Szkielet repo i bramka `make check` (`briefs/001-repo-skeleton.md`), punkty 1-5 | B/C | Opus | gotowe lokalnie: `task/001-repo-skeleton` a427c6d, 692 linie (ponad limit 400; przyjęte jako jednorazowy szkielet), PR #1 (szkic), review 1/3 w toku |
-| 001b | CI, szablon PR, Dependabot, sekcja Commands (punkty 6-7) | B | Opus | gotowe lokalnie: `task/001b-ci` 1279bd4, PR #2 (szkic, baza: gałąź 001), review 1/3 w toku |
+| 001 | Szkielet repo i bramka `make check` | B/C | Opus | **scalone** 23.12, PR #1, `Review 1/3: APPROVED`, commit 99c3df3. CI na samym #1 nie było (workflow jest w #2); kod przeszedł CI jako część #2 |
+| 001b | CI, szablon PR, Dependabot, Commands | B | Opus | PR #2, `Review 2/3: APPROVED`; baza zmieniona na `main`, `main` wmerdżowany (9aee664), czekam na CI na nowym commicie, potem scalam |
 
 `docs/CONVENTIONS.md` i `docs/DECISIONS.md` napisane przez CTO, commit lokalny na `main`.
 
@@ -67,3 +67,11 @@ Zadania zlecone: 4 (001 podzielone na 001 i 001b przez wykonawcę). Na Fable: 0.
 1. Po review: poprawki, scalić PR #1, potem #2 (zmienić bazę na `main`, sprawdzić pierwszy bieg CI).
 2. Po `RULES-531`: przekazać Dawidowi listę decyzji; zlecić typy silnika i `server/openapi.yaml` (Fable).
 3. Po 001: szkielet stagingu (Railway, `/health`, odbiornik webhooka, robocza strona prywatności) i szkielet Expo.
+
+## Zadania naprawcze do zlecenia (sugestie z review, nieblokujące)
+
+- `handle_http_error` zwraca 500 dla `HTTPException` z `detail` innym niż tekst albo statusem spoza `HTTPStatus`: naprawić przed pierwszą trasą z 409.
+- `DATABASE_URL` z samych spacji przechodzi kontrolę sekretów.
+- Wspólna baza `ninety_test` dla wszystkich worktree: równoległe `make test-server` się psują. Naprawić przed równoległymi zadaniami serwera.
+- Cache `uv` w CI wspólny dla wszystkich zadań; `cancel-in-progress` działa też na `main`.
+- Brak testu ścieżki błędu `contract_check`.
