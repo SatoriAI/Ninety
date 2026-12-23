@@ -8,8 +8,15 @@ import pytest
 
 from ninety_engine.five_three_one import CYCLE, FIVE_THREE_ONE
 from ninety_engine.program import Prescription, TrackSlug, Week
-from ninety_engine.state import Outcome, ProgramState, QuotedSet, TrackState, WeekResult
-from ninety_engine.validating import Problem, validate_state
+from ninety_engine.state import (
+    Outcome,
+    ProgramState,
+    QuotedSet,
+    TrackState,
+    WeekResult,
+    WorkoutResult,
+)
+from ninety_engine.validating import Problem, _type_problems, validate_state
 from ninety_engine.weights import Explained, Unit, Weight
 
 
@@ -217,3 +224,12 @@ def test_a_logged_weight_that_is_not_a_weight_is_a_problem() -> None:
     bare = replace(WEEK_1, amrap=QuotedSet(3, Decimal(80), 7, 5))  # type: ignore[arg-type]
 
     assert problems(with_results(bare)) == ["tracks.overhead_press.results.1.amrap.weight"]
+
+
+@pytest.mark.parametrize(("session", "wrong"), [("squat", []), (None, []), (5, ["session"])])
+def test_the_types_of_a_slug_that_may_be_none_are_checked(
+    session: object, wrong: list[str]
+) -> None:
+    workout = WorkoutResult(session, PRESS.opened_at, ())  # type: ignore[arg-type]
+
+    assert [problem.where for problem in _type_problems(workout, WorkoutResult)] == wrong

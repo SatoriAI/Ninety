@@ -6,7 +6,7 @@ annotations. The rules are applied only once every type is right."""
 from collections.abc import Collection, Iterator
 from dataclasses import dataclass, fields, is_dataclass
 from types import UnionType
-from typing import Literal, NewType, TypeAliasType, get_args, get_origin, get_type_hints
+from typing import Literal, NewType, TypeAliasType, Union, get_args, get_origin, get_type_hints
 
 from ninety_engine.prefs import UserPrefs
 from ninety_engine.program import (
@@ -63,7 +63,8 @@ def _type_problems(value: object, hint: object, where: str = "") -> Iterator[Pro
         hint = hint.__value__
     if isinstance(hint, NewType):
         hint = hint.__supertype__
-    if isinstance(hint, UnionType):
+    # `X | None` is a `Union`, not a `UnionType`, when X is a `NewType`.
+    if get_origin(hint) in (Union, UnionType):
         options = [tuple(_type_problems(value, option, where)) for option in get_args(hint)]
         if all(options):
             # The option that got furthest is the one that was meant.

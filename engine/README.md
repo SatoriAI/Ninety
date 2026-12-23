@@ -14,6 +14,7 @@ Percentage programs as data and the functions that interpret them. Pure Python w
 | `plans` | `RoutinePlan`, `ExercisePlan`, `SetPlan` | What to train next, every weight with its explanation |
 | `plans` | `Advance`, `Verdict`, `Held`, `Replan` | What a workout or a user's change did |
 | `core` | functions | `plan`, `advance`, `skip` and the rest of the contract; one that raises `NotImplementedError` is not written yet |
+| `codec` | `JsonValue` | `to_json` and `from_json`, described [below](#json-format) |
 | `validating` | `Problem` | `validate_program`, `validate_prefs` and `validate_state` return the problems found, and nothing when there is none: types first, then the rules once every type is right |
 
 - A weight is built from a string or an integer: `Weight("82.5", Unit.KG)`. A float is refused.
@@ -58,3 +59,41 @@ A definition carries a `revision` and a state records the one it was written und
 
 - **A plan changes** (a percentage, an increment, a rule, or the arithmetic of the core): raise the revision, pin the new digest beside the old one, and migrate the stored states.
 - **Only the spelling changes** (a renamed or reordered field): pin the new digest under the same revision.
+
+## JSON format
+
+`to_json(value)` gives plain data for `json.dumps`, and `from_json(kind, data)` gives the value back from what `json.loads` returned. They take a `ProgramState`, `UserPrefs`, `RoutinePlan`, `Advance`, `Replan` or `WorkoutResult`. This is the only encoding of these types; nobody writes a second one.
+
+```json
+{
+  "program": "531",
+  "revision": 1,
+  "tracks": [
+    {
+      "track": "squat",
+      "training_max": {
+        "weight": {"amount": "142.5", "unit": "kg"},
+        "explanation": "TM 142.5 kg, entered directly"
+      },
+      "cycle": 1,
+      "stage": 1,
+      "week": 1,
+      "results": [],
+      "opened_at": "2026-03-02T18:00:00+01:00",
+      "first_stage_tm": {"amount": "142.5", "unit": "kg"}
+    }
+  ]
+}
+```
+
+- An object has exactly the fields of its dataclass, under the same names. A field that is `None` is written as `null`, never left out. Properties, such as `Advance.advanced`, are derived and not written.
+- A weight is its amount as a string of plain digits, without an exponent or trailing zeros, and its unit. A JSON number is refused as an amount.
+- An enum is its value, a tuple is an array.
+- A time is ISO 8601 with its offset, which is a whole number of seconds. The name of a time zone is not kept, only the moment and its offset.
+- No field of these types holds one of several dataclasses. A type that gains such a field names the member in a `kind` field, as `TmChange` does, and the decoder learns to choose by it.
+
+A stored state carries its program slug and revision, so the reader knows which definition it belongs to.
+
+`from_json` raises `ValueError` with the path of the first wrong field: an unknown or missing field, another type, an unknown enum value, a time without an offset. It does not know the program. Call `validate_state` or `validate_prefs` on what it returns.
+
+Any change of a field breaks the format, and so does adding one, even with a default: `from_json` refuses a stored state without the new field, and older code refuses a state that has it. The stored form has no version of its own beyond the program slug and revision, and `revision` does not signal this, because it versions the definition. A migration of what is stored therefore ships with the change. `tests/test_codec.py` holds the encoded form of a state and a plan, written by hand.
