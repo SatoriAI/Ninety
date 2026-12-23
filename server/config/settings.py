@@ -21,6 +21,9 @@ class Settings(BaseSettings):
     # No default: a deployment that forgets it must stop, not run as a local machine.
     environment: Literal["local", "staging", "production"]
     database_url: SecretStr = SecretStr("postgresql://ninety:ninety@localhost:5445/ninety")
+    # Optional for now: nothing is processed yet, so an unchecked delivery is only recorded. It
+    # joins REQUIRED_OUTSIDE_LOCAL with the OAuth routes, which cannot work without it.
+    hevy_client_secret: SecretStr | None = None
     web_app_directory: Path | None = None
 
     @model_validator(mode="after")

@@ -55,7 +55,17 @@ def test_an_unchanged_page_is_confirmed_without_sending_it_again(client: TestCli
     assert (response.status_code, response.headers["cache-control"]) == (304, "no-cache")
 
 
-@pytest.mark.parametrize("path", ["/api", "/api/v1/nothing", "//api/v1/nothing", "/mcp/nothing"])
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api",
+        "/api/v1/nothing",
+        "//api/v1/nothing",
+        "/mcp/nothing",
+        "/webhooks",
+        "/webhooks/nothing",
+    ],
+)
 def test_an_unknown_api_path_is_a_json_404_even_for_a_browser(
     client: TestClient, path: str
 ) -> None:
