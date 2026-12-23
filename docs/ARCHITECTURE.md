@@ -38,14 +38,14 @@ def advance(program: ProgramDefinition, state: ProgramState, result: WorkoutResu
 - **FastAPI and Postgres.**
 - **Contract:** `server/openapi.yaml` is the source of truth. CI checks that the FastAPI app matches it and generates the TypeScript client.
 - **Hevy adapter (`server/hevy/`):** OAuth, token refresh serialized per user (the refresh token is single-use, so two parallel refreshes invalidate the session), retry on 429, mapping lifts to `exercise_template_id`, routine writes with `PUT`.
-- **Webhook:** verify the signature on the raw body, answer 200 in under 5 seconds, enqueue. Idempotent on the workout ID because Hevy retries delivery. Raw requests are recorded on staging for replay.
+- **Webhook:** verify the signature on the raw body, answer 200 in under 5 seconds, enqueue. Idempotent on the workout ID because Hevy retries delivery. Raw requests are recorded for replay and removed after 14 days.
 - **Queue and worker:** the simplest thing that works, preferably on Postgres, with no extra infrastructure.
 - **Change log and undo:** every write to Hevy has a record with the routine and program state before and after. Undo restores both from the record.
 - **Ownership:** IDs of the folder and routines created by Ninety are stored; every write checks them first.
 - **Dry-run mode:** recalculate from a past workout or a recorded webhook request and return the proposal without writing to Hevy. Used for testing and for "recalculate now" previews.
 - **Demo mode:** a user with no history gets sample training maxes and can walk the whole path.
 - **Preview without login:** program, training max and a generated week with the calculation, with no Hevy account involved.
-- **Account deletion:** removes tokens, program state and the change log.
+- **Disconnect and account deletion:** both remove everything stored about the user: tokens, program state, the change log, prepared proposals, the Hevy user ID and workout IDs, recorded webhook requests, sessions and push tokens. Routines already written stay in the user's Hevy account; the API has no delete.
 
 ## App (`app/`)
 
@@ -85,4 +85,4 @@ CI on every pull request: engine tests, backend tests, lint, type checks, secret
 
 ## Privacy
 
-Minimal OAuth scopes: `read-workout`, `read-routine`, `modify-routine`, `read-exercise`. The privacy page states what is stored, where and for how long, and that data returned by MCP tools goes to the assistant the user connected.
+Minimal OAuth scopes: `read-workout`, `modify-routine` (which includes reading routines), `read-exercise`. The privacy page states what is stored, where and for how long, and that data returned by MCP tools goes to the assistant the user connected.
