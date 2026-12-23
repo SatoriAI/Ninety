@@ -2,7 +2,7 @@
 
 Status: draft, awaiting owner approval. This document is the only specification of 5/3/1 that `engine/` implements. If the code and this document disagree, the code is wrong.
 
-Items marked **DECISION NEEDED** (D1-D21) are choices where sources differ or where the program does not say. The text around each one is written as if the recommendation were accepted, and the worked examples use the recommendations. Section 13 lists them all.
+D15 is decided. Items marked **DECISION NEEDED** (the rest of D1-D21) are choices where sources differ or where the program does not say. The text around each one is written as if the recommendation were accepted, and the worked examples use the recommendations. Section 13 lists them all.
 
 Provenance tags, explained in section 15: **[S]** seen in search excerpts of a source, **[C]** well-known convention not re-verified, **[N]** Ninety's own rule.
 
@@ -15,7 +15,8 @@ Provenance tags, explained in section 15: **[S]** seen in search excerpts of a s
 | Main sets | The three percentage sets of the day |
 | AMRAP, `+` | As many reps as possible, with a prescribed minimum. `5+` means at least 5. |
 | Supplemental | BBB or FSL sets after the main sets |
-| Slot | One lift in one week. Four slots make a week. |
+| Position | The cycle and week a lift is in. Each lift has its own (section 8.1). |
+| Week | One of the four sessions of a cycle, for one lift. Not a calendar week. |
 
 - All arithmetic uses exact decimals. Binary floating point is not used anywhere, including when reading or writing JSON.
 - Percentages are integers. `weight = TM x percent / 100`, exact, then rounded once (section 7). A rounded weight is never the input of another percentage.
@@ -32,11 +33,11 @@ Four lifts, one per day, four days per week. Press and bench are **upper**; dead
 | 3 | Bench press | upper |
 | 4 | Squat | lower |
 
-> **DECISION NEEDED D1: default day order.** (a) Press, deadlift, bench, squat, the order in Wendler's published templates [S]; (b) squat, bench, deadlift, press, common in spreadsheets [C]. **Recommend (a).** The order only sets names and which session is shown as next; no weight depends on it.
+> **DECISION NEEDED D1: default day order.** (a) Press, deadlift, bench, squat, the order in Wendler's published templates [S]; (b) squat, bench, deadlift, press, common in spreadsheets [C]. **Recommend (a).** The order only sets routine names and breaks ties when the next session is suggested; no weight depends on it.
 
 - Ninety creates exactly four routines, one per day, and rewrites them in place. A free Hevy account allows four routines, so no feature may need a fifth. [N]
-- A routine holds, in order: warm-up sets (if enabled), the three main sets, supplemental sets (if any). Supplemental work is always the same lift as the main work.
-- Four routines hold one week. Weeks are never stored in Hevy side by side.
+- A routine holds one entry of the main lift with, in order: warm-up sets (if enabled, type `warmup`), the three main sets and any supplemental sets (type `normal`).
+- Each routine holds its lift's current session only. The four routines may therefore show different weeks.
 
 ## 3. Training max
 
@@ -64,9 +65,11 @@ The user picks one method per lift:
 
 `floor_tm` applies to: a TM derived from a 1RM, a reset (section 6.2), and a change of unit. It does not apply to a direct entry or to the increment at the end of a cycle.
 
-**Changing unit** converts each TM with the factor in section 7.4, applies `floor_tm` in the new unit, and needs the user's acceptance because it changes routines. Bar and plates are chosen again, not converted. Cycle and week are kept.
+**Changing unit** converts each TM with the factor in section 7.4, applies `floor_tm` in the new unit, and needs the user's acceptance because it changes routines. Bar and plates are chosen again, not converted. Each lift keeps its cycle and week.
 
 ## 4. The cycle
+
+Each lift goes through these weeks on its own.
 
 | Week | Set 1 | Set 2 | Set 3 |
 | --- | --- | --- | --- |
@@ -76,10 +79,10 @@ The user picks one method per lift:
 | 4 (deload) | 40% x 5 | 50% x 5 | 60% x 5 |
 
 - Set 3 in weeks 1-3 is the AMRAP set. The deload week has none. [S]
-- The routine carries the minimum as the rep target (5, 3 or 1) and the note marks the set as AMRAP. Whether the Hevy `rep_range` field can express "5 or more" is a question to test.
+- Hevy has no AMRAP set type. The set is written as `normal` with the minimum as the rep target (5, 3 or 1), and the pinned note marks it as AMRAP. Whether `rep_range` can also show "5 or more" is a question to test.
 - The result of an AMRAP set is shown to the user. It never changes a weight within the cycle (section 6.3).
 
-> **DECISION NEEDED D5: deload placement.** (a) Every 4th week, the original program [S]; (b) every 7th week: two three-week cycles, then a deload or a TM test, as in the later leader/anchor structure [S]. **Recommend (a).** (b) also needs 5's PRO weeks, a TM test week and a choice of leader and anchor templates, so it is a different program definition rather than a setting.
+> **DECISION NEEDED D5: deload placement, counted per lift.** (a) Every 4th week, the original program [S]; (b) every 7th week: two three-week cycles, then a deload or a TM test, as in the later leader/anchor structure [S]. **Recommend (a).** (b) also needs 5's PRO weeks, a TM test week and a choice of leader and anchor templates, so it is a different program definition rather than a setting. With either, lifts that have drifted apart deload in different calendar weeks, so there may be no fully light week. A user who wants one can realign lifts with a skip (D20).
 
 ## 5. Warm-up and supplemental work
 
@@ -91,7 +94,7 @@ The user picks one method per lift:
 
 ### 5.2 Supplemental variants
 
-One variant is active for the whole program. It can be changed at any time and applies from the next generated plan.
+One variant is active for all four lifts and can be changed at any time (section 8.4). The supplemental lift is always the day's main lift, so its weight depends only on that lift's TM and week. This is also why the opposite-lift form of BBB is out of scope: a routine would then depend on two lifts in possibly different weeks.
 
 | Variant | Sets | Weight |
 | --- | --- | --- |
@@ -106,13 +109,13 @@ One variant is active for the whole program. It can be changed at any time and a
 
 ## 6. Training max progression
 
-Progression runs once per lift, when week 4 rolls over into the next cycle. Each lift is judged on its own three slots from weeks 1-3; the deload week has no influence.
+Apart from a manual change (section 6.4), a lift's TM changes at one point: **when that lift leaves week 4**, by a finished or skipped deload, and enters week 1 of its next cycle. The deload still uses the old TM. The other lifts are not affected. Each lift is judged on its own results from weeks 1-3; the deload itself has no influence.
 
-| Lift's result in weeks 1-3 (first match wins) | New TM |
+| The lift's results in weeks 1-3 (first match wins) | New TM |
 | --- | --- |
-| At least one slot `complete_missed` | Reset, section 6.2 |
-| At least one slot `skipped` | Unchanged |
-| All three slots `complete` | `TM + increment` |
+| At least one `complete_missed` | Reset, section 6.2 |
+| At least one `skipped` | Unchanged |
+| All three `complete` | `TM + increment` |
 
 ### 6.1 Increment
 
@@ -136,9 +139,9 @@ A miss is any main set in weeks 1-3 with fewer reps than prescribed, not only th
 > | (c) Repeat | unchanged | One excerpt attributed to Wendler says the TM is not increased after a cycle with substandard reps [S]. A TM that is too high stays too high. |
 > | (d) Go back three cycles | `TM - 3 x increment` | Described on forums as the recommended reset [S, forum only] |
 >
-> **Recommend (b).** It has no special cases and gives a cut between (a) and (c). Several misses in one cycle cause one drop. The user may set a different TM by hand at any time.
+> **Recommend (b).** It has no special cases and gives a cut between (a) and (c). Several misses of one lift in one cycle cause one drop, and only for that lift. The user may set a different TM by hand at any time.
 
-> **DECISION NEEDED D11: when the drop applies.** (a) At the end of the cycle; (b) at once, recalculating the remaining weeks. **Recommend (a).** The app may suggest a manual TM change after a miss, but the engine does not make one.
+> **DECISION NEEDED D11: when the drop applies.** (a) When the lift leaves week 4 of that cycle, like the increment; (b) at once, recalculating the lift's remaining weeks. **Recommend (a).** One lift then has one moment per cycle when its TM can change. The app may suggest a manual TM change after a miss, but the engine does not make one.
 
 ### 6.3 AMRAP performance
 
@@ -146,7 +149,7 @@ Reps above the minimum do not change the TM, neither mid-cycle nor at the end of
 
 ### 6.4 Manual change
 
-A manual TM change takes effect in the current week, regenerates the plan for open slots, and leaves filled slots as they are, except for misses. At the end of the cycle the table above applies to the new TM. A manual change turns earlier `complete_missed` results of that lift in that cycle into `complete`, so that one miss is not corrected twice. [N]
+A manual TM change affects one lift. It takes effect in the lift's current week and plans only that lift's routine again; cycle and week are kept. At the end of the cycle the table above applies to the new TM. Earlier `complete_missed` results of that lift in that cycle become `complete`, so that one miss is not corrected twice. [N]
 
 ## 7. Rounding and units
 
@@ -161,7 +164,7 @@ When every denomination is a multiple of the smallest one, `p`, this is simply `
 | kg | 20 | 25, 20, 15, 10, 5, 2.5, 1.25 | 2.5 |
 | lb | 45 | 45, 35, 25, 10, 5, 2.5 | 5 |
 
-The steps are counted from the bar, not from zero. With a 44 lb bar the weights are 44, 49, 54 and so on. A test invariant must therefore be "weight minus bar is a multiple of the step".
+**Invariant:** when every plate is a multiple of the smallest plate `p`, every weight `W` satisfies `W >= B`, and `W - B` is a whole multiple of `2 x p`. `W` itself need not be a multiple of anything: with a 44 lb bar the weights are 44, 49, 54 and so on. For other plate sets, such as 1.25 and 0.5 kg, the invariant is membership in the loadable set defined above.
 
 > **DECISION NEEDED D12: plate model.** (a) A list of denominations, each treated as unlimited; (b) denominations with the number of pairs owned. **Recommend (a).** Few people know the plate counts of a commercial gym. The cost is that a sparse home gym can be given a weight it cannot load.
 
@@ -183,34 +186,48 @@ Hevy stores `weight_kg` only. For a pound user the weight is calculated **and ro
 
 > **DECISION NEEDED D14: precision of `weight_kg`.** 135 lb is exactly 61.23496995 kg. (a) 2 decimals: 61.23, which is 134.98904 lb and can show as 134.99; (b) 3 decimals: 61.235, which is 135.00007 lb and shows as 135 at up to 2 decimals. **Recommend (b).** With 3 decimals every multiple of 0.5 lb up to 1000 lb returns to itself at 2 decimals; with 2 decimals more than half do not.
 
-**Question to test on staging:** does Hevy keep 3 decimals, and what does the app show for 135 lb, 185 lb and 270 lb? If Hevy truncates to 2 decimals, the display error cannot be fixed by us, and the note, which states pounds, is the reference.
+**Question to test on the deployment:** does Hevy keep 3 decimals, and what does the app show for 135 lb, 185 lb and 270 lb? If Hevy truncates to 2 decimals, the display error cannot be fixed by us, and the note, which states pounds, is the reference.
 
 ## 8. Advancement
 
-### 8.1 Model
+> **D15: what moves the program forward. DECIDED 2026-12-23: per lift.** Each lift has its own position. A finished session moves only its own lift and rewrites only that lift's routine. A whole-week mode, where all four lifts move together, is out of scope for now.
 
-State holds: program options, the four TMs, cycle number, week (1-4), four slots for the current week, each lift's results from weeks 1-3 of this cycle, and `opened_at` (section 8.6). A slot is `open`, `complete`, `complete_missed` or `skipped`. A filled slot also holds the workout's ID and start time.
+### 8.1 State
 
-> **DECISION NEEDED D15: what moves the program forward.** (a) **By week:** all four routines show the same week; when the last slot is filled, all four are rewritten. (b) **By lift:** each lift has its own week, and its routine moves on as soon as that session is done. **Recommend (a).** It is the program as published, and all lifts deload together. Its costs: a missed day blocks the week until the user skips it (section 8.5), and three workouts out of four fill a slot without changing any routine. (b) avoids both but lets lifts drift apart.
+Shared by all lifts: unit, bar, plates, TM ratio, warm-up preference, supplemental variant. Held separately **for each lift**:
+
+| Field | Meaning |
+| --- | --- |
+| TM | Current training max |
+| Cycle, week | The lift's position: the session it has to do next. Cycle counts from 1, week is 1-4. |
+| Results | Outcome of each week from 1 to 3 already left in this cycle: `complete`, `complete_missed` or `skipped` |
+| `opened_at` | Start of the period in which a workout can count for this position (section 8.6) |
+
+**Lifts may be in different weeks, and in different cycles.** This is normal: after Monday's press session the press is in week 2 while the other three are in week 1. It also happens when a day is missed, and then lasts until the user catches up. No lift waits for another, and no rule reads another lift's position.
+
+What the user is shown:
+
+- Each lift with its own cycle and week, for example `Bench press: cycle 1, week 2`. Its routine always holds that session.
+- Where one "current week" is needed, it is the position of the lift that is furthest behind (lowest cycle, then lowest week), with the number of lifts ahead of it: `Cycle 1, week 1: 3 of 4 lifts done`. It is for display only.
+- The "next session" is the lift that is furthest behind; ties go to the lowest day number in section 2. The user may train any lift instead.
 
 ### 8.2 Which workouts are considered
 
-Checks run in this order. The first that applies ends processing with the state unchanged and `advanced = False`:
+A workout can move at most one lift: the one whose routine its `routine_id` names. Checks run in this order. The first that applies ends processing with the state unchanged and `advanced = False`:
 
-1. The workout is not linked to one of the four Ninety routines: `not_ninety`.
-2. It started at or before `opened_at`: `stale`.
-3. The slot of that routine's lift is already filled: `duplicate`.
-4. Section 8.3 gives `partial` or `off_plan`.
+1. `routine_id` is null or is not one of the four Ninety routines: `not_ninety`.
+2. The workout started at or before that lift's `opened_at`: `stale`.
+3. Section 8.3 gives `partial` or `off_plan`.
 
-> **DECISION NEEDED D16: workouts not started from a Ninety routine.** (a) Ignore, with a manual "count this workout" action; (b) match any workout by exercise. **Recommend (a).** With (b), a casual bench session could advance the program. If the API turns out to have no link from workout to routine (open question 3 in `HEVY-API-NOTES.md`), (b) becomes the fallback and needs a new decision.
+> **DECISION NEEDED D16: workouts not started from a Ninety routine.** (a) Ignore, with a manual "count this workout" action; (b) match any workout to a lift by exercise. **Recommend (a).** Hevy workouts carry a nullable `routine_id`, so the link is exact and no guessing is needed. With (b), a casual bench session could advance the bench. Manual counting also covers a missing link.
 
-Only the lift that belongs to the routine is evaluated. Other exercises in the workout are ignored. If the main lift was swapped for another exercise, its sets are absent and the result is `partial`.
+Other exercises in the workout are ignored, including the other three main lifts. If the main lift was swapped for another exercise, its sets are absent and the result is `partial`.
 
 ### 8.3 Evaluating the main sets
 
-Compare against the plan last written to Hevy, in kilograms, with a tolerance of 0.1 kg to absorb unit conversion.
+Compare against the plan Ninety last wrote for this lift, as stored by Ninety and not as read back from Hevy, because Hevy may update a routine after a workout. Compare in kilograms, with a tolerance of 0.1 kg to absorb unit conversion.
 
-1. **Candidates:** all sets of the main lift, in workout order, across all entries of that exercise. Leave out warm-up sets, drop sets, and sets with no weight or no rep value. A recorded 0 reps stays in and counts as a failed attempt.
+1. **Candidates:** sets of the main lift with type `normal` or `failure`, in workout order, across all entries of that exercise. Leave out types `warmup` and `dropset`, and sets with no weight or no rep value. A recorded 0 reps stays in and counts as a failed attempt.
 2. Fewer than three candidates: `partial`.
 3. **Match:** choose three candidates in workout order, one for each main set, each weighing at least its prescribed weight minus the tolerance. If several choices exist, take the one with the most weights equal to the prescription (within the tolerance). If still tied, take the earliest: compare the position of the first set, then the second, then the third.
 4. No such choice exists: `off_plan`.
@@ -219,46 +236,41 @@ Compare against the plan last written to Hevy, in kilograms, with a tolerance of
 
 In the deload week step 5 always gives `complete`.
 
-| Situation | Effect |
-| --- | --- |
-| Extra sets, extra exercises | Ignored, unless needed to complete the match |
-| Heavier than prescribed | Accepted |
-| Second attempt at the same weight | The first attempt counts |
-| Sets done in descending order | `off_plan` |
-| Warm-up or supplemental sets missing | No effect |
+Extra sets and heavier weights are accepted, the first attempt at a weight counts, and missing warm-up or supplemental sets have no effect. Section 12 has examples.
 
-> **DECISION NEEDED D17: does a session with missed reps advance?** (a) Yes, recorded as a miss that affects the TM at the end of the cycle; (b) no, repeat the session. **Recommend (a).** All the work was attempted. Under (b) a TM that is too high would hold the user in the same week, and the rule in section 6.2 would never run.
+> **DECISION NEEDED D17: does a session with missed reps advance its lift?** (a) Yes, recorded as a miss that affects that lift's TM at the end of its cycle; (b) no, the lift repeats the session. **Recommend (a).** All the work was attempted. Under (b) a TM that is too high would hold the lift in the same week, and the rule in section 6.2 would never run.
 
-> **DECISION NEEDED D18: main sets lighter than prescribed.** (a) Does not advance; the user may repeat the session or choose "count it anyway"; (b) advances as a miss; (c) advances normally. **Recommend (a).** The engine cannot tell a typing error from a deliberate light day.
+> **DECISION NEEDED D18: main sets lighter than prescribed.** (a) Does not advance; the user may repeat the session or choose "count it anyway"; (b) advances as a miss; (c) advances normally. **Recommend (a).** The engine cannot tell a typing error from a deliberate light day, and waiting costs little because only this lift is held.
 
 > **DECISION NEEDED D19: is supplemental work required?** (a) No; (b) yes. **Recommend (a).** Progression depends only on the main sets.
 
-**"Count it anyway"** is available for `partial`, `off_plan` and `not_ninety`. The user chooses `complete` or `complete_missed` for the slot. It is a user action and is logged.
+**"Count it anyway"** is available for `partial`, `off_plan` and `not_ninety`. The user chooses the lift, if there is no link, and `complete` or `complete_missed`. It is a user action and is logged.
 
-### 8.4 Order and rollover
+### 8.4 Moving a lift
 
-- Days may be done in any order within the week. The "next session" shown is the open slot with the lowest day number.
-- When the fourth slot is filled, the week rolls over: 1 to 2, 2 to 3, 3 to 4. After week 4, progression runs (section 6), the cycle number goes up by one, the results are cleared and week 1 opens.
-- At every rollover all four slots open and all four routines are planned again.
-- There is no calendar. A week can take any number of days.
-- If a write needs the user's acceptance, the rollover takes effect when it is accepted. Until then the current week stays in force and the last slot counts as filled, so a workout is never judged against numbers that were not in Hevy.
+- `complete`, `complete_missed` or a skip moves the lift: week 1 to 2, 2 to 3, 3 to 4. Leaving week 4 runs progression for this lift (section 6), adds one to its cycle, clears its results and opens its week 1.
+- Only this lift's routine is planned again. The other three routines, positions and TMs do not change.
+- Lifts may be trained in any order. There is no calendar: a week can take any number of days.
+- If a write needs the user's acceptance, the lift moves when the proposal is accepted. Until then its position and routine stay as they are, and further workouts for that lift are ignored. Other lifts are not affected. If the proposal is rejected, the lift stays where it is.
+- A change of a shared setting plans all four routines again, each for its own current week.
 
-### 8.5 Skipping a day
+### 8.5 Missed and skipped days
 
-> **DECISION NEEDED D20: skipped slots.** (a) An explicit user action that fills the slot as `skipped`; that lift's TM stays unchanged at the end of the cycle if the skip was in weeks 1-3; (b) as (a), but the TM still goes up; (c) no skipping. **Recommend (a).** A skipped deload day has no effect on the TM. All four deload days can be skipped at once to start the next cycle.
+A **missed** day needs no action. The lift stays in its week and its routine stays ready; the other lifts carry on. A missed day never changes a TM. A **skip** is an explicit user action that moves one lift to its next week without a workout, to realign it with the others or to leave out a deload.
+
+> **DECISION NEEDED D20: effect of a skip.** (a) If a week from 1 to 3 was skipped, that lift's TM stays unchanged at the end of its cycle, while a skipped week 4 has no effect; (b) the TM still goes up; (c) no skip action, a lift moves only by training. **Recommend (a).** With per-lift positions nothing is blocked without a skip, so (c) is workable, but lifts could then be realigned only by extra sessions.
 
 ### 8.6 Idempotency
 
-Processing the same workout again must return the same state. No growing list of workout IDs is needed:
+Processing the same workout again must return the same state. One timestamp per lift is enough:
 
-- While its week is current, the slot is filled, so a repeat is `duplicate`.
-- At a rollover the engine sets `opened_at` to the latest start time among the workouts counted in the finished week. A repeat of any of them, or of anything earlier, is `stale`.
-- After the routines are written, the server moves `opened_at` forward to the time of that write. A workout started before then used the old numbers.
-- For a new program or a rollover caused by a skip, the caller supplies `opened_at`. The engine never reads a clock.
+- When a workout moves a lift, the engine sets that lift's `opened_at` to the workout's start time, unless it is already later. A repeat of that workout, or of any earlier one for the lift, is `stale`.
+- After the routine is written, the server moves `opened_at` forward to the time of the write. A workout started before then used the old numbers.
+- For a new program or a skip, the caller supplies `opened_at`. The engine never reads a clock.
 
-A `partial` or `off_plan` result leaves no trace in the state, so repeating it changes nothing. After an undo the server must not reprocess the undone workout unless the user asks.
+A `partial` or `off_plan` result leaves no trace in the state, so repeating it changes nothing. After an undo or a rejected proposal, the server must not process that workout again unless the user asks. An undo restores one lift.
 
-> **DECISION NEEDED D21: workouts edited or deleted after they were counted.** (a) Ignore; the user can undo and recalculate by hand; (b) re-evaluate automatically. **Recommend (a)** until the available events are known (open question 6 in `HEVY-API-NOTES.md`).
+> **DECISION NEEDED D21: workouts edited or deleted after they were counted.** (a) Ignore; the user can undo and recalculate by hand; (b) poll the Hevy events list and re-evaluate. **Recommend (a).** Hevy sends no webhook for edits or deletions. Under (b), a changed result would also have to be carried through every later week of that lift, some of it already trained.
 
 ## 9. Explanations
 
@@ -275,11 +287,13 @@ Every weight and every TM change carries one, built from the same values as the 
 | Progression | `AMRAP 8 reps at 85 kg; cycle complete: TM 100 -> 102.5 kg` |
 | Missed minimum | `Missed: 2 of 3 reps at 85 kg; TM 95 x 90% = 85.5 kg` |
 | Held after a skip | `Week 2 skipped: TM stays 95 kg` |
-| Not advanced | `2 of 3 main sets logged: week 1 not advanced` |
+| Not advanced | `2 of 3 main sets logged: bench press stays in week 1` |
 
 - The progression line quotes the AMRAP set of week 3. The missed line quotes the first miss of the cycle.
-- A routine note has a header, `Cycle 2, week 1`, then one line per main set, the AMRAP marker, and one line for the supplemental weight. Warm-up lines are shown in the app only.
-- Each line is at most 80 characters. The total limit of a Hevy note is unknown (open question 4). If it is too short, drop the supplemental line first, then the lines for sets 1 and 2.
+- The text goes into `pinned_notes` on the routine's exercise, as one note. Sets have no notes in Hevy, and the old `notes` field is deprecated.
+- The note has a header with the lift's own position, `Cycle 2, week 1`, then one line per main set, the AMRAP marker, and one line for the supplemental weight. In week 1 of a new cycle a line with the TM change follows the header. Warm-up lines are shown in the app only.
+- Each line is at most 80 characters, for reading on a phone. Hevy's limit of 10,000 characters per note is not a constraint, so lines are never dropped.
+- Writing `pinned_notes` replaces every pinned note on that exercise in the routine, including one the user added there.
 
 ## 10. Worked examples: weights
 
@@ -328,6 +342,8 @@ All tables use the default bar and plates, a warm-up, and nearest rounding with 
 
 ## 11. Worked examples: progression
 
+### 11.1 Training max at the end of a lift's cycle
+
 | Case | Input | New TM | Next week 1, set 1 |
 | --- | --- | --- | --- |
 | kg, all complete | Bench TM 95, AMRAP 8, 5, 3 reps | 95 + 2.5 = 97.5 | 63.375 -> 62.5 |
@@ -345,23 +361,47 @@ The two misses under the other options of D10:
 | Bench 95 kg, 85 x 2 | e1RM 90.661; x 90% = 81.5949 -> 81.5 | 85.5 | 95 | 87.5 |
 | Squat 285 lb, 270 x 0 | undefined at 0 reps | 256 | 285 | 255 |
 
+### 11.2 Four lifts moving separately
+
+A kilogram user with default settings and no supplemental work. TMs: press 60, deadlift 160, bench 95, squat 125. All lifts start in cycle 1, week 1, written `1.1`. Every write is accepted at once. Bench is not trained in the first calendar week.
+
+| Day | Lift | Event | Outcome | Press | Deadlift | Bench | Squat | Next | Routine rewritten, main sets in kg |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | Press | all sets | `complete` | 1.2 | 1.1 | 1.1 | 1.1 | Deadlift | Press: 42.5 / 47.5 / 55 |
+| 2 | Deadlift | all sets | `complete` | 1.2 | 1.2 | 1.1 | 1.1 | Bench | Deadlift: 112.5 / 127.5 / 145 |
+| 4 | Squat | all sets | `complete` | 1.2 | 1.2 | 1.1 | 1.2 | Bench | Squat: 87.5 / 100 / 112.5 |
+| 8 | Press | all sets | `complete` | 1.3 | 1.2 | 1.1 | 1.2 | Bench | Press: 45 / 50 / 57.5 |
+| 9 | Bench | first two sets only | `partial` | 1.3 | 1.2 | 1.1 | 1.2 | Bench | none |
+| 11 | Bench | 80 x 3 on the last set | `complete_missed` | 1.3 | 1.2 | 1.2 | 1.2 | Deadlift | Bench: 67.5 / 75 / 85 |
+| 11 | Bench | same workout delivered again | `stale` | 1.3 | 1.2 | 1.2 | 1.2 | Deadlift | none |
+| 15 | Press | all sets | `complete` | 1.4 | 1.2 | 1.2 | 1.2 | Deadlift | Press: 25 / 30 / 35 |
+| 16 | Squat | user skips the week | `skipped` | 1.4 | 1.2 | 1.2 | 1.3 | Deadlift | Squat: 92.5 / 105 / 117.5 |
+| 22 | Press | deload done | `complete` | 2.1 | 1.2 | 1.2 | 1.3 | Deadlift | Press: 40 / 47.5 / 52.5 |
+
+- The bench keeps the miss from day 11. If nothing changes, its TM drops to 85.5 kg when it leaves week 4.
+- On day 22 the press starts cycle 2 with TM 62.5 kg while the bench is still in week 2 of cycle 1.
+
 ## 12. Worked examples: evaluating a workout
 
-Bench, TM 95 kg, week 1. Prescribed: 62.5 x 5, 70 x 5, 80 x 5+.
+Bench, TM 95 kg, cycle 1, week 1. Prescribed: 62.5 x 5, 70 x 5, 80 x 5+. Sets are type `normal` unless marked `(warmup)`, `(failure)` or `(dropset)`. Matched positions count every logged set. No row changes any other lift.
 
-| Logged working sets (kg x reps) | Case | Matched sets | Outcome | AMRAP recorded |
-| --- | --- | --- | --- | --- |
-| 62.5x5, 70x5, 80x8 | as written | 1, 2, 3 | `complete` | 80x8 |
-| 62.5x5, 70x5 | stopped early | none | `partial` | - |
-| 62.5x5, 70x5, 80x3 | missed minimum | 1, 2, 3 | `complete_missed` | 80x3 |
-| 62.5x5, 70x5, 85x1, 80x7 | extra heavy single | 1, 2, 4 | `complete` | 80x7 |
-| 65x5, 70x5, 80x6, 62.5x5, 62.5x5 | first set heavier, then FSL | 1, 2, 3 | `complete` | 80x6 |
-| 62.5x5, 70x5, 77.5x9 | last set too light | none | `off_plan` | - |
-| 62.5x5, 70x5, 80x3, 80x5 | second attempt | 1, 2, 3 | `complete_missed` | 80x3 |
-| 70x5, 80x5, 47.5x10, 47.5x10 | first set skipped, then BBB | none | `off_plan` | - |
-| 62.5x5, 70x5, 82.5x6 | last set heavier | 1, 2, 3 | `complete` | 82.5x6 |
+| Logged sets (kg x reps) | Case | Matched | Outcome | AMRAP | Bench is then in |
+| --- | --- | --- | --- | --- | --- |
+| 62.5x5, 70x5, 80x8 | as written | 1, 2, 3 | `complete` | 80x8 | week 2 |
+| 62.5x5, 70x5, 80x8 (failure) | AMRAP marked as failure | 1, 2, 3 | `complete` | 80x8 | week 2 |
+| 40x5 (warmup), 62.5x5, 70x5, 80x6, 60x9 (dropset) | warm-up and drop set | 2, 3, 4 | `complete` | 80x6 | week 2 |
+| 62.5x5, 70x5 | stopped early | none | `partial` | - | week 1 |
+| 62.5x5, 70x5, 80x3 | missed minimum | 1, 2, 3 | `complete_missed` | 80x3 | week 2 |
+| 62.5x5, 70x5, 80x0 | failed attempt, 0 reps | 1, 2, 3 | `complete_missed` | 80x0 | week 2 |
+| 62.5x5, 70x5, 85x1, 80x7 | extra heavy single | 1, 2, 4 | `complete` | 80x7 | week 2 |
+| 65x5, 70x5, 80x6, 62.5x5, 62.5x5 | first set heavier, then FSL | 1, 2, 3 | `complete` | 80x6 | week 2 |
+| 62.5x5, 70x5, 77.5x9 | last set too light | none | `off_plan` | - | week 1 |
+| 62.5x5, 70x5, 80x3, 80x5 | second attempt | 1, 2, 3 | `complete_missed` | 80x3 | week 2 |
+| 70x5, 80x5, 47.5x10, 47.5x10 | first set skipped, then BBB | none | `off_plan` | - | week 1 |
+| 62.5x5, 70x5, 82.5x6 | last set heavier | 1, 2, 3 | `complete` | 82.5x6 | week 2 |
+| 80x5, 70x5, 62.5x5 | descending order | none | `off_plan` | - | week 1 |
 
-## 13. Decisions to approve
+## 13. Decisions
 
 | ID | Question | Recommendation |
 | --- | --- | --- |
@@ -369,28 +409,29 @@ Bench, TM 95 kg, week 1. Prescribed: 62.5 x 5, 70 x 5, 80 x 5+.
 | D2 | TM ratio | 90% default, 85% selectable |
 | D3 | 1RM estimate | 1 rep counts as tested; 2-10 reps accepted |
 | D4 | TM grid | Down to 0.5 kg / 1 lb |
-| D5 | Deload placement | Every 4th week |
+| D5 | Deload placement | Every 4th week of each lift |
 | D6 | Warm-up sets | Preference, on by default |
 | D7 | Supplemental defaults | None; BBB 50% without a ramp; FSL 5 x 5 |
 | D8 | Supplemental in deload | None |
 | D9 | Metric increments | +2.5 / +5 kg |
 | D10 | Missed minimum reps | Drop the TM by 10% |
-| D11 | When the drop applies | End of the cycle |
+| D11 | When the drop applies | When that lift leaves week 4 |
 | D12 | Plate model | Denominations without counts |
 | D13 | Rounding mode | Nearest, ties down |
 | D14 | `weight_kg` precision | 3 decimals |
-| D15 | What moves the program | The whole week, all four lifts together |
-| D16 | Workout not from a Ninety routine | Ignored; user can count it manually |
-| D17 | Session with missed reps | Advances, recorded as a miss |
+| D15 | What moves the program | **DECIDED 2026-12-23:** each lift on its own |
+| D16 | Workout not from a Ninety routine (`routine_id`) | Ignored; user can count it manually |
+| D17 | Session with missed reps | Advances its lift, recorded as a miss |
 | D18 | Lighter than prescribed | Does not advance; user can override |
 | D19 | Supplemental required | No |
-| D20 | Skipped day | Explicit action; that lift's TM is held |
+| D20 | Effect of a skip | TM of that lift is held; a missed day has no effect |
 | D21 | Workout edited after counting | Ignored; user can undo |
 
 ## 14. Out of scope
 
 - 5's PRO, leader/anchor blocks, 7th-week protocol, TM test week.
 - Joker sets, Second Set Last, Boring But Strong, Widowmakers, BBB with the opposite lift, an automatic BBB ramp.
+- Whole-week advancement, where all four lifts move together (D15).
 - Assistance exercises, conditioning, rest times.
 - Two- and three-day schedules, more than four lifts, two main lifts in one session.
 - Autoregulation by RPE, and changing the TM from AMRAP results.
@@ -423,4 +464,4 @@ No book or article was opened in full: direct access to jimwendler.com, t-nation
 4. FSL as a single AMRAP set, and its rep target.
 5. That AMRAP results never change the TM (section 6.3).
 
-Hevy API facts come from `docs/HEVY-API-NOTES.md`. The set types used in section 8.3 (warm-up, drop set) and whether 0 reps can be logged are not covered there and must be checked against the current API.
+Hevy API facts come from `docs/HEVY-API-NOTES.md`. Still to test: whether `routine_id` survives when the user edits a workout, how a pinned note and `rep_range` look in the app, whether 0 reps can be logged, and the precision question in section 7.4.
