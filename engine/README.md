@@ -14,7 +14,7 @@ Percentage programs as data and the functions that interpret them. Pure Python w
 | `plans` | `RoutinePlan`, `ExercisePlan`, `SetPlan` | What to train next, every weight with its explanation |
 | `plans` | `Advance`, `Verdict`, `Held`, `Replan` | What a workout or a user's change did |
 | `core` | functions | `plan`, `advance`, `skip` and the rest of the contract; one that raises `NotImplementedError` is not written yet |
-| `validating` | `Problem` | `validate_program`, `validate_prefs` and `validate_state` return every problem found, and nothing when there is none |
+| `validating` | `Problem` | `validate_program`, `validate_prefs` and `validate_state` return the problems found, and nothing when there is none: types first, then the rules once every type is right |
 
 - A weight is built from a string or an integer: `Weight("82.5", Unit.KG)`. A float is refused.
 - A **track** is one progression: a lift with its own training max and position. A **session** is the routine that trains one or more tracks.

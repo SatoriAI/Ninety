@@ -207,8 +207,10 @@ def _state_problems(program: ProgramDefinition, state: ProgramState) -> Iterator
 
 def _track_state_problems(definition: Track, track: TrackState) -> Iterator[Problem]:
     where = f"tracks.{track.track}"
-    if track.training_max.weight.amount <= 0 or track.first_stage_tm.amount <= 0:
-        yield Problem(where, "needs training maxes above zero")
+    if track.training_max.weight.amount <= 0:
+        yield Problem(f"{where}.training_max", "is above zero")
+    if track.first_stage_tm.amount <= 0:
+        yield Problem(f"{where}.first_stage_tm", "is above zero")
     if track.opened_at.utcoffset() is None:
         yield Problem(f"{where}.opened_at", "needs a timezone")
     if track.cycle < 1:
@@ -248,6 +250,8 @@ def _result_problems(week: Week, result: WeekResult) -> Iterator[str]:
         yield "quotes an AMRAP set that is not the last main set"
     if amrap is not None and missed is None and amrap.reps < amrap.prescribed_reps:
         yield "quotes an AMRAP set short of its reps and no missed set"
+    if amrap and missed and amrap.position == missed.position and amrap != missed:
+        yield "quotes one set twice with different values"
 
 
 def _quotes_a_set(quote: QuotedSet, sets: list[Prescription]) -> bool:

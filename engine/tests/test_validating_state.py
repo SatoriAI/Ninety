@@ -88,8 +88,11 @@ ZERO = Weight(0, Unit.KG)
     [
         (replace(PRESS, training_max=Explained(POUNDS, "TM 200 lb")), "tracks"),
         (replace(PRESS, first_stage_tm=POUNDS), "tracks"),
-        (replace(PRESS, training_max=Explained(ZERO, "TM 0 kg")), "tracks.overhead_press"),
-        (replace(PRESS, first_stage_tm=ZERO), "tracks.overhead_press"),
+        (
+            replace(PRESS, training_max=Explained(ZERO, "TM 0 kg")),
+            "tracks.overhead_press.training_max",
+        ),
+        (replace(PRESS, first_stage_tm=ZERO), "tracks.overhead_press.first_stage_tm"),
         (
             replace(PRESS, opened_at=datetime(2026, 3, 2)),
             "tracks.overhead_press.opened_at",
@@ -138,6 +141,11 @@ def test_a_week_counted_by_hand_or_skipped_quotes_no_sets(outcome: Outcome) -> N
     assert problems(with_results(WeekResult(1, outcome))) == []
 
 
+def test_a_week_missed_by_weight_is_stored_without_sets_like_one_counted_by_hand() -> None:
+    """D18 option (b): the sets were lighter than prescribed, so no set is short of its reps."""
+    assert problems(with_results(WeekResult(1, Outcome.COMPLETE_MISSED))) == []
+
+
 @pytest.mark.parametrize(
     ("result", "message"),
     [
@@ -165,6 +173,16 @@ def test_a_week_counted_by_hand_or_skipped_quotes_no_sets(outcome: Outcome) -> N
         (
             replace(WEEK_1, amrap=quoted(3, 4, 5)),
             "quotes an AMRAP set short of its reps and no missed set",
+        ),
+        (
+            WeekResult(1, Outcome.COMPLETE_MISSED, amrap=quoted(3, 8, 5), missed=quoted(3, 3, 5)),
+            "quotes one set twice with different values",
+        ),
+        (
+            WeekResult(
+                1, Outcome.COMPLETE_MISSED, amrap=quoted(3, 3, 5), missed=quoted(3, 3, 5, "100")
+            ),
+            "quotes one set twice with different values",
         ),
     ],
 )
