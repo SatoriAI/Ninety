@@ -1,6 +1,6 @@
 # STATUS
 
-Ostatnia aktualizacja: 23.12.2026 (sesja 1).
+Ostatnia aktualizacja: 23.12.2026 (sesja 1, po scaleniu PR #5). Nic nie jest w toku; dalsza praca czeka na odpowiedzi Dawida.
 
 ## Stan względem bramki
 
@@ -38,7 +38,7 @@ Uzupełniona 23.12 z odpowiedzi Dawida: testu technicznego nie było; Hevy Pro j
 | 001b | CI, szablon PR, Dependabot, Commands | B | Opus | **scalone** 23.12, PR #2, `Review 2/3: APPROVED`, CI zielone na 9aee664 (5 zadań) |
 | 002 | Poprawki z review szkieletu | C | Opus | **scalone** 23.12, PR #3, `Review 1/3: APPROVED`, CI zielone na be4d815 |
 | 003 | Szkielet Expo w przeglądarce + zadanie `app` w CI | D | Opus | **scalone** 23.12, PR #4, `Review 1/3: APPROVED`, CI zielone na d9c024c (po wciągnięciu `main`) |
-| 004 | Test Playwright w bramce + sugestie z review #4 (`briefs/004-app-browser-test.md`) | D | Opus | w toku, gałąź `task/004-app-browser-test` |
+| 004 | Test Playwright w bramce + sugestie z review #4 | D | Opus | **scalone** 23.12, PR #5, `Review 1/3: APPROVED`, CI zielone na 3f11402 |
 
 `docs/CONVENTIONS.md` i `docs/DECISIONS.md` napisane przez CTO, commit lokalny na `main`.
 
@@ -67,7 +67,7 @@ Zadania zlecone: 7. Na Fable: 0.
 
 ## Następne trzy kroki
 
-1. Review i scalenie 004.
+1. Drobne zadanie porządkowe (przy najbliższej okazji, razem z innym zadaniem aplikacji): `--bypass-lock` dla `vite preview`, czytelny błąd testu bez `EXPO_PUBLIC_API_URL`, wpis o przeglądarce w `README.md`; sprawdzić pierwszy PR Dependabota dla npm.
 2. Po decyzji D15 i zatwierdzeniu `RULES-531`: typy silnika i pierwsza wersja `server/openapi.yaml` (Fable, review przez innego agenta).
 3. Po projekcie Railway od Dawida: szkielet stagingu (jedna usługa podaje API i zbudowaną aplikację, `/health`, odbiornik webhooka zapisujący surowe żądania, robocza strona prywatności). Domyślnie jedna domena, bez CORS, chyba że Dawid zdecyduje inaczej.
 
