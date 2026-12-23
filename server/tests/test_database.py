@@ -43,6 +43,14 @@ def test_a_failed_run_leaves_no_database_behind(
     assert not exists(database, spare_name)
 
 
+def test_the_development_database_does_not_have_to_exist(
+    database: Engine, development_url: URL, spare_name: str
+) -> None:
+    absent = development_url.set(database=f"{spare_name}_absent")
+    with empty_database(absent, spare_name):
+        assert exists(database, spare_name)
+
+
 def test_a_database_left_by_a_killed_run_is_replaced(development_url: URL, spare_name: str) -> None:
     with (
         empty_database(development_url, spare_name),
