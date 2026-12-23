@@ -1,0 +1,18 @@
+repos:
+  - repo: local
+    hooks:
+      - &gate
+        id: secrets
+        name: make secrets
+        entry: make secrets
+        language: system
+        pass_filenames: false
+        always_run: true
+      - <<: *gate
+        id: lint
+        name: make lint
+        entry: make lint
+      - <<: *gate
+        id: test-engine
+        name: make test-engine
+        entry: make test-engine

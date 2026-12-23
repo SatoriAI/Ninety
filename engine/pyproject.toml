@@ -1,0 +1,24 @@
+[project]
+name = "ninety-engine"
+version = "0.1.0"
+description = "Percentage-program arithmetic for Ninety: pure functions, no I/O"
+requires-python = "==3.13.*"
+dependencies = []
+
+[dependency-groups]
+dev = ["hypothesis>=6.177", "mypy==2.5.0", "pytest>=9.2", "ruff==0.17.8"]
+
+[build-system]
+requires = ["uv_build>=0.11.32,<0.15"]
+build-backend = "uv_build"
+
+[tool.mypy]
+strict = true
+
+[tool.pytest]
+strict = true
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+lint.select = ["E", "F", "I", "UP", "B", "C4", "RUF"]

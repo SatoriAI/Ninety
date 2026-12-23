@@ -6,3 +6,8 @@ __pycache__/
 node_modules/
 dist/
 .expo/
+.tools/
+.hypothesis/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/

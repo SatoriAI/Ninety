@@ -1,0 +1,46 @@
+[project]
+name = "ninety-server"
+version = "0.1.0"
+description = "REST API, Hevy adapter, worker and MCP server for Ninety"
+requires-python = "==3.13.*"
+dependencies = [
+    "alembic>=1.20",
+    "fastapi>=0.168",
+    "ninety-engine",
+    "psycopg[binary]>=3.3",
+    "pydantic-settings>=2.16",
+    "sqlalchemy>=2.1",
+    "uvicorn>=0.58",
+]
+
+[dependency-groups]
+dev = [
+    "httpx2>=2.18",
+    "mypy==2.5.0",
+    "pre-commit>=4.7",
+    "pytest>=9.2",
+    "pyyaml>=6.0",
+    "ruff==0.17.8",
+    "types-pyyaml>=6.0",
+]
+
+# This directory is the `server` package itself, so it runs from the repository root and is
+# never built. Running from inside it would let `server/mcp` shadow the MCP SDK.
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+ninety-engine = { path = "../engine", editable = true }
+
+[tool.mypy]
+plugins = ["pydantic.mypy"]
+strict = true
+
+[tool.pytest]
+strict = true
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+src = [".."]
+lint.select = ["E", "F", "I", "UP", "B", "C4", "RUF"]
