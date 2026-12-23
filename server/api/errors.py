@@ -28,8 +28,9 @@ def error_response(
 async def handle_http_error(_: Request, error: HTTPException) -> JSONResponse:
     status = error.status_code
     code = HTTPStatus(status).name.lower() if status in HTTPStatus else f"http_{status}"
-    # FastAPI accepts any `detail`. One that is not a sentence was not written for a person.
-    detail = error.detail if isinstance(error.detail, str) else NEUTRAL_SENTENCE
+    # FastAPI accepts any `detail`, and an unlisted status without one gets an empty string.
+    written = isinstance(error.detail, str) and error.detail != ""
+    detail = error.detail if written else NEUTRAL_SENTENCE
     return error_response(status, detail, code, headers=error.headers)
 
 

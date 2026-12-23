@@ -25,6 +25,10 @@ def failing_routes(app: FastAPI) -> None:
     def refuse_with_an_unlisted_status() -> None:
         raise HTTPException(499, detail="The client went away.")
 
+    @app.get("/unlisted-status-without-detail")
+    def refuse_without_a_detail() -> None:
+        raise HTTPException(499)
+
 
 def test_an_invalid_field_is_named_in_the_one_error_shape(client: TestClient) -> None:
     response = client.post("/lifts", json={"reps": "many"})
@@ -91,6 +95,12 @@ def test_a_status_python_does_not_list_keeps_its_number_and_the_one_error_shape(
         "codes": ["http_499"],
         "fields": {},
     }
+
+
+def test_an_unlisted_status_without_a_detail_gets_the_neutral_sentence(client: TestClient) -> None:
+    response = client.get("/unlisted-status-without-detail")
+    assert response.status_code == 499
+    assert response.json()["detail"] == "Something went wrong. Try again in a moment."
 
 
 def test_the_published_schema_never_carries_the_framework_error_shape(app: FastAPI) -> None:
