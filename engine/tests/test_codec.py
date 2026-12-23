@@ -167,7 +167,8 @@ units = st.sampled_from(Unit)
 digits = st.text("0123456789", min_size=1, max_size=40)
 amounts = digits | st.builds("{}.{}".format, digits, digits)
 weights = st.builds(Weight, amounts, units)
-offsets = st.timedeltas(timedelta(hours=-23), timedelta(hours=23)).map(timezone)
+# Whole seconds, as every real zone has: CPython reads an offset under one second as UTC.
+offsets = st.integers(-86_399, 86_399).map(lambda seconds: timezone(timedelta(seconds=seconds)))
 st.register_type_strategy(Weight, weights)
 st.register_type_strategy(datetime, st.datetimes(timezones=offsets))
 st.register_type_strategy(

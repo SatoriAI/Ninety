@@ -89,7 +89,7 @@ A definition carries a `revision` and a state records the one it was written und
 - An object has exactly the fields of its dataclass, under the same names. A field that is `None` is written as `null`, never left out. Properties, such as `Advance.advanced`, are derived and not written.
 - A weight is its amount as a string of plain digits, without an exponent or trailing zeros, and its unit. A JSON number is refused as an amount.
 - An enum is its value, a tuple is an array.
-- A time is ISO 8601 with its offset. The name of a time zone is not kept, only the moment and its offset.
+- A time is ISO 8601 with its offset, which is a whole number of seconds. The name of a time zone is not kept, only the moment and its offset.
 - No field of these types holds one of several dataclasses. A type that gains such a field names the member in a `kind` field, as `TmChange` does, and the decoder learns to choose by it.
 
 A stored state carries its program slug and revision, so the reader knows which definition it belongs to.
