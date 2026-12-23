@@ -10,10 +10,24 @@ You need [uv](https://docs.astral.sh/uv/), Node 22.13 or later in the 22 line, D
 make install
 make db
 make check
+make migrate
 make dev
 ```
 
 The app tests in `make check` need Chromium: run `npx playwright install chromium` in `app/` once, or set `PLAYWRIGHT_CHROMIUM_PATH` to a browser you already have.
+
+`make migrate` brings the development database up to date for `make dev`; `make check` never touches that database. Every checkout shares it, so before you switch to a branch with fewer migrations, downgrade it to the newest revision that branch has, here `0001`:
+
+```
+uv run --project server alembic -c server/alembic.ini downgrade 0001
+```
+
+If you have already switched, Alembic cannot find the newer revision. Recreate the database instead, which deletes its data:
+
+```
+docker compose exec db psql -U ninety -d postgres -c 'DROP DATABASE IF EXISTS ninety WITH (FORCE)' -c 'CREATE DATABASE ninety'
+make migrate
+```
 
 The API answers on `http://localhost:8810/health`.
 

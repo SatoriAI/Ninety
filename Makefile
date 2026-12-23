@@ -73,9 +73,9 @@ contract-check: $(APP_INSTALLED)
 	$(SERVER) python -m server.contract_check
 	cd app && npm run client:check
 
-# Alembic compares the models with a live database, so that database is migrated first.
-migrations-check: migrate
-	$(ALEMBIC) check
+# In the tests' own database: the development one is shared with checkouts of other branches.
+migrations-check:
+	$(SERVER) pytest -c server/pyproject.toml server/tests/test_migrations_check.py
 
 test-server:
 	$(SERVER) pytest -c server/pyproject.toml server
