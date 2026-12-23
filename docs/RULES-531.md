@@ -53,6 +53,10 @@ The user picks one method per lift:
 
 `e1RM = weight x reps x 0.0333 + weight` [S]. The constant is exactly `0.0333`, not 1/30. The e1RM itself is not rounded.
 
+- A 1RM weight is greater than 0. It and a directly entered TM have at most 2 decimal places, judged by value: trailing zeros do not count, so `95.000` is accepted as 95.
+- Reps for an estimate are a whole number, 1 or more, up to the limit in D3.
+- A TM that would be 0 after `floor_tm` is refused.
+
 > **DECISION NEEDED D2: ratio of TM to 1RM.** (a) 90%, the original program [S]; (b) 85%, used in Wendler's later writing [S]. **Recommend (a) as the default with (b) selectable.** One ratio applies to all four lifts.
 
 > **DECISION NEEDED D3: limits of the estimate.** The formula gives 103.33% of the weight for a single rep, and gets less reliable as reps rise. (a) Apply it to any rep count; (b) treat 1 rep as a tested 1RM (`e1RM = weight`), accept 2-10 reps, reject more than 10. **Recommend (b).**
@@ -65,7 +69,7 @@ The user picks one method per lift:
 
 `floor_tm` applies to: a TM derived from a 1RM, a reset (section 6.2), and a change of unit. It does not apply to a direct entry or to the increment at the end of a cycle.
 
-**Changing unit** converts each TM with the factor in section 7.4, applies `floor_tm` in the new unit (to pounds: the largest whole `n` with `n x 0.45359237 <= TM in kg`, so no division is needed), and needs the user's acceptance because it changes routines. Bar and plates are chosen again, not converted. Each lift keeps its cycle and week.
+**Changing unit** converts each TM with the factor in section 7.4, applies `floor_tm` in the new unit (to pounds: the largest whole `n` with `n x 0.45359237 <= TM in kg`, so no division is needed), and needs the user's acceptance because it changes routines. Bar and plates are chosen again, not converted. Each lift keeps its cycle and week. A change of unit that would give any TM of 0 is refused. Under D4 option (a), which has no grid, a change of unit still floors to the default grid of the new unit (0.5 kg or 1 lb), because a kilogram value has no exact decimal in pounds.
 
 ## 4. The cycle
 
@@ -103,7 +107,7 @@ One variant is active for all four lifts and can be changed at any time (section
 | `fsl` | 5 x 5 | Percentage of main set 1 that week: 65%, 70%, 75% |
 | `fsl_amrap` | 1 x 5+ | Same as `fsl` |
 
-> **DECISION NEEDED D7: supplemental defaults.** Sources give 50-60% as the general BBB range and 50/60/70 as a month-by-month ramp [S]. **Recommend:** variant `none` by default; BBB at 50% with 60 and 70 selectable and **no automatic ramp**; FSL as 5 x 5, with one AMRAP set selectable and a rep target of 5 in every week. An FSL AMRAP result is never used by any rule.
+> **DECISION NEEDED D7: supplemental defaults.** Sources give 50-60% as the general BBB range and 50/60/70 as a month-by-month ramp [S]. **Recommend:** variant `none` by default; `bbb_50` as the suggested BBB variant, with `bbb_60` and `bbb_70` selectable and **no automatic ramp**; FSL as 5 x 5, with one AMRAP set selectable and a rep target of 5 in every week. An FSL AMRAP result is never used by any rule.
 
 > **DECISION NEEDED D8: supplemental work in the deload week.** (a) None; (b) BBB reduced to 3 x 10 or a lighter load, which Wendler's BBB article suggests [S]; (c) unchanged. **Recommend (a).** It is the only option that fits every variant without inventing a percentage.
 
@@ -143,6 +147,8 @@ A miss is any main set in weeks 1-3 with fewer reps than prescribed, not only th
 >
 > **Recommend (b).** It has no special cases and gives a cut between (a) and (c). Several misses of one lift in one cycle cause one drop, and only for that lift. The user may set a different TM by hand at any time.
 
+A drop or a re-estimate that would floor to 0 leaves the TM unchanged, and the TM's line says so (section 9.2).
+
 > **DECISION NEEDED D11: when the drop applies.** (a) When the lift leaves week 4 of that cycle, like the increment; (b) at once, recalculating the lift's remaining weeks. **Recommend (a).** One lift then has one moment per cycle when its TM can change. The app may suggest a manual TM change after a miss, but the engine does not make one.
 
 ### 6.3 AMRAP performance
@@ -159,6 +165,10 @@ A manual TM change affects one lift. It takes effect in the lift's current week 
 
 Inputs are one bar weight `B`, used for all four lifts, and a list of plate denominations. A weight is loadable if it equals `B` plus twice the sum of any plates from the list, with repetition allowed.
 
+- The bar and every plate weigh more than 0 and have at most 2 decimal places, in either unit.
+- There are at most 12 plate sizes.
+- A plate with a counted number of pairs is refused until option (b) of D12 is specified.
+
 When every denomination is a multiple of the smallest one, `p`, this is simply `B + k x step`, where `step = 2 x p` and `k = 0, 1, 2, ...`. This holds for both default sets:
 
 | Unit | Bar | Plates | Step |
@@ -174,7 +184,15 @@ When every denomination is a multiple of the smallest one, `p`, this is simply `
 
 > **DECISION NEEDED D13: rounding mode.** No rule by Wendler was found. (a) Nearest, ties up; (b) nearest, ties down; (c) always down. **Recommend (b).** It stays closest to the percentages and resolves ties toward the lighter weight, in line with a program that starts light. (c) lowers the average load by about half a step.
 
-`round_load(x)` is the loadable weight closest to `x`. If two are equally close, the lower one wins. If `x` is below the bar, the result is the bar.
+`round_load(x)` picks from the loadable weights of section 7.1:
+
+| Option | Mode | Result |
+| --- | --- | --- |
+| (a) | `nearest_ties_up` | The closest weight to `x`; if two are equally close, the higher one |
+| (b) | `nearest_ties_down` | The closest weight to `x`; if two are equally close, the lower one |
+| (c) | `down` | The heaviest weight not above `x` |
+
+In every mode, if `x` is below the bar, the result is the bar.
 
 ### 7.3 Consequences
 
@@ -184,7 +202,7 @@ When every denomination is a multiple of the smallest one, `p`, this is simply `
 
 ### 7.4 Kilograms sent to Hevy
 
-Hevy stores `weight_kg` only. For a pound user the weight is calculated **and rounded in pounds**, and only then converted: `weight_kg = weight_lb x 0.45359237`. The result is quantized to the precision below, half up. It is not rounded to kilogram plates. For a kilogram user the rounded weight is sent as is.
+Hevy stores `weight_kg` only. For a pound user the weight is calculated **and rounded in pounds**, and only then converted: `weight_kg = weight_lb x 0.45359237`. The result is quantized half up to 3 decimals (D14). It is not rounded to kilogram plates. For a kilogram user the rounded weight is sent with the decimals it has, which are at most 2 because of the limits in section 7.1.
 
 > **DECISION NEEDED D14: precision of `weight_kg`.** 135 lb is exactly 61.23496995 kg. (a) 2 decimals: 61.23, which is 134.98904 lb and can show as 134.99; (b) 3 decimals: 61.235, which is 135.00007 lb and shows as 135 at up to 2 decimals. **Recommend (b).** With 3 decimals every multiple of 0.5 lb up to 1000 lb returns to itself at 2 decimals; with 2 decimals more than half do not.
 
@@ -212,6 +230,7 @@ The program state is held **per lift**, with nothing shared between lifts. Unit,
 | TM | Current training max, together with the explanation of its last change (section 9.2) |
 | Cycle, week | The lift's position: the session it has to do next. Cycle counts from 1, week is 1-4. |
 | Results | For each week from 1 to 3 already left in this cycle: the outcome (`complete`, `complete_missed` or `skipped`), the AMRAP set as logged, and the first missed set as logged with its prescribed reps. A week counted by hand has an outcome only. |
+| First-stage TM | The TM the lift last held in the first stage of its program. In the first stage it equals the TM and changes with it. 5/3/1 has only one stage, so here the two are always equal; the field exists for programs with several stages. |
 | `opened_at` | Start of the period in which a workout can count for this position (section 8.6) |
 
 **Lifts may be in different weeks, and in different cycles.** This is normal: after Monday's press session the press is in week 2 while the other three are in week 1. It also happens when a day is missed, and then lasts until the user catches up. No lift waits for another, and no rule reads another lift's position.
@@ -251,7 +270,7 @@ Extra sets and heavier weights are accepted, the first attempt at a weight count
 
 > **DECISION NEEDED D17: does a session with missed reps advance its lift?** (a) Yes, recorded as a miss that affects that lift's TM at the end of its cycle; (b) no, the lift repeats the session. **Recommend (a).** All the work was attempted. Under (b) a TM that is too high would hold the lift in the same week, and the rule in section 6.2 would never run.
 
-> **DECISION NEEDED D18: main sets lighter than prescribed.** (a) Does not advance; the user may repeat the session or choose "count it anyway"; (b) advances as a miss; (c) advances normally. **Recommend (a).** The engine cannot tell a typing error from a deliberate light day, and waiting costs little because only this lift is held.
+> **DECISION NEEDED D18: main sets lighter than prescribed.** (a) Does not advance; the user may repeat the session or choose "count it anyway"; (b) advances as a miss; (c) advances normally. **Recommend (a).** The engine cannot tell a typing error from a deliberate light day, and waiting costs little because only this lift is held. Under (b), `off_plan` in weeks 1-3 is stored as `complete_missed` with no logged sets, like a week counted by hand, and the TM's line says so (section 9.2); in the deload week it is `complete`.
 
 > **DECISION NEEDED D19: is supplemental work required?** (a) No; (b) yes. **Recommend (a).** Progression depends only on the main sets.
 
@@ -305,18 +324,26 @@ The TM carries one line that says how it got its current value. It is written wh
 | --- | --- |
 | Entered directly | `TM 95 kg, entered directly` |
 | Tested 1RM, or an estimate from 1 rep | `1RM 317 lb x 90% = 285.3 -> TM 285 lb` |
+| 1RM product already on the grid | `1RM 100 kg x 90% = TM 90 kg` |
 | Estimated 1RM | `90 kg x 5 reps: e1RM 104.985 kg x 90% = 94.4865 -> TM 94 kg` |
 | Manual change to a given TM | `Manual change: TM 95 -> 90 kg` |
 | Manual change from a new 1RM or rep set | The matching 1RM line above |
 | Change of unit | `Unit change: TM 95 kg = 209.43 -> 209 lb` |
+| Change of unit, nothing cut off | `Unit change: TM 94.805 kg = 209 lb` |
 | Progression | `AMRAP 3 reps at 95 kg; cycle complete: TM 100 -> 102.5 kg` |
 | Progression, week 3 counted by hand | `Cycle complete: TM 100 -> 102.5 kg` |
 | Missed minimum | `Missed: 2 of 3 reps at 85 kg; TM 95 x 90% = 85.5 kg` |
 | Missed minimum, week counted by hand | `Missed in week 2 (counted by hand); TM 95 x 90% = 85.5 kg` |
+| Missed minimum, D18 option (b) in force, no sets stored | `Missed in week 2 (too light or by hand); TM 95 x 90% = 85.5 kg` |
+| Drop would floor to 0 | `Missed: 2 of 3 reps at 20 kg; TM 0.5 x 90% = 0.45 -> 0: TM stays 0.5 kg` |
+| Re-estimate would floor to 0 | `Missed: 2 of 3 reps at 0.5 kg; re-estimate -> 0: TM stays 0.5 kg` |
 | Held after a skip | `Week 2 skipped: TM stays 95 kg` |
 
 - The progression line quotes the AMRAP set of week 3. The missed line quotes the first missed set of the first missed week. The skip line names the first skipped week.
 - Weights in these lines are logged weights where a set is quoted (section 7.5) and are otherwise exact. In the unit line the converted value is cut, not rounded, to 2 decimals, so it never looks higher than it is.
+- The unrounded value is left out when it equals the result. In the unit line the value cut to 2 decimals is compared.
+- An estimate from one rep, where the program does not treat one rep as a tested 1RM (D3 option a), reads `x 1 reps`: `100 kg x 1 reps: e1RM 103.33 kg x 90% = 92.997 -> TM 92.5 kg`.
+- Under D18 option (b) the state does not tell a week missed by weight from one counted by hand, so one wording covers both.
 - A TM that stays the same after a skip still gets the new line.
 
 ### 9.3 The note in Hevy
@@ -328,7 +355,7 @@ The TM carries one line that says how it got its current value. It is written wh
 
 ## 10. Worked examples: weights
 
-All tables use the default bar and plates, a warm-up, and nearest rounding with ties down. The BBB rows apply to each of weeks 1-3. FSL and BBB are alternatives, shown together for testing. Values separated by `/` are consecutive sets; in the FSL row they are weeks 1, 2 and 3.
+All tables use the default bar and plates, a warm-up, and nearest rounding with ties down. The `bbb_*` rows apply to each of weeks 1-3. The supplemental variants are alternatives, shown together for testing. Values separated by `/` are consecutive sets; in the `fsl` row they are weeks 1, 2 and 3.
 
 ### 10.1 Initial TMs
 
@@ -348,10 +375,10 @@ All tables use the default bar and plates, a warm-up, and nearest rounding with 
 | 2 | Main | 3, 3, 3+ | 70 / 80 / 90 | 66.5 / 76 / 85.5 | 67.5 / 75 / 85 |
 | 3 | Main | 5, 3, 1+ | 75 / 85 / 95 | 71.25 / 80.75 / 90.25 | 70 / 80 / 90 |
 | 4 | Deload | 5, 5, 5 | 40 / 50 / 60 | 38 / 47.5 / 57 | 37.5 / 47.5 / 57.5 |
-| 1-3 | FSL | 5 x 5 | 65 / 70 / 75 | 61.75 / 66.5 / 71.25 | 62.5 / 67.5 / 70 |
-| 1-3 | BBB 50 | 5 x 10 | 50 | 47.5 | 47.5 |
-| 1-3 | BBB 60 | 5 x 10 | 60 | 57 | 57.5 |
-| 1-3 | BBB 70 | 5 x 10 | 70 | 66.5 | 67.5 |
+| 1-3 | `fsl` | 5 x 5 | 65 / 70 / 75 | 61.75 / 66.5 / 71.25 | 62.5 / 67.5 / 70 |
+| 1-3 | `bbb_50` | 5 x 10 | 50 | 47.5 | 47.5 |
+| 1-3 | `bbb_60` | 5 x 10 | 60 | 57 | 57.5 |
+| 1-3 | `bbb_70` | 5 x 10 | 70 | 66.5 | 67.5 |
 
 71.25 is halfway between 70 and 72.5; the tie goes down.
 
@@ -364,10 +391,10 @@ All tables use the default bar and plates, a warm-up, and nearest rounding with 
 | 2 | Main | 3, 3, 3+ | 70 / 80 / 90 | 199.5 / 228 / 256.5 | 200 / 230 / 255 | 90.718 / 104.326 / 115.666 |
 | 3 | Main | 5, 3, 1+ | 75 / 85 / 95 | 213.75 / 242.25 / 270.75 | 215 / 240 / 270 | 97.522 / 108.862 / 122.470 |
 | 4 | Deload | 5, 5, 5 | 40 / 50 / 60 | 114 / 142.5 / 171 | 115 / 140 / 170 | 52.163 / 63.503 / 77.111 |
-| 1-3 | FSL | 5 x 5 | 65 / 70 / 75 | 185.25 / 199.5 / 213.75 | 185 / 200 / 215 | 83.915 / 90.718 / 97.522 |
-| 1-3 | BBB 50 | 5 x 10 | 50 | 142.5 | 140 | 63.503 |
-| 1-3 | BBB 60 | 5 x 10 | 60 | 171 | 170 | 77.111 |
-| 1-3 | BBB 70 | 5 x 10 | 70 | 199.5 | 200 | 90.718 |
+| 1-3 | `fsl` | 5 x 5 | 65 / 70 / 75 | 185.25 / 199.5 / 213.75 | 185 / 200 / 215 | 83.915 / 90.718 / 97.522 |
+| 1-3 | `bbb_50` | 5 x 10 | 50 | 142.5 | 140 | 63.503 |
+| 1-3 | `bbb_60` | 5 x 10 | 60 | 171 | 170 | 77.111 |
+| 1-3 | `bbb_70` | 5 x 10 | 70 | 199.5 | 200 | 90.718 |
 
 142.5 is halfway between 140 and 145; the tie goes down.
 
@@ -442,7 +469,7 @@ Bench, TM 95 kg, cycle 1, week 1. Prescribed: 62.5 x 5, 70 x 5, 80 x 5+. Sets ar
 | D4 | TM grid | Down to 0.5 kg / 1 lb |
 | D5 | Deload placement | Every 4th week of each lift |
 | D6 | Warm-up sets | Preference, on by default |
-| D7 | Supplemental defaults | None; BBB 50% without a ramp; FSL 5 x 5 |
+| D7 | Supplemental defaults | `none`; `bbb_50` suggested for BBB, no ramp; FSL 5 x 5 |
 | D8 | Supplemental in deload | None |
 | D9 | Metric increments | +2.5 / +5 kg |
 | D10 | Missed minimum reps | Drop the TM by 10% |
