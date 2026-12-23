@@ -39,6 +39,9 @@ Uzupełniona 23.12 z odpowiedzi Dawida: testu technicznego nie było; Hevy Pro j
 | 002 | Poprawki z review szkieletu | C | Opus | **scalone** 23.12, PR #3, `Review 1/3: APPROVED`, CI zielone na be4d815 |
 | 003 | Szkielet Expo w przeglądarce + zadanie `app` w CI | D | Opus | **scalone** 23.12, PR #4, `Review 1/3: APPROVED`, CI zielone na d9c024c (po wciągnięciu `main`) |
 | 004 | Test Playwright w bramce + sugestie z review #4 | D | Opus | **scalone** 23.12, PR #5, `Review 1/3: APPROVED`, CI zielone na 3f11402 |
+| 005 | Jedna usługa do wdrożenia: Dockerfile, serwer podaje zbudowaną aplikację (`briefs/005-deployable-service.md`) | B/C | Opus | w toku |
+| 006 | Robocza strona prywatności `/privacy` (`briefs/006-privacy-page.md`) | D/G | Opus | w toku |
+| - | Przeróbka `RULES-531` na postęp per bój (D15) | A | Opus | w toku (wznowiony autor) |
 
 `docs/CONVENTIONS.md` i `docs/DECISIONS.md` napisane przez CTO, commit lokalny na `main`.
 
@@ -63,12 +66,19 @@ Brak.
 
 ## Licznik Fable
 
-Zadania zlecone: 7. Na Fable: 0.
+Zadania zlecone: 10. Na Fable: 0.
+
+## Odpowiedzi Dawida 23.12 (wieczór)
+
+- D15: zapytał „może per bój i cały tydzień do wyboru?”. Przyjęte roboczo: per bój jako jedyny tryb teraz, tryb tygodniowy jako możliwy wybór po skończeniu pierwszego. Do potwierdzenia.
+- Railway: usługi `Ninety-*` w ISTNIEJĄCYM wspólnym projekcie „Mark 0” (workspace Deployment Hub, środowisko `production`, tam też Slip i inne aplikacje Dawida, wspólny Postgres i Redis). Nie zakładamy osobnego projektu ani środowiska stagingowego. „Staging” w briefie = to jedno wdrożenie. Jedna domena, domyślna od Railway.
+- Zasady Labs: strona `www.hevyapp.com/labs/` przeczytana (host dodany do środowiska). Kategorie potwierdzone, w tym **Niche solution** (1000 EUR) i Utility (1000 + 500). Jedna kategoria na zgłoszenie. Community choice = najwięcej połączonych kont Hevy (1500 EUR), Staff favorite 2500 EUR. Zgłoszenie: formularz na developers.hevy.com/labs, link lub instalacja, repo, trzy zrzuty. 16.12 otwarcie, 16.01 koniec, 20.01 wyniki. Podstrona `/labs/rules/` stoi za weryfikacją antybotową, nieprzeczytana.
+- Review: Dawid pyta, czy to review od komisji. Wyjaśnione: nie, to osobny przegląd aplikacji OAuth przez Hevy (limit 10 kont). Decyzja nadal otwarta.
+
+UWAGA przy pracy w Mark 0: to produkcja innych aplikacji. Nie ruszać cudzych usług ani wspólnych zmiennych. Slip stosuje `.railway/railway.ts` jako nazwaną część `slip`; nie dotyka zasobów, których nie zadeklarował.
 
 ## Następne trzy kroki
 
-1. Drobne zadanie porządkowe (przy najbliższej okazji, razem z innym zadaniem aplikacji): `--bypass-lock` dla `vite preview`, czytelny błąd testu bez `EXPO_PUBLIC_API_URL`, wpis o przeglądarce w `README.md`; sprawdzić pierwszy PR Dependabota dla npm.
-2. Po decyzji D15 i zatwierdzeniu `RULES-531`: typy silnika i pierwsza wersja `server/openapi.yaml` (Fable, review przez innego agenta).
-3. Po projekcie Railway od Dawida: szkielet stagingu (jedna usługa podaje API i zbudowaną aplikację, `/health`, odbiornik webhooka zapisujący surowe żądania, robocza strona prywatności). Domyślnie jedna domena, bez CORS, chyba że Dawid zdecyduje inaczej.
-
-Otwarte pytania do Dawida (zadane 23.12): D15 i zatwierdzenie reguł; projekt Railway; treść `hevyapp.com/labs/rules`; aplikacja OAuth z trzema zakresami; czy składamy wniosek o review 30.12; jedna domena czy dwie.
+1. Po raporcie o `RULES-531`: commit, lista decyzji do Dawida, zlecić typy silnika i `server/openapi.yaml` (Fable; review przez innego agenta).
+2. Review i scalenie 005 i 006. Potem utworzyć usługę `Ninety-API` w Mark 0 (z repo, gałąź `main`), ustawić zmienne, wygenerować domenę. Wymaga decyzji o bazie: osobna baza we wspólnym Postgresie czy własna usługa Postgres.
+3. Zadanie 007: odbiornik webhooka zapisujący surowe żądania (migracja 0002), po scaleniu 005.
