@@ -83,3 +83,10 @@ jobs:
       - run: npx playwright install --with-deps --only-shell chromium
         working-directory: app
       - run: make test-app
+
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - run: make docker-build

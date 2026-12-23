@@ -23,8 +23,8 @@ A pure library: no network, no database, no clock. It takes a program definition
 
 ```python
 def plan(program: ProgramDefinition, state: ProgramState, prefs: UserPrefs) -> list[RoutinePlan]: ...
-def advance(program: ProgramDefinition, state: ProgramState, result: WorkoutResult) -> Advance: ...
-# Advance = (new_state, routine_plans, explanations, advanced: bool)
+def advance(program: ProgramDefinition, state: ProgramState, prefs: UserPrefs, result: WorkoutResult) -> Advance: ...
+# Advance = the new state, the routine plans, a verdict with its explanation for each lift the workout touched, and whether anything advanced
 ```
 
 - Programs are declarative definitions (data), interpreted by one core. Adding a program must not require changes to the core.
