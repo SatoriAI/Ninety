@@ -46,6 +46,8 @@ Uzupełniona 23.12 z odpowiedzi Dawida: testu technicznego nie było; Hevy Pro j
 | 008 | Arytmetyka ciężarów, zaokrąglanie, pomocnicze TM | A | Opus | PR #12 (840 linii, 630 to testy z tabelami; wyjątek przyjęty), CI zielone; `Review 1/3` u critical-reviewer (Fable) w toku |
 | 009 | Walidacja stanu, domyślne preferencje, README silnika | A | Opus | **scalone** 23.12, PR #11, `Review 2/3: APPROVED`, CI zielone na 3dd6834. Kodek JSON: zadanie 013 (do zlecenia) |
 | 011 | `make migrations-check` na własnej bazie checkoutu | B | Opus | **scalone** 23.12, PR #13, `Review 1/3: APPROVED`, CI zielone na ad494d5 (po wciągnięciu `main` z #10) |
+| 013 | Kodek JSON silnika (`briefs/013-engine-codec.md`) | A | Opus | w toku |
+| 014 | Pierwsza pełna wersja `server/openapi.yaml` + kontrola kontraktu na czas budowy (`briefs/014-api-contract.md`) | C | **Fable** | w toku; review: reviewer (Opus), bo to projekt, nie tokeny ani zapis do Hevy |
 | 010 | Odbiornik webhooka, migracja 0002 | C | Opus | **scalone** 23.12, PR #10, `Review 2/3: APPROVED` (critical-reviewer), CI zielone na 7e659f4 |
 
 `docs/CONVENTIONS.md` i `docs/DECISIONS.md` napisane przez CTO, commit lokalny na `main`.
@@ -71,7 +73,7 @@ Brak.
 
 ## Licznik Fable
 
-Zadania zlecone: 20 (z review). Na Fable: 4 (projekt typów, review typów, review webhooka, review arytmetyki).
+Zadania zlecone: 23 (z review). Na Fable: 5 (projekt typów, review typów, review webhooka, review arytmetyki, projekt kontraktu). To 22%, nieco ponad jedną piątą: zgłoszone Dawidowi 23.12.
 
 ## Odpowiedzi Dawida 23.12 (wieczór)
 
