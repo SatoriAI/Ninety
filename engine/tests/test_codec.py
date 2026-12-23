@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import pytest
-from hypothesis import given
+from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
 from ninety_engine.codec import Encodable, from_json, to_json
@@ -184,6 +184,8 @@ st.register_type_strategy(
 @pytest.mark.parametrize(
     "kind", [ProgramState, UserPrefs, RoutinePlan, Advance, Replan, WorkoutResult]
 )
+# A plan is large, and old examples in `.hypothesis/` make generation slower still.
+@settings(suppress_health_check=[HealthCheck.too_slow])
 @given(data=st.data())
 def test_every_value_comes_back_as_itself(kind: type[Encodable], data: st.DataObject) -> None:
     value = data.draw(st.from_type(kind))

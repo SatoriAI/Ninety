@@ -14,6 +14,7 @@ from ninety_engine.plans import Advance, Replan, RoutinePlan
 from ninety_engine.prefs import UserPrefs
 from ninety_engine.state import ProgramState, WorkoutResult
 from ninety_engine.validating import _type_problems
+from ninety_engine.weights import Weight
 
 # No float: the format has no number that is not whole.
 type JsonValue = bool | int | str | list[JsonValue] | dict[str, JsonValue] | None
@@ -45,8 +46,8 @@ def _encoded(value: object) -> JsonValue:
             return value
         case Enum():
             return _encoded(value.value)
-        case Decimal():
-            return _digits(value)
+        case Weight():
+            return {"amount": value.digits, "unit": value.unit.value}
         case datetime():
             return value.isoformat()
         case tuple():
@@ -54,12 +55,6 @@ def _encoded(value: object) -> JsonValue:
     if not is_dataclass(value):
         raise ValueError(f"{type(value).__name__} has no JSON form")
     return {field.name: _encoded(getattr(value, field.name)) for field in fields(value)}
-
-
-def _digits(amount: Decimal) -> str:
-    """Plain digits: no exponent and no trailing zeros."""
-    text = f"{amount:f}"
-    return text.rstrip("0").rstrip(".") if "." in text else text
 
 
 def _decoded(hint: object, data: object, where: str) -> object:

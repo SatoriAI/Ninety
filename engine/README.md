@@ -96,4 +96,4 @@ A stored state carries its program slug and revision, so the reader knows which 
 
 `from_json` raises `ValueError` with the path of the first wrong field: an unknown or missing field, another type, an unknown enum value, a time without an offset. It does not know the program. Call `validate_state` or `validate_prefs` on what it returns.
 
-A change of this format makes stored data unreadable, so it needs a migration of what is stored. `tests/test_codec.py` holds the encoded form of a state and a plan, written by hand.
+Any change of a field breaks the format, and so does adding one, even with a default: `from_json` refuses a stored state without the new field, and older code refuses a state that has it. The stored form has no version of its own beyond the program slug and revision, and `revision` does not signal this, because it versions the definition. A migration of what is stored therefore ships with the change. `tests/test_codec.py` holds the encoded form of a state and a plan, written by hand.
