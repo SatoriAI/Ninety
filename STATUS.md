@@ -25,23 +25,33 @@ Najbliższa bramka: **M0, 28.12**. Stan: start. Repozytorium jest puste i **publ
 
 ## Sekcja 0 briefu
 
-Nieuzupełniona (wszystkie cztery punkty w nawiasach). Pytanie zadane Dawidowi 23.12.
+Uzupełniona 23.12 z odpowiedzi Dawida: testu technicznego nie było; Hevy Pro jest, aplikacji OAuth nie ma; hosting Railway, domena później.
 
-## Zadania w toku
+## Zadania
 
-| Zadanie | Strumień | Model | Stan |
-| --- | --- | --- | --- |
-| Audyt Slip → `SLIP-AUDIT.md` | A/F | Opus | w toku |
-| `docs/RULES-531.md` (szkic do zatwierdzenia) | A | Opus | w toku |
-| Wymagania review Hevy + weryfikacja `HEVY-API-NOTES.md` | B | Opus | w toku |
+| Nr | Zadanie | Strumień | Model | Stan |
+| --- | --- | --- | --- | --- |
+| - | Audyt Slip → `SLIP-AUDIT.md` | F | Opus | gotowy (148 linii), commit lokalny |
+| - | Wymagania review Hevy → `HEVY-RESEARCH-2026-12-23.md`, wnioski w `docs/HEVY-API-NOTES.md` | B | Opus | gotowe |
+| - | `docs/RULES-531.md` (szkic do zatwierdzenia przez Dawida) | A | Opus | w toku |
+| 001 | Szkielet repo, bramka `make check`, CI (`briefs/001-repo-skeleton.md`) | B/C | Opus | w toku, lokalna gałąź `task/001-repo-skeleton`, bez PR do czasu przełączenia repo |
 
-PR-ów brak.
+`docs/CONVENTIONS.md` i `docs/DECISIONS.md` napisane przez CTO, commit lokalny na `main`.
+
+PR-ów brak. Rund review brak.
 
 ## Blokady
 
-1. Repo publiczne: gałąź `internal` nie może zostać wypchnięta, dopóki Dawid nie przełączy na prywatne.
-2. Brak `main` na zdalnym repo: pliki startowe są w lokalnym commicie, czekają na zgodę na pierwsze wypchnięcie.
-3. Sekcja 0 nieznana: hosting, aplikacja OAuth, test techniczny.
+1. **Repo publiczne, a proxy GitHuba odmawia mi zmiany ustawień.** Dawid przełącza ręcznie. Do tego czasu NIC nie jest wypchnięte: `main` (2 commity), `internal` i gałąź zadania 001 istnieją tylko na tej maszynie.
+2. Brak aplikacji OAuth i projektu Railway: staging nie może powstać.
+
+## Ustalenia z badania Hevy (23.12), ważne dla planu
+
+- Review: formularz w portalu (opis do 500 znaków, link do demo, e-mail, oświadczenie „nie klon”), „5-7 dni”. **Odrzucenie = nikt nie może się połączyć z aplikacją.** Zgłoszenie do Labs nie wymaga review.
+- Kategorie Labs z drugiej ręki: AI & Agents, Insight, Utility, Data Visualization, Staff Favorite, Community Choice. „Niche solution” z briefu niepotwierdzone. Strona zasad (hevyapp.com/labs/rules) nieczytelna z maszyny (403).
+- Zakresy OAuth ustawia się przy tworzeniu aplikacji i chyba nie da się ich zmienić. Rekomendacja: `read-workout`, `modify-routine`, `read-exercise`.
+- Regulamin s.6(b) zakazuje „proxy ogólnego przeznaczenia”; nasze MCP zwraca tylko dane programu Ninety. Do rozważenia pytanie do Hevy.
+- Po nieudanych ponowieniach Hevy USUWA adres webhooka z aplikacji.
 
 ## Konta OAuth (limit 10)
 
@@ -49,10 +59,10 @@ Brak.
 
 ## Licznik Fable
 
-Zadania zlecone: 3. Na Fable: 0.
+Zadania zlecone: 4. Na Fable: 0.
 
 ## Następne trzy kroki
 
-1. Po odpowiedzi Dawida: wypchnąć `main` (pliki startowe) i `internal` (brief, status, audyt).
-2. Z audytu: zlecić szkielet repo, CI i `docs/CONVENTIONS.md`, potem szkielet stagingu.
-3. Zlecić projekt typów silnika i `server/openapi.yaml` agentowi na Fable.
+1. Gdy repo prywatne: wypchnąć `main`, `internal`, gałąź 001; otworzyć PR 001 i zlecić review.
+2. Po `RULES-531`: przekazać Dawidowi listę decyzji; zlecić typy silnika i `server/openapi.yaml` (Fable).
+3. Po 001: szkielet stagingu (Railway, `/health`, odbiornik webhooka, robocza strona prywatności) i szkielet Expo.
