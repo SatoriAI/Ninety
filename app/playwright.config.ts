@@ -1,6 +1,6 @@
 import { defineConfig } from '@playwright/test';
 
-const PORT = 8812;
+import { testPort } from './browser-tests/testPort';
 
 if (!process.env.EXPO_PUBLIC_API_URL) {
   throw new Error(
@@ -10,6 +10,7 @@ if (!process.env.EXPO_PUBLIC_API_URL) {
 }
 
 export default defineConfig({
+  globalSetup: './browser-tests/globalSetup.ts',
   testDir: 'src',
   testMatch: '**/*.browser.test.ts',
   fullyParallel: true,
@@ -17,7 +18,7 @@ export default defineConfig({
   // The app retries a failed request for seven seconds before it shows the error.
   expect: { timeout: 15_000 },
   use: {
-    baseURL: `http://localhost:${PORT}`,
+    baseURL: `http://127.0.0.1:${testPort(__dirname, process.env.APP_TEST_PORT)}`,
     browserName: 'chromium',
     viewport: { width: 390, height: 844 },
     hasTouch: true,
@@ -25,12 +26,5 @@ export default defineConfig({
     trace: 'off',
     // Unset, Playwright starts the browser that `playwright install` downloaded.
     launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH },
-  },
-  // Answers an unknown path with index.html, as the host of the web build has to.
-  webServer: {
-    // A stopped preview can leave its lock behind, and the next run would refuse to start.
-    // `--strictPort` still refuses a second server.
-    command: `vite preview --outDir dist --port ${PORT} --strictPort --bypass-lock`,
-    port: PORT,
   },
 });

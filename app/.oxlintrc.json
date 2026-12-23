@@ -9,7 +9,7 @@
   },
   "overrides": [
     {
-      "files": ["src/app/**", "*.config.*"],
+      "files": ["src/app/**", "*.config.*", "browser-tests/globalSetup.ts"],
       "rules": { "import/no-default-export": "off" }
     }
   ],

@@ -16,6 +16,8 @@ make dev
 
 The app tests in `make check` need Chromium: run `npx playwright install chromium` in `app/` once, or set `PLAYWRIGHT_CHROMIUM_PATH` to a browser you already have.
 
+The browser tests serve the web build on a port between 20000 and 29999 that follows from the path of the checkout, so several checkouts can run them at once. They stop with an error when the port is taken; `APP_TEST_PORT=<port>` chooses another one, from 1024 to 65535.
+
 `make migrate` brings the development database up to date for `make dev`; `make check` never touches that database. Every checkout shares it, so before you switch to a branch with fewer migrations, downgrade it to the newest revision that branch has, here `0001`:
 
 ```
