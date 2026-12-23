@@ -37,6 +37,7 @@ export function PrivacyScreen() {
           t('privacy.stored.tokens'),
           t('privacy.stored.changeLog'),
           t('privacy.stored.identifiers'),
+          t('privacy.stored.notifications'),
           t('privacy.stored.pushTokens'),
         ]}
       />
