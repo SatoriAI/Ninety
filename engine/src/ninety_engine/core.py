@@ -10,10 +10,12 @@ from decimal import Decimal
 from ninety_engine.plans import Advance, Replan, RoutinePlan
 from ninety_engine.prefs import UserPrefs
 from ninety_engine.program import ProgramDefinition, TrackSlug
+from ninety_engine.rounding import nearer
 from ninety_engine.state import Outcome, ProgramState, WorkoutResult
-from ninety_engine.weights import Explained, Weight
+from ninety_engine.validating import validate_prefs, validate_program
+from ninety_engine.weights import KG_PER_LB as KG_PER_LB
+from ninety_engine.weights import Explained, Unit, Weight
 
-KG_PER_LB = Decimal("0.45359237")
 # `e1RM = weight x reps x E1RM_PER_REP + weight`; exactly this, not 1/30 (section 3.1).
 E1RM_PER_REP = Decimal("0.0333")
 # Decimal places of a weight sent to Hevy (D14).
@@ -101,16 +103,46 @@ def training_max_from_1rm(
     """`floor_tm(1RM x prefs.tm_ratio)`. With `reps` the 1RM is estimated as
     `weight x reps x E1RM_PER_REP + weight`, within the limits of the program's `TrainingMaxRule`;
     `None` means `weight` is a tested 1RM (section 3.1)."""
-    raise NotImplementedError
+    problems = (*validate_program(program), *validate_prefs(program, prefs))
+    if problems:
+        raise ValueError("; ".join(f"{problem.where}: {problem.message}" for problem in problems))
+    if weight.unit is not prefs.unit:
+        raise ValueError(f"The 1RM is in {weight.unit.value}, the user's unit is another")
+    rule = program.training_max
+    if reps is None or (reps == 1 and rule.single_rep_is_tested):
+        one_rep_max = weight
+        source = f"1RM {weight}"
+    else:
+        most = rule.estimate_max_reps
+        if reps < 1 or (most is not None and reps > most):
+            raise ValueError(f"A 1RM cannot be estimated from {reps} reps")
+        one_rep_max = weight.times(reps).times(str(E1RM_PER_REP)) + weight
+        source = f"{weight} x {reps} reps: e1RM {one_rep_max}"
+    product = one_rep_max.percent(prefs.tm_ratio)
+    grid = next((grid for grid in rule.grid if grid.unit is weight.unit), None)
+    tm = product if grid is None else product.floored(grid)
+    if not tm.amount:
+        raise ValueError(f"{weight} is too light for a training max")
+    step = "" if tm == product else f"{product.digits} -> "
+    return Explained(tm, f"{source} x {prefs.tm_ratio}% = {step}TM {tm}")
 
 
 def direct_training_max(weight: Weight) -> Explained:
     """A training max as entered, with its line: greater than 0, at most 2 decimal places,
     not rounded (sections 3.1 and 9.2)."""
-    raise NotImplementedError
+    if not weight.amount:
+        raise ValueError("A training max is greater than 0")
+    if weight.floored(Weight("0.01", weight.unit)) != weight:
+        raise ValueError(f"A training max has at most 2 decimal places, not {weight.digits}")
+    return Explained(weight, f"TM {weight}, entered directly")
 
 
 def to_hevy_kg(weight: Weight) -> Weight:
     """The weight sent to Hevy, in kilograms: pounds x `KG_PER_LB`, quantized half up to
     `HEVY_KG_PLACES`; kilograms as they are (section 7.4)."""
-    raise NotImplementedError
+    if weight.unit is Unit.KG:
+        return weight
+    exact = weight.in_kg()
+    grid = Weight(f"{Decimal(1).scaleb(-HEVY_KG_PLACES):f}", Unit.KG)
+    lower = exact.floored(grid)
+    return nearer(exact, lower, lower + grid, ties_up=True)
