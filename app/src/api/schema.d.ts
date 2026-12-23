@@ -70,8 +70,10 @@ export interface paths {
          *     error body of the `default` response is met only by a request that is not Hevy's. A
          *     session token is never put in an address.
          *
-         *     Hevy's tokens are held with the unfinished sign-in and belong to no account yet. They are
-         *     kept only when `create_session` succeeds, and dropped when the sign-in expires.
+         *     Hevy's tokens are encrypted from the moment they are stored, here, with the unfinished
+         *     sign-in, and belong to no account yet. `create_session` attaches them to the account.
+         *     An unfinished sign-in and its tokens are deleted when it expires or when its code is
+         *     spent on a failed attempt.
          *
          *     Hevy: exchanges the authorization code; reads and writes nothing else.
          */
@@ -106,7 +108,8 @@ export interface paths {
          *
          *     The verifier must match the challenge of the sign-in the code belongs to. This is the
          *     moment the account is created, or found by its Hevy user ID, and the moment the Hevy
-         *     tokens of the sign-in are encrypted and kept. Sessions that already exist stay.
+         *     tokens of the sign-in, encrypted since the callback stored them, are attached to it. A
+         *     failed attempt deletes the sign-in and its tokens. Sessions that already exist stay.
          *
          *     Hevy: no call.
          *     Errors: 409 `sign_in_expired` (the code is unknown, spent or expired, or the verifier
@@ -408,12 +411,16 @@ export interface paths {
          *     this one can only name a proposal that already exists.
          *
          *     The answer is the proposal, `applied`, with the ID of its change; the change holds the
-         *     state of each routine. What a write that fails does, and what sending this again does,
-         *     is the one rule written at `RoutineWrite`. For a new program that rule means: when Hevy
-         *     refuses a routine at the limit of a free account, the proposal is `applied`, the program
+         *     state of each routine. When the change stands, what a refused write does and what
+         *     sending this again does are the one rule written at `RoutineWrite`. For a new program
+         *     at the limit of a free account that rule gives: the proposal is `applied`, the program
          *     exists, `read_program` shows the routines that were created as `written` and the others
-         *     as `failed` with `hevy_routine_limit`, and accepting again after a routine is removed
-         *     in Hevy creates only the missing ones. An applied proposal cannot be rejected.
+         *     as `failed` with `hevy_routine_limit`, also when the very first one was refused, and
+         *     accepting again after a routine is removed in Hevy creates only the missing ones. An
+         *     applied proposal cannot be rejected.
+         *
+         *     An assistant may accept any proposal that exists, whatever its origin, when `mcp_writes`
+         *     is on, and none when it is off.
          *
          *     Hevy: writes routines, only ones Ninety created. Creates the folder and the routines
          *     when the program is new, and again when one it owns is gone.
@@ -442,8 +449,8 @@ export interface paths {
          *     is not judged again unless the user asks. Rejecting a proposal that is already rejected
          *     or stale changes nothing and answers with it.
          *
-         *     An assistant can reject a proposal of origin `assistant` and no other, whatever
-         *     `mcp_writes` says: it never decides on a workout's proposal or the user's.
+         *     An assistant may reject a proposal of origin `assistant` and no other, whether
+         *     `mcp_writes` is on or off. A workout's proposal and the user's are rejected by the user.
          *
          *     Hevy: no call.
          *     Errors: 401 `unauthorized`, 403 `assistant_not_allowed`, 404 `not_found`,
@@ -675,14 +682,17 @@ export interface paths {
          *     behind an undone change is not judged again unless the user asks. Every pending proposal
          *     that touches the same tracks becomes stale.
          *
-         *     What a write that fails does is the one rule written at `RoutineWrite`. Sending this
-         *     again for a change that is already undone answers with the undo that was made, and tries
-         *     its `failed` routines once more, as long as nothing newer has been applied since.
+         *     When the undo stands, what a refused write does and what sending this again does are
+         *     the one rule written at `RoutineWrite`. Sending this again for a change that is already
+         *     undone answers with the undo that was made and tries the routines that undo still owes,
+         *     whatever has been accepted since for other routines.
+         *
+         *     An assistant may undo the last change when `mcp_writes` is on, and not when it is off.
          *
          *     Hevy: writes routines, only ones Ninety created.
          *     Errors: 401 `unauthorized`, 403 `mcp_writes_off`, 403 `hevy_not_connected`,
-         *     404 `not_found`, 409 `change_not_undoable` (`can_undo` is false and the change was not
-         *     the last one undone), 503 `hevy_unavailable`.
+         *     404 `not_found`, 409 `change_not_undoable` (the change was never undone and `can_undo`
+         *     is false), 503 `hevy_unavailable`.
          */
         post: operations["undo_last_change"];
         delete?: never;
@@ -818,13 +828,15 @@ export interface components {
          *     - `sign_in_expired` (409): the sign-in code is unknown, spent or expired, or the verifier
          *       does not match. Start signing in again.
          *     - `assistant_not_allowed` (403): the operation is never open to an assistant, or not
-         *       for this proposal: an assistant rejects only a proposal of origin `assistant`.
+         *       for this proposal: an assistant may reject only a proposal of origin `assistant`.
          *     - `mcp_writes_off` (403): writes by assistants are off, as they are until the user
-         *       switches them on.
+         *       switches them on. With them on an assistant may accept any proposal that exists and
+         *       undo the last change.
          *     - `hevy_not_connected` (403): Hevy no longer accepts the stored tokens. Sign in again.
-         *     - `hevy_unavailable` (503): Hevy did not answer or is limiting requests. Nothing was
-         *       changed; the same request can be sent again. A write that Hevy refuses for good is
-         *       never this code: it is a `failed` routine of the change, with a `RoutineFailure`.
+         *     - `hevy_unavailable` (503): Hevy could not be reached before anything was attempted.
+         *       Nothing was changed; the same request can be sent again. Once Hevy has written or
+         *       refused anything the change stands, and a refusal is a `failed` routine of that
+         *       change with a `RoutineFailure`, never this code.
          *     - `no_program` (404): the account has no program yet.
          *     - `no_workout` (404): Hevy has no workout to judge.
          *     - `not_demo` (409): only a demo program takes a simulated workout.
@@ -835,7 +847,8 @@ export interface components {
          *     - `proposal_applied` (409): the proposal was applied and cannot be rejected. Undo its change.
          *     - `workout_closed` (409): the workout is queued, waits on a proposal or is counted.
          *     - `change_not_undoable` (409): only the newest change that has not been undone can be
-         *       undone, and never the one that first created the routines.
+         *       undone, and never the one that first created the routines. A change that is already
+         *       undone is not this case: undoing it again answers with its undo.
          * @enum {string}
          */
         ErrorCode: "unauthorized" | "not_found" | "invalid_request" | "rate_limited" | "internal_error" | "sign_in_expired" | "assistant_not_allowed" | "mcp_writes_off" | "hevy_not_connected" | "hevy_unavailable" | "no_program" | "no_workout" | "not_demo" | "proposal_pending" | "proposal_stale" | "proposal_rejected" | "proposal_applied" | "workout_closed" | "change_not_undoable";
@@ -996,10 +1009,12 @@ export interface components {
             exercises: components["schemas"]["ExercisePlan"][];
             /** @description `written`: Hevy holds this plan. `pending`: Hevy did not answer and the server is still writing; it stops after 24 hours. `failed`: the write ended without Hevy holding the plan, and `failure` says why. */
             hevy: components["schemas"]["HevyWrite"];
-            /** @description Why the write failed; `null` unless `hevy` is `failed`. `hevy_routine_limit`: the routine had to be created and a free Hevy account holds four; remove one in Hevy. `hevy_not_connected`: Hevy no longer accepts the stored tokens; sign in again. `hevy_refused`: Hevy refused the write for a reason Ninety cannot mend. `hevy_unavailable`: Hevy did not answer for 24 hours. In each case accepting the same proposal again, or undoing the same change again, tries the failed routines once more. */
+            /** @description Why the write failed; `null` unless `hevy` is `failed`. `hevy_routine_limit`: the routine had to be created and a free Hevy account holds four; remove one in Hevy. `hevy_not_connected`: Hevy no longer accepts the stored tokens; sign in again. `hevy_refused`: Hevy refused the write for a reason Ninety cannot mend. `hevy_unavailable`: Hevy did not answer for 24 hours. The change that owes the routine is finished by sending its operation again, as `RoutineWrite` says. */
             failure: components["schemas"]["RoutineFailure"] | null;
             /** @description When Hevy last took a plan for it. */
             written_at: string | null;
+            /** @description The change that owes this routine: the newest that planned it. Sending that change's operation again is how a `failed` routine is finished. */
+            change_id: string;
         };
         /**
          * @description One position for the whole program, for display only: that of the track furthest
@@ -1039,7 +1054,7 @@ export interface components {
             status: components["schemas"]["ProposalStatus"];
             /** @description What it would do. */
             kind: components["schemas"]["ProposalKind"];
-            /** @description Who it came from: `workout` when Ninety judged a workout, `user` in the app, `assistant` through MCP. A proposal of origin `workout` or `user` holds its tracks; an assistant's holds none and becomes `stale` as soon as a workout or the user proposes for one of its tracks, or the assistant proposes for it again. An assistant can reject a proposal of origin `assistant` and no other. */
+            /** @description Who it came from: `workout` when Ninety judged a workout, `user` in the app, `assistant` through MCP. A proposal of origin `workout` or `user` holds its tracks; an assistant's holds none and becomes `stale` as soon as a workout or the user proposes for one of its tracks, or the assistant proposes for it again. An assistant may reject a proposal of origin `assistant` and no other; with `mcp_writes` on it may accept a proposal of any origin. */
             origin: components["schemas"]["ProposalOrigin"];
             /** Format: date-time */
             created_at: string;
@@ -1104,34 +1119,44 @@ export interface components {
             exercises: components["schemas"]["ExercisePlan"][];
         };
         /**
-         * @description One routine of a change and what became of its write. The rule below is the same for
-         *     `accept_proposal` and `undo_last_change`.
+         * @description One routine of a change and what became of its write. The rule below is the one rule
+         *     for `accept_proposal` and `undo_last_change`; no other text adds a condition to it.
          *
-         *     If Hevy cannot be reached before the first routine is written, the operation answers 503
-         *     and nothing has changed. From the first written routine on, the change stands whatever
-         *     happens to the rest: a routine Hevy did not answer for is `pending` and the server
-         *     finishes it, and a routine Hevy refused is `failed`. Nothing is ever in Hevy that no
-         *     change names.
+         *     When it stands. A change stands as soon as Hevy has answered for anything: written the
+         *     first routine, refused it, or created the folder. From then on the proposal is `applied`
+         *     (or the undo is made), the program has moved, and every routine of the change ends as
+         *     `written`, `pending` or `failed`. A refusal of the first or the only routine therefore
+         *     gives a change with a `failed` routine, never an error with nothing recorded. Only when
+         *     Hevy could not be reached before anything was attempted does the operation answer 503
+         *     `hevy_unavailable` with nothing changed. Nothing is ever in Hevy that no change names.
          *
-         *     Sending the same operation again never writes a routine twice. It answers with the
-         *     change already made, and tries once more only the routines that are `failed` and are
-         *     still owed that plan.
+         *     Whose routine it is. Each routine of the program is owed by one change, the newest that
+         *     planned it: `ProgramRoutine.change_id`. When a newer change plans the same routine, the
+         *     routine is the newer change's to write; the older change keeps the entry as it ended and
+         *     is no longer retried for it. A change to another track takes nothing over.
          *
-         *     A routine Ninety owns that is no longer in Hevy is created again in Ninety's folder, and
-         *     the folder too when it is gone. It is still a routine Ninety created, so ownership is
-         *     unchanged, and the change says `created`.
+         *     Sending it again. Repeating the operation that made a change, `accept_proposal` with its
+         *     `proposal_id` or `undo_last_change` with the ID in its `undoes`, always answers with
+         *     that change, never writes a routine Hevy already holds, and tries at once every routine
+         *     of the change that is `failed` or `pending` and is still owed by it. That is the one way
+         *     to finish a change, and it works whatever has been accepted or undone since for other
+         *     routines.
+         *
+         *     What is gone. A routine Ninety owns that is no longer in Hevy is created again in
+         *     Ninety's folder, and the folder too when it is gone. It is still a routine Ninety
+         *     created, so ownership is unchanged, and the change says `created`.
          *
          *     Which answers of Hevy end a write, to be verified against the live API: 404 for a
          *     routine or the folder leads to creating it again; 403 when a routine is created is the
          *     limit of a free account; 401 after Hevy rejected a token refresh is
          *     `hevy_not_connected`; any other 4xx is `hevy_refused`. 429, 5xx and no answer end
-         *     nothing: the routine stays `pending`.
+         *     nothing: the routine stays `pending`, for 24 hours at most.
          */
         RoutineWrite: {
             session: string;
             /** @description `written`: Hevy holds this plan. `pending`: Hevy did not answer and the server is still writing; it stops after 24 hours. `failed`: the write ended without Hevy holding the plan, and `failure` says why. */
             hevy: components["schemas"]["HevyWrite"];
-            /** @description Why the write failed; `null` unless `hevy` is `failed`. `hevy_routine_limit`: the routine had to be created and a free Hevy account holds four; remove one in Hevy. `hevy_not_connected`: Hevy no longer accepts the stored tokens; sign in again. `hevy_refused`: Hevy refused the write for a reason Ninety cannot mend. `hevy_unavailable`: Hevy did not answer for 24 hours. In each case accepting the same proposal again, or undoing the same change again, tries the failed routines once more. */
+            /** @description Why the write failed; `null` unless `hevy` is `failed`. `hevy_routine_limit`: the routine had to be created and a free Hevy account holds four; remove one in Hevy. `hevy_not_connected`: Hevy no longer accepts the stored tokens; sign in again. `hevy_refused`: Hevy refused the write for a reason Ninety cannot mend. `hevy_unavailable`: Hevy did not answer for 24 hours. The change that owes the routine is finished by sending its operation again, as `RoutineWrite` says. */
             failure: components["schemas"]["RoutineFailure"] | null;
             written_at: string | null;
             /** @description True when this write created the routine: for a new program, or because the routine Ninety owned was no longer in Hevy and was made again in Ninety's folder. `null` until it is written. */
@@ -1186,7 +1211,7 @@ export interface components {
         Settings: {
             /** @description When true the server accepts the proposal a workout gives, without asking. Each such write is in the change log with its calculation and can be undone. What the user or an assistant proposes always waits for an acceptance. False for a new account. */
             automatic: boolean;
-            /** @description When false an assistant can read, prepare proposals and reject or replace its own, and cannot accept a proposal or undo a change. False for a new account. */
+            /** @description When true an assistant may accept any proposal that exists, whatever its origin, and undo the last change. When false it may do neither. Either way it can read, prepare proposals, and reject or replace its own and no other. False for a new account. */
             mcp_writes: boolean;
             /** @description When true no workout is judged: it is recorded as held with `paused`, and can be recalculated afterwards. */
             paused: boolean;
@@ -1322,12 +1347,13 @@ export interface components {
             source: components["schemas"]["WorkoutSource"];
             /** Format: date-time */
             started_at: string;
-            /** @description `queued`: not judged yet. `held`: it moved no track. `proposed`: its proposal waits. `counted`: its proposal was applied. `rejected`, `undone`: its proposal was rejected, its change undone. `failed`: it could not be read from Hevy. */
+            /** @description `queued`: waiting to be judged. `held`: it moved no track. `proposed`: a proposal of origin `workout` or `user` for it waits. `counted`: its proposal was applied. `rejected`, `undone`: its proposal was rejected, its change undone. `failed`: it could not be read from Hevy. A proposal that becomes `stale` decided nothing: a workout that was being counted by hand is `held` again with the reason it had, and a workout that had moved a track is `queued` and judged again. An assistant's proposal to count a workout does not change the status: the workout stays `held`, and countable by the user, until that proposal is accepted. */
             status: components["schemas"]["WorkoutStatus"];
             /** @description Why it moved no track. The engine's reasons, and the server's: `paused`, `awaiting_decision` (a pending proposal held its track) and `no_program`. */
             held: components["schemas"]["WorkoutHeld"] | null;
             /** @description One per track that was judged. */
             verdicts: components["schemas"]["Verdict"][];
+            /** @description The pending or applied proposal of origin `workout` or `user` for it. */
             proposal_id: string | null;
             /** @description Whether `propose_count_anyway` would take it: it is held as `partial`, `off_plan`, `not_ninety` or `awaiting_decision`, and the track is free. A workout that waited on a decision stays countable after it, when judging it again would call it `stale`. */
             can_count: boolean;
