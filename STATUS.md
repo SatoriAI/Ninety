@@ -45,7 +45,7 @@ Uzupełniona 23.12 z odpowiedzi Dawida: testu technicznego nie było; Hevy Pro j
 | 007 | Typy silnika i definicja 5/3/1 jako dane | A | **Fable** | **scalone** 23.12, PR #9, `Review 2/3: APPROVED` (critical-reviewer), CI zielone na cf46298. Typy ZAMROŻONE (wpis w `docs/DECISIONS.md`) |
 | 008 | Arytmetyka ciężarów, zaokrąglanie, pomocnicze TM | A | Opus | PR #12 (840 linii, 630 to testy z tabelami; wyjątek przyjęty), CI zielone; `Review 1/3` u critical-reviewer (Fable) w toku |
 | 009 | Walidacja stanu, domyślne preferencje, README silnika | A | Opus | **scalone** 23.12, PR #11, `Review 2/3: APPROVED`, CI zielone na 3dd6834. Kodek JSON: zadanie 013 (do zlecenia) |
-| 011 | `make migrations-check` na własnej bazie checkoutu | B | Opus | PR #13, `Review 1/3: APPROVED`; `main` wciągnięty po scaleniu #10, czekam na CI, potem scalam |
+| 011 | `make migrations-check` na własnej bazie checkoutu | B | Opus | **scalone** 23.12, PR #13, `Review 1/3: APPROVED`, CI zielone na ad494d5 (po wciągnięciu `main` z #10) |
 | 010 | Odbiornik webhooka, migracja 0002 | C | Opus | **scalone** 23.12, PR #10, `Review 2/3: APPROVED` (critical-reviewer), CI zielone na 7e659f4 |
 
 `docs/CONVENTIONS.md` i `docs/DECISIONS.md` napisane przez CTO, commit lokalny na `main`.
