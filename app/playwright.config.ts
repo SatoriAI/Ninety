@@ -2,6 +2,13 @@ import { defineConfig } from '@playwright/test';
 
 const PORT = 8812;
 
+if (!process.env.EXPO_PUBLIC_API_URL) {
+  throw new Error(
+    'EXPO_PUBLIC_API_URL is not set. The browser tests answer for the address the web build was ' +
+      'made with. Run `make test-app` from the repository root, which sets it for both.',
+  );
+}
+
 export default defineConfig({
   testDir: 'src',
   testMatch: '**/*.browser.test.ts',
@@ -21,7 +28,9 @@ export default defineConfig({
   },
   // Answers an unknown path with index.html, as the host of the web build has to.
   webServer: {
-    command: `vite preview --outDir dist --port ${PORT} --strictPort`,
+    // A stopped preview can leave its lock behind, and the next run would refuse to start.
+    // `--strictPort` still refuses a second server.
+    command: `vite preview --outDir dist --port ${PORT} --strictPort --bypass-lock`,
     port: PORT,
   },
 });

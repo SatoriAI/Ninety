@@ -2,6 +2,14 @@
 
 One dated entry per decision: the decision, why, and what was rejected. Newest first.
 
+## 2026-12-23: Recorded webhook requests live for 14 days
+
+The webhook receiver keeps each raw request (headers without credentials, and the body, which carries a workout ID and a user ID) so that a delivery can be replayed while the loop is being built and debugged. A recording is deleted after 14 days and when its user disconnects. The privacy page discloses it. Rejected: keeping recordings indefinitely, and not recording at all, which would leave a failed delivery impossible to reproduce.
+
+## 2026-12-23: Disconnecting removes everything, not only account deletion
+
+The Hevy developer terms require deletion when a user disconnects, so disconnect and account deletion run the same removal and it covers every row tied to the user. The change log stores the routine as it was before each write; because Hevy copies a finished workout's values into the routine, that snapshot can contain weights and reps from the last workout, and the privacy page says so.
+
 ## 2026-12-23: Calculations are written to Hevy as pinned notes
 
 The explanation for each exercise goes into `pinned_notes` on the routine exercise. The `notes` field is deprecated in the Hevy API and sets carry no note field. Rejected: the routine-level note, which `GET` does not return and so cannot be verified by reading back.

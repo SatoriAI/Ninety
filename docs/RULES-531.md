@@ -65,7 +65,7 @@ The user picks one method per lift:
 
 `floor_tm` applies to: a TM derived from a 1RM, a reset (section 6.2), and a change of unit. It does not apply to a direct entry or to the increment at the end of a cycle.
 
-**Changing unit** converts each TM with the factor in section 7.4, applies `floor_tm` in the new unit, and needs the user's acceptance because it changes routines. Bar and plates are chosen again, not converted. Each lift keeps its cycle and week.
+**Changing unit** converts each TM with the factor in section 7.4, applies `floor_tm` in the new unit (to pounds: the largest whole `n` with `n x 0.45359237 <= TM in kg`, so no division is needed), and needs the user's acceptance because it changes routines. Bar and plates are chosen again, not converted. Each lift keeps its cycle and week.
 
 ## 4. The cycle
 
@@ -134,10 +134,12 @@ A miss is any main set in weeks 1-3 with fewer reps than prescribed, not only th
 >
 > | Option | New TM | Notes |
 > | --- | --- | --- |
-> | (a) Re-estimate | `floor_tm(e1RM of the missed AMRAP set x ratio)` | A common reading of the book [C]. Needs a special case for 0 reps and for a miss on set 1 or 2. At a 90% ratio it cuts about 13% or more. |
+> | (a) Re-estimate | `floor_tm(e1RM of the missed AMRAP set x ratio)`, never above the current TM | A common reading of the book [C]. At a 90% ratio it cuts about 13% or more. Undefined in the cases below, where (b) applies instead. |
 > | (b) Drop 10% | `floor_tm(TM x 90%)` | Always defined, one step by hand |
 > | (c) Repeat | unchanged | One excerpt attributed to Wendler says the TM is not increased after a cycle with substandard reps [S]. A TM that is too high stays too high. |
 > | (d) Go back three cycles | `TM - 3 x increment` | Described on forums as the recommended reset [S, forum only] |
+>
+> If (a) is chosen, it uses the first missed week of the cycle. It is undefined, and falls back to (b), when the AMRAP set has 0 reps, when set 1 or 2 was missed, and when the week was counted by hand.
 >
 > **Recommend (b).** It has no special cases and gives a cut between (a) and (c). Several misses of one lift in one cycle cause one drop, and only for that lift. The user may set a different TM by hand at any time.
 
@@ -149,7 +151,7 @@ Reps above the minimum do not change the TM, neither mid-cycle nor at the end of
 
 ### 6.4 Manual change
 
-A manual TM change affects one lift. It takes effect in the lift's current week and plans only that lift's routine again; cycle and week are kept. At the end of the cycle the table above applies to the new TM. Earlier `complete_missed` results of that lift in that cycle become `complete`, so that one miss is not corrected twice. [N]
+A manual TM change affects one lift. It takes effect in the lift's current week and plans only that lift's routine again; cycle and week are kept. At the end of the cycle the table above applies to the new TM. Earlier `complete_missed` results of that lift in that cycle become `complete` without logged sets, like a week counted by hand, so that one miss is not corrected twice. [N]
 
 ## 7. Rounding and units
 
@@ -188,19 +190,28 @@ Hevy stores `weight_kg` only. For a pound user the weight is calculated **and ro
 
 **Question to test on the deployment:** does Hevy keep 3 decimals, and what does the app show for 135 lb, 185 lb and 270 lb? If Hevy truncates to 2 decimals, the display error cannot be fixed by us, and the note, which states pounds, is the reference.
 
+### 7.5 Logged weights shown to the user
+
+Logged weights arrive in kilograms and are stored and compared in kilograms (section 8.3). They are converted only when quoted in a text:
+
+- **Pound user:** the multiple of 0.5 lb closest to `weight_kg / 0.45359237`, the lower one on a tie. Example: 122.47 kg is 270.0001 lb and is shown as `270 lb`.
+- **Kilogram user:** the multiple of 0.01 kg closest to `weight_kg`, the lower one on a tie.
+
+Half a pound is the finest step section 7.4 is checked for, and it equals the loading step of 0.25 lb plates. Every such weight sent with 3 decimals, or returned with only 2, is quoted as the original number.
+
 ## 8. Advancement
 
 > **D15: what moves the program forward. DECIDED 2026-12-23: per lift.** Each lift has its own position. A finished session moves only its own lift and rewrites only that lift's routine. A whole-week mode, where all four lifts move together, is out of scope for now.
 
 ### 8.1 State
 
-Shared by all lifts: unit, bar, plates, TM ratio, warm-up preference, supplemental variant. Held separately **for each lift**:
+The program state is held **per lift**, with nothing shared between lifts. Unit, bar, plates, rounding, TM ratio, warm-up and supplemental variant are user preferences. The caller passes them to the engine separately, and they are not part of the state.
 
 | Field | Meaning |
 | --- | --- |
-| TM | Current training max |
+| TM | Current training max, together with the explanation of its last change (section 9.2) |
 | Cycle, week | The lift's position: the session it has to do next. Cycle counts from 1, week is 1-4. |
-| Results | Outcome of each week from 1 to 3 already left in this cycle: `complete`, `complete_missed` or `skipped` |
+| Results | For each week from 1 to 3 already left in this cycle: the outcome (`complete`, `complete_missed` or `skipped`), the AMRAP set as logged, and the first missed set as logged with its prescribed reps. A week counted by hand has an outcome only. |
 | `opened_at` | Start of the period in which a workout can count for this position (section 8.6) |
 
 **Lifts may be in different weeks, and in different cycles.** This is normal: after Monday's press session the press is in week 2 while the other three are in week 1. It also happens when a day is missed, and then lasts until the user catches up. No lift waits for another, and no rule reads another lift's position.
@@ -244,15 +255,15 @@ Extra sets and heavier weights are accepted, the first attempt at a weight count
 
 > **DECISION NEEDED D19: is supplemental work required?** (a) No; (b) yes. **Recommend (a).** Progression depends only on the main sets.
 
-**"Count it anyway"** is available for `partial`, `off_plan` and `not_ninety`. The user chooses the lift, if there is no link, and `complete` or `complete_missed`. It is a user action and is logged.
+**"Count it anyway"** is available for `partial`, `off_plan` and `not_ninety`. The user chooses the lift, if there is no link, and `complete` or `complete_missed`. The week is then **counted by hand**: no logged set is stored or quoted, even if the workout has some, because the sets did not match the plan or were never checked against it. It is a user action and is logged.
 
 ### 8.4 Moving a lift
 
-- `complete`, `complete_missed` or a skip moves the lift: week 1 to 2, 2 to 3, 3 to 4. Leaving week 4 runs progression for this lift (section 6), adds one to its cycle, clears its results and opens its week 1.
+- `complete`, `complete_missed` or a skip moves the lift: week 1 to 2, 2 to 3, 3 to 4. Leaving week 4 runs progression for this lift (section 6), which stores the new TM with its explanation, then adds one to the cycle, clears the results and opens week 1. The explanation belongs to the TM, so clearing the results does not remove it.
 - Only this lift's routine is planned again. The other three routines, positions and TMs do not change.
 - Lifts may be trained in any order. There is no calendar: a week can take any number of days.
 - If a write needs the user's acceptance, the lift moves when the proposal is accepted. Until then its position and routine stay as they are, and further workouts for that lift are ignored. Other lifts are not affected. If the proposal is rejected, the lift stays where it is.
-- A change of a shared setting plans all four routines again, each for its own current week.
+- A change of a preference that affects the plan rewrites all four routines, each for its lift's current week, and takes effect together with that write. It changes no position. Only a change of unit also changes the TMs (section 3.2).
 
 ### 8.5 Missed and skipped days
 
@@ -274,6 +285,8 @@ A `partial` or `off_plan` result leaves no trace in the state, so repeating it c
 
 ## 9. Explanations
 
+### 9.1 Weights and results
+
 Every weight and every TM change carries one, built from the same values as the number. ASCII only, no trailing zeros. The unrounded value appears only if it differs from the result.
 
 | Case | Format example |
@@ -282,16 +295,34 @@ Every weight and every TM change carries one, built from the same values as the 
 | Rounded | `TM 95 kg x 85% = 80.75 -> 80 kg` |
 | Raised to the bar | `TM 40 kg x 40% = 16 -> 20 kg (bar)` |
 | AMRAP marker | `Last set 5+ (AMRAP)` |
-| TM from tested 1RM | `1RM 317 lb x 90% = 285.3 -> TM 285 lb` |
-| TM from estimate | `90 kg x 5 reps: e1RM 104.985 kg x 90% = 94.4865 -> TM 94 kg` |
-| Progression | `AMRAP 8 reps at 85 kg; cycle complete: TM 100 -> 102.5 kg` |
-| Missed minimum | `Missed: 2 of 3 reps at 85 kg; TM 95 x 90% = 85.5 kg` |
-| Held after a skip | `Week 2 skipped: TM stays 95 kg` |
 | Not advanced | `2 of 3 main sets logged: bench press stays in week 1` |
 
-- The progression line quotes the AMRAP set of week 3. The missed line quotes the first miss of the cycle.
+### 9.2 Training max
+
+The TM carries one line that says how it got its current value. It is written when the TM is set or changed, replaces the previous line, and does not change until the next change.
+
+| Case | Format example |
+| --- | --- |
+| Entered directly | `TM 95 kg, entered directly` |
+| Tested 1RM, or an estimate from 1 rep | `1RM 317 lb x 90% = 285.3 -> TM 285 lb` |
+| Estimated 1RM | `90 kg x 5 reps: e1RM 104.985 kg x 90% = 94.4865 -> TM 94 kg` |
+| Manual change to a given TM | `Manual change: TM 95 -> 90 kg` |
+| Manual change from a new 1RM or rep set | The matching 1RM line above |
+| Change of unit | `Unit change: TM 95 kg = 209.43 -> 209 lb` |
+| Progression | `AMRAP 3 reps at 95 kg; cycle complete: TM 100 -> 102.5 kg` |
+| Progression, week 3 counted by hand | `Cycle complete: TM 100 -> 102.5 kg` |
+| Missed minimum | `Missed: 2 of 3 reps at 85 kg; TM 95 x 90% = 85.5 kg` |
+| Missed minimum, week counted by hand | `Missed in week 2 (counted by hand); TM 95 x 90% = 85.5 kg` |
+| Held after a skip | `Week 2 skipped: TM stays 95 kg` |
+
+- The progression line quotes the AMRAP set of week 3. The missed line quotes the first missed set of the first missed week. The skip line names the first skipped week.
+- Weights in these lines are logged weights where a set is quoted (section 7.5) and are otherwise exact. In the unit line the converted value is cut, not rounded, to 2 decimals, so it never looks higher than it is.
+- A TM that stays the same after a skip still gets the new line.
+
+### 9.3 The note in Hevy
+
 - The text goes into `pinned_notes` on the routine's exercise, as one note. Sets have no notes in Hevy, and the old `notes` field is deprecated.
-- The note has a header with the lift's own position, `Cycle 2, week 1`, then one line per main set, the AMRAP marker, and one line for the supplemental weight. In week 1 of a new cycle a line with the TM change follows the header. Warm-up lines are shown in the app only.
+- The note has a header with the lift's own position, `Cycle 2, week 1`, then one line per main set, the AMRAP marker, and one line for the supplemental weight. In week 1 of every cycle, including the first, the TM's own line (section 9.2) follows the header. In other weeks it is shown in the app only. Warm-up lines are shown in the app only.
 - Each line is at most 80 characters, for reading on a phone. Hevy's limit of 10,000 characters per note is not a constraint, so lines are never dropped.
 - Writing `pinned_notes` replaces every pinned note on that exercise in the routine, including one the user added there.
 
@@ -359,7 +390,7 @@ The two misses under the other options of D10:
 | Case | (a) Re-estimate | (b) Drop 10% | (c) Repeat | (d) Back three cycles |
 | --- | --- | --- | --- | --- |
 | Bench 95 kg, 85 x 2 | e1RM 90.661; x 90% = 81.5949 -> 81.5 | 85.5 | 95 | 87.5 |
-| Squat 285 lb, 270 x 0 | undefined at 0 reps | 256 | 285 | 255 |
+| Squat 285 lb, 270 x 0 | 0 reps, so (b): 256 | 256 | 285 | 255 |
 
 ### 11.2 Four lifts moving separately
 
