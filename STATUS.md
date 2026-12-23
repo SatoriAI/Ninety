@@ -37,7 +37,8 @@ Uzupełniona 23.12 z odpowiedzi Dawida: testu technicznego nie było; Hevy Pro j
 | 001 | Szkielet repo i bramka `make check` | B/C | Opus | **scalone** 23.12, PR #1, `Review 1/3: APPROVED`, commit 99c3df3. CI na samym #1 nie było (workflow jest w #2); kod przeszedł CI jako część #2 |
 | 001b | CI, szablon PR, Dependabot, Commands | B | Opus | **scalone** 23.12, PR #2, `Review 2/3: APPROVED`, CI zielone na 9aee664 (5 zadań) |
 | 002 | Poprawki z review szkieletu | C | Opus | **scalone** 23.12, PR #3, `Review 1/3: APPROVED`, CI zielone na be4d815 |
-| 003 | Szkielet Expo w przeglądarce + zadanie `app` w CI | D | Opus | w toku, PR #4 otwarty przez wykonawcę, raportu jeszcze nie ma |
+| 003 | Szkielet Expo w przeglądarce + zadanie `app` w CI | D | Opus | **scalone** 23.12, PR #4, `Review 1/3: APPROVED`, CI zielone na d9c024c (po wciągnięciu `main`) |
+| 004 | Test Playwright w bramce + sugestie z review #4 (`briefs/004-app-browser-test.md`) | D | Opus | w toku, gałąź `task/004-app-browser-test` |
 
 `docs/CONVENTIONS.md` i `docs/DECISIONS.md` napisane przez CTO, commit lokalny na `main`.
 
@@ -62,17 +63,12 @@ Brak.
 
 ## Licznik Fable
 
-Zadania zlecone: 6. Na Fable: 0.
+Zadania zlecone: 7. Na Fable: 0.
 
 ## Następne trzy kroki
 
-1. Zlecić zadanie naprawcze 002 (sugestie z review) i szkielet Expo 003; sprawdzić pierwszy bieg CI na `main`.
-2. Po `RULES-531`: przekazać Dawidowi listę decyzji; zlecić typy silnika i `server/openapi.yaml` (Fable).
-3. Po 001: szkielet stagingu (Railway, `/health`, odbiornik webhooka, robocza strona prywatności) i szkielet Expo.
+1. Review i scalenie 004.
+2. Po decyzji D15 i zatwierdzeniu `RULES-531`: typy silnika i pierwsza wersja `server/openapi.yaml` (Fable, review przez innego agenta).
+3. Po projekcie Railway od Dawida: szkielet stagingu (jedna usługa podaje API i zbudowaną aplikację, `/health`, odbiornik webhooka zapisujący surowe żądania, robocza strona prywatności). Domyślnie jedna domena, bez CORS, chyba że Dawid zdecyduje inaczej.
 
-## Zadania naprawcze do zlecenia (sugestie z review, nieblokujące)
-
-- `make migrations-check` migruje wspólną bazę deweloperską: dwa równoległe zadania z migracjami się zderzą. Do poprawki migracje zlecam pojedynczo.
-- `handle_http_error`: status poniżej 200, powyżej 599 oraz 204/304 kończy się zerwanym połączeniem albo wyjątkiem w logu; `detail` z samych spacji przechodzi.
-- `parse_weight("abc")` rzuca `InvalidOperation` zamiast `ValueError`; `"-0"` jest przyjmowane. Do rozstrzygnięcia przy typach silnika.
-- W kontenerze została pusta baza `ninety_test` po starym schemacie nazw.
+Otwarte pytania do Dawida (zadane 23.12): D15 i zatwierdzenie reguł; projekt Railway; treść `hevyapp.com/labs/rules`; aplikacja OAuth z trzema zakresami; czy składamy wniosek o review 30.12; jedna domena czy dwie.
