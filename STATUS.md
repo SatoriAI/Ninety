@@ -34,7 +34,8 @@ Uzupełniona 23.12 z odpowiedzi Dawida: testu technicznego nie było; Hevy Pro j
 | - | Audyt Slip → `SLIP-AUDIT.md` | F | Opus | gotowy (148 linii), commit lokalny |
 | - | Wymagania review Hevy → `HEVY-RESEARCH-2026-12-23.md`, wnioski w `docs/HEVY-API-NOTES.md` | B | Opus | gotowe |
 | - | `docs/RULES-531.md` (szkic, 426 linii, 21 decyzji D1-D21 czeka na Dawida) | A | Opus | gotowy, commit lokalny na `main` |
-| 001 | Szkielet repo, bramka `make check`, CI (`briefs/001-repo-skeleton.md`) | B/C | Opus | w toku, lokalna gałąź `task/001-repo-skeleton`, bez PR do czasu przełączenia repo |
+| 001 | Szkielet repo i bramka `make check` (`briefs/001-repo-skeleton.md`), punkty 1-5 | B/C | Opus | gotowe lokalnie: `task/001-repo-skeleton` a427c6d, 692 linie (ponad limit 400; przyjęte jako jednorazowy szkielet), czeka na wypchnięcie, PR i review 1/3 |
+| 001b | CI, szablon PR, Dependabot, sekcja Commands (punkty 6-7) | B | Opus | gotowe lokalnie: `task/001b-ci` 1279bd4, na stosie 001; CI nigdy nie biegło na GitHubie |
 
 `docs/CONVENTIONS.md` i `docs/DECISIONS.md` napisane przez CTO, commit lokalny na `main`.
 
@@ -59,7 +60,7 @@ Brak.
 
 ## Licznik Fable
 
-Zadania zlecone: 4. Na Fable: 0.
+Zadania zlecone: 4 (001 podzielone na 001 i 001b przez wykonawcę). Na Fable: 0.
 
 ## Następne trzy kroki
 
