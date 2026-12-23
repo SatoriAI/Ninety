@@ -4,7 +4,7 @@ from starlette.staticfiles import StaticFiles
 from starlette.types import Scope
 
 # First path segments that belong to machines: an unknown path below one is an error, not a page.
-API_ROOTS = ("api", "mcp")
+API_ROOTS = ("api", "mcp", "webhooks")
 # Where Expo writes files with a content hash in their name.
 HASHED_DIRECTORIES = ("_expo/static/", "assets/")
 

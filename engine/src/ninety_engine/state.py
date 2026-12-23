@@ -66,7 +66,10 @@ class ProgramState:
     tracks: tuple[TrackState, ...]
 
     def track(self, slug: TrackSlug) -> TrackState:
-        return next(track for track in self.tracks if track.track == slug)
+        for track in self.tracks:
+            if track.track == slug:
+                return track
+        raise ValueError(f"The state has no track {slug!r}")
 
 
 class SetKind(Enum):

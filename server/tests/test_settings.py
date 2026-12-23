@@ -34,6 +34,13 @@ def test_a_deployment_without_a_database_url_refuses_to_start(
         Settings()
 
 
+def test_a_blank_client_secret_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ENVIRONMENT", "local")
+    monkeypatch.setenv("HEVY_CLIENT_SECRET", " \t")
+    with pytest.raises(ValidationError, match="HEVY_CLIENT_SECRET must not be blank"):
+        Settings()
+
+
 def test_the_app_is_not_built_without_valid_settings() -> None:
     with pytest.raises(ValidationError):
         create_app()

@@ -43,6 +43,7 @@ To run the app in a browser with reload, start it beside the API with `cd app &&
 | Pre-deploy command | `alembic -c server/alembic.ini upgrade head` |
 | Start command | None: the image's own command listens on `0.0.0.0:$PORT` |
 | Health check path | `/health` |
-| Variables | `ENVIRONMENT` and `DATABASE_URL`, described in `.env.example` |
+| Daily job | `python -m server.worker.clean_up`: deletes webhook recordings older than 14 days. Nothing else does, so without it they stay |
+| Variables | `ENVIRONMENT`, `DATABASE_URL` and `HEVY_CLIENT_SECRET`, described in `.env.example` |
 
-`/api` and `/mcp` belong to the API: an unknown path below them is a JSON 404. Any other unknown `GET` is the web app's page.
+`/api`, `/mcp` and `/webhooks` belong to the API: an unknown path below them is a JSON 404. Any other unknown `GET` is the web app's page.
