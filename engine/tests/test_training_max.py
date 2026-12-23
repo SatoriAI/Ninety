@@ -84,6 +84,12 @@ def test_reps_are_a_whole_number(reps: object) -> None:
         estimated(kg(100), reps)  # type: ignore[arg-type]
 
 
+def test_a_1rm_has_at_most_two_decimals_and_trailing_zeros_do_not_count() -> None:
+    assert estimated(kg("100.500")).weight == kg(90)
+    with pytest.raises(ValueError, match="A 1RM has at most 2 decimal places"):
+        estimated(kg("100.125"))
+
+
 def test_a_1rm_with_too_many_digits_is_a_value_error() -> None:
     with pytest.raises(ValueError, match="too many digits"):
         estimated(kg("9" * 200), 5)

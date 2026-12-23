@@ -18,6 +18,8 @@ from ninety_engine.weights import Explained, Unit, Weight
 
 # `e1RM = weight x reps x E1RM_PER_REP + weight`; exactly this, not 1/30 (section 3.1).
 E1RM_PER_REP = Decimal("0.0333")
+# The most decimal places of a 1RM and of a training max entered directly (section 3.1).
+TM_PLACES = 2
 # Decimal places of a weight sent to Hevy (D14).
 HEVY_KG_PLACES = 3
 
@@ -108,6 +110,8 @@ def training_max_from_1rm(
         raise ValueError("; ".join(f"{problem.where}: {problem.message}" for problem in problems))
     if weight.unit is not prefs.unit:
         raise ValueError(f"The 1RM is in {weight.unit.value}, the user's unit is another")
+    if weight.decimal_places > TM_PLACES:
+        raise ValueError(f"A 1RM has at most {TM_PLACES} decimal places, not {weight.digits}")
     if reps is not None and type(reps) is not int:
         raise TypeError(f"Reps are a whole number, not {reps!r}")
     rule = program.training_max
@@ -134,8 +138,10 @@ def direct_training_max(weight: Weight) -> Explained:
     not rounded (sections 3.1 and 9.2)."""
     if not weight.amount:
         raise ValueError("A training max is greater than 0")
-    if weight.decimal_places > 2:
-        raise ValueError(f"A training max has at most 2 decimal places, not {weight.digits}")
+    if weight.decimal_places > TM_PLACES:
+        raise ValueError(
+            f"A training max has at most {TM_PLACES} decimal places, not {weight.digits}"
+        )
     return Explained(weight, f"TM {weight}, entered directly")
 
 
