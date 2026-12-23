@@ -163,7 +163,7 @@ def test_a_percentage_that_is_not_a_whole_number_is_a_problem() -> None:
     squat = replace(GZCLP.tracks[0], stages=(replace(T1[0], weeks=(week,)), *T1[1:]))
 
     assert problems_of(replace(GZCLP, tracks=(squat, *GZCLP.tracks[1:]))) == [
-        "tracks.a1_squat.stages.1.weeks.1"
+        "tracks.a1_squat.stages.1.weeks.1.main.1.percent"
     ]
 
 

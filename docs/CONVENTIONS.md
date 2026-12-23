@@ -57,6 +57,8 @@ server/tests/
 - **Vendor types stop at `server/hevy/`.** It raises only `HevyError` (theirs: the request is wrong) and `HevyUnavailable` (ours to retry: 429, outage, timeout), and every call takes an explicit timeout.
 - **The queue is Postgres**: `SELECT ... FOR UPDATE SKIP LOCKED`, stalled jobs reclaimed a capped number of times, backoff through `not_before`. `HevyUnavailable` defers a job; it does not spend an attempt.
 - After a slow outside call, lock the row and re-check state before writing, and save named fields only. Token refresh follows the same shape: one refresh at a time per user.
+- **A route gets its database session from `SessionDep`** (`server/api/deps.py`): one transaction per request, committed before the response is sent and rolled back when the route raises. Routes and domain functions never commit. Routes that use a session are plain `def`, not `async def`. A session used after its request has ended (a background task, a streaming response) raises; such work opens its own session from the factory.
+- **No value from a row reaches a log.** The engine rewrites every database error to its type, SQLSTATE and constraint name where the error is created. That covers bound values only: a value is always bound, never interpolated into SQL text, which is still printed.
 - An invariant is a database constraint, not one code path. Webhook idempotency is a unique constraint on the user and workout ID.
 - The worker is its own process. It stops cleanly on SIGTERM and survives a database blip.
 - Settings are read in one place. A deployment refuses to start on a missing secret.
