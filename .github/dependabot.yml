@@ -1,0 +1,13 @@
+version: 2
+updates:
+  - package-ecosystem: uv
+    # Together, because both parts name ruff and mypy and the versions stay level.
+    directories: [/engine, /server]
+    schedule: {interval: weekly}
+    groups:
+      python: {patterns: ["*"]}
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: {interval: weekly}
+    groups:
+      actions: {patterns: ["*"]}
