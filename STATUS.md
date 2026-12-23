@@ -47,8 +47,9 @@ Uzupełniona 23.12 z odpowiedzi Dawida: testu technicznego nie było; Hevy Pro j
 | 009 | Walidacja stanu, domyślne preferencje, README silnika | A | Opus | **scalone** 23.12, PR #11, `Review 2/3: APPROVED`, CI zielone na 3dd6834. Kodek JSON: zadanie 013 (do zlecenia) |
 | 011 | `make migrations-check` na własnej bazie checkoutu | B | Opus | **scalone** 23.12, PR #13, `Review 1/3: APPROVED`, CI zielone na ad494d5 (po wciągnięciu `main` z #10) |
 | 013 | Kodek JSON silnika | A | Opus | PR #14, CI zielone na 7fdbad2; review 1/3 w toku |
-| 014 | Pierwsza pełna wersja `server/openapi.yaml` (30 operacji) + kontrola kontraktu na czas budowy | C | **Fable** | PR #15: `Review 1/3: CHANGES REQUESTED` (8), `Review 2/3: CHANGES REQUESTED` (4, samo sformułowanie reguł zapisu, ponawiania, asystenta i szyfrowania tokenów). Autor poprawia; runda 3 jest OSTATNIA. Odpowiedzi na 8 pytań właściciela przyjęte tymczasowo przez CTO, do potwierdzenia przez Dawida |
+| 014 | Pierwsza pełna wersja `server/openapi.yaml` (30 operacji) + kontrola kontraktu na czas budowy | C | **Fable** | **scalone** 23.12, PR #15, `Review 3/3: APPROVED` (trzy rundy, limit wykorzystany, bez otwartych uwag), CI zielone na 52da578. Kontrakt ZAMROŻONY (wpis w `docs/DECISIONS.md`). CTO przeczytał `docs/API.md` w całości i zarys kontraktu (operacje, zabezpieczenia, schematy), nie każdą linię 2342-liniowego YAML-a |
 | 015 | `plan` i `initial_state` w silniku (`briefs/015-plan.md`) | A | Opus | w toku; review: critical-reviewer (Fable) |
+| 016 | Tekst strony prywatności wg kontraktu + własny port testów przeglądarkowych (`briefs/016-privacy-text-and-test-port.md`) | D/G | Opus | w toku |
 | 010 | Odbiornik webhooka, migracja 0002 | C | Opus | **scalone** 23.12, PR #10, `Review 2/3: APPROVED` (critical-reviewer), CI zielone na 7e659f4 |
 
 `docs/CONVENTIONS.md` i `docs/DECISIONS.md` napisane przez CTO, commit lokalny na `main`.
@@ -74,7 +75,7 @@ Brak.
 
 ## Licznik Fable
 
-Zadania zlecone: 26 (z review). Na Fable: 5 (projekt typów, review typów, review webhooka, review arytmetyki, projekt kontraktu). To 20%: zgłoszone Dawidowi 23.12.
+Zadania zlecone: 27 (z review). Na Fable: 5 (projekt typów, review typów, review webhooka, review arytmetyki, projekt kontraktu). To 20%: zgłoszone Dawidowi 23.12.
 
 ## Odpowiedzi Dawida 23.12 (wieczór)
 
@@ -84,6 +85,14 @@ Zadania zlecone: 26 (z review). Na Fable: 5 (projekt typów, review typów, revi
 - Review: Dawid pyta, czy to review od komisji. Wyjaśnione: nie, to osobny przegląd aplikacji OAuth przez Hevy (limit 10 kont). Decyzja nadal otwarta.
 
 UWAGA przy pracy w Mark 0: to produkcja innych aplikacji. Nie ruszać cudzych usług ani wspólnych zmiennych. Slip stosuje `.railway/railway.ts` jako nazwaną część `slip`; nie dotyka zasobów, których nie zadeklarował.
+
+## Odpowiedzi tymczasowe na 8 pytań z kontraktu (CTO, 23.12; Dawid NIE potwierdził)
+
+Kontrakt jest scalony z tymi odpowiedziami. Zmiana po potwierdzeniu = PR zmiany kontraktu.
+1 demo to tryb konta z zapisem do Hevy; 2 własne akcje zawsze najpierw jako propozycja; 3 pauza = żaden trening nie jest oceniany; 4 jedna operacja usunięcia (rozłącza i usuwa); 5 zapisy MCP i tryb automatyczny domyślnie wyłączone; 6 utrata dostępu do Hevy = usunięcie po 30 dniach; 7 zostaje `started_at`, bez `received_at`; 8 bez nazwy użytkownika i zdjęcia.
+Do tego: pierwszej zmiany (utworzenie folderu i rutyn) nie da się cofnąć, co jest napięciem z zasadą 2 w `CLAUDE.md`; dopisanie wyjątku do zasady wymaga zgody Dawida.
+
+Do rozstrzygnięcia w regułach przed implementacją cofania: czy zapis cofnięcia przesuwa `opened_at` (sekcja 8.6) i wyjątek dla ponownego przeliczenia cofniętego treningu.
 
 ## Zadania naprawcze i ustalenia z review #10 i #13
 
