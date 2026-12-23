@@ -46,7 +46,21 @@ Read `docs/CONVENTIONS.md` before writing code and `docs/ARCHITECTURE.md` before
 
 ## Commands
 
-To be filled in by the orchestrator once the skeleton exists: install, test, lint, type-check, run locally, generate the API client.
+Run from the repository root. `make check` is the whole gate; it needs `make install` and `make db` first.
+
+| Command | What it does |
+| --- | --- |
+| `make install` | Installs `engine/` and `server/` from their lock files, fetches gitleaks, creates `.env` if it is missing |
+| `make hooks` | Installs the pre-commit hook: secrets, lint, engine tests |
+| `make db` | Starts Postgres 17 on port 5445 |
+| `make migrate` | Applies migrations |
+| `make dev` | Runs the API on port 8810 with reload |
+| `make lint` | Ruff and mypy |
+| `make test-engine`, `make test-server` | Tests; the server tests need Postgres |
+| `make secrets`, `make contract-check`, `make migrations-check` | The other gate steps |
+| `make worker`, `make client`, `make test-app` | Placeholders until the worker and the app exist |
+
+New migration: `uv run --project server alembic -c server/alembic.ini revision --autogenerate --rev-id 0002 -m "add accounts"`.
 
 ## Executor report
 
