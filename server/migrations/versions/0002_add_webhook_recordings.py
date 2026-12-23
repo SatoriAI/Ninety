@@ -27,7 +27,13 @@ def upgrade() -> None:
         sa.Column("hevy_user_id", sa.String(), nullable=True),
         sa.PrimaryKeyConstraint("id"),
     )
+    # For the retention delete. None on the workout or user ID: nothing looks a recording up by
+    # them yet, and the task that does adds its own.
+    op.create_index(
+        op.f("ix_webhook_recordings_received_at"), "webhook_recordings", ["received_at"]
+    )
 
 
 def downgrade() -> None:
+    op.drop_index(op.f("ix_webhook_recordings_received_at"), table_name="webhook_recordings")
     op.drop_table("webhook_recordings")

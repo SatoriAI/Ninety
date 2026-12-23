@@ -1,12 +1,15 @@
+import asyncio
 import hmac
+import logging
 from collections.abc import Iterator, Sequence
 from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, delete, select
+from sqlalchemy import Engine, delete, event, select
 from sqlalchemy.orm import Session
+from starlette.types import Message
 
 from server.api.app import create_app
 from server.api.routes.webhooks import MAX_BODY_BYTES
@@ -95,24 +98,48 @@ def test_without_a_secret_a_delivery_is_recorded_as_unchecked(
     assert (row.body, row.signature_valid) == (BODY, None)
 
 
-def test_the_recorded_headers_carry_no_credential(client: TestClient, stored: Session) -> None:
-    signature = signed(BODY)["hevy-signature"]
+def test_only_headers_on_the_list_are_recorded(client: TestClient, stored: Session) -> None:
     headers = [
         ("Authorization", "Bearer made-up"),
-        ("Proxy-Authorization", "Basic made-up"),
         ("Cookie", "session=made-up"),
-        ("Hevy-Signature", signature),
-        ("X-Repeated", "one"),
-        ("X-Repeated", "two"),
+        *signed(BODY).items(),
+        ("X-Unheard-Of", "made-up"),
+        ("User-Agent", "Hevy"),
+        ("X-Forwarded-For", "192.0.2.1"),
+        ("X-Forwarded-For", "192.0.2.2"),
     ]
     client.post("/webhooks/hevy", content=BODY, headers=headers)
     [row] = recordings(stored)
-    assert [pair for pair in row.headers if pair[0] == "x-repeated"] == [
-        ["x-repeated", "one"],
-        ["x-repeated", "two"],
+    assert sorted(row.headers) == [
+        ["content-length", str(len(BODY))],
+        ["user-agent", "Hevy"],
+        ["x-forwarded-for", "192.0.2.1"],
+        ["x-forwarded-for", "192.0.2.2"],
     ]
-    assert "made-up" not in str(row.headers)
-    assert signature.removeprefix("sha256=") not in str(row.headers)
+
+
+def test_an_unsigned_request_takes_no_database_connection(
+    app: FastAPI, client: TestClient, stored: Session
+) -> None:
+    taken: list[object] = []
+    event.listen(app.state.sessions.kw["bind"], "checkout", lambda *_: taken.append(1))
+    client.post("/webhooks/hevy", content=BODY)
+    assert taken == []
+    client.post("/webhooks/hevy", content=BODY, headers=signed(BODY))
+    assert taken == [1]
+
+
+def test_a_caller_who_hangs_up_is_not_an_error(
+    app: FastAPI, caplog: pytest.LogCaptureFixture
+) -> None:
+    async def hang_up() -> Message:
+        return {"type": "http.disconnect"}
+
+    async def ignore(_: Message) -> None: ...
+
+    scope = {"type": "http", "method": "POST", "path": "/webhooks/hevy", "headers": []}
+    asyncio.run(app({**scope, "query_string": b""}, hang_up, ignore))
+    assert [record for record in caplog.records if record.levelno >= logging.ERROR] == []
 
 
 def test_the_largest_accepted_body_is_recorded(client: TestClient, stored: Session) -> None:
@@ -138,6 +165,7 @@ def test_a_larger_body_is_refused_and_not_recorded(client: TestClient, stored: S
         b'["workout-1", "user-1"]',
         b'{"workoutId": "workout-1"}',
         b'{"workoutId": 1, "userId": 2}',
+        b'{"workoutId": "", "userId": "user-1"}',
         b'{"workoutId": "workout-\\u0000", "userId": "user-1"}',
         b'{"workoutId": "workout-1", "userId": "\\ud800"}',
     ],

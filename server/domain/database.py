@@ -1,7 +1,31 @@
-from sqlalchemy import create_engine
+import psycopg
+from sqlalchemy import create_engine, event
+from sqlalchemy.engine import ExceptionContext
 from sqlalchemy.orm import Session, sessionmaker
 
 from server.config.settings import Settings
+
+
+def remove_values(context: ExceptionContext) -> None:
+    """Rewrite a database error before anyone sees it, because its message can quote a whole row.
+
+    Done where the error is born, so that no log has to remember it: the web server prints the
+    traceback of an unhandled error by itself. `orig.diag` still has everything for code to read.
+    """
+    error = context.original_exception
+    sqlstate = constraint = None
+    if isinstance(error, psycopg.Error):
+        sqlstate, constraint = error.sqlstate, error.diag.constraint_name
+        if isinstance(error, psycopg.OperationalError) and sqlstate is None:
+            # The connection itself failed: the message has the host and the reason, and no row.
+            return
+    message = f"SQLSTATE {sqlstate}, constraint {constraint}; the message is hidden"
+    error.args = (message,)
+    # A conversion error can have been raised from another one that quotes the value too.
+    error.__cause__ = error.__context__ = None
+    if context.sqlalchemy_exception is not None:
+        name = f"{type(error).__module__}.{type(error).__qualname__}"
+        context.sqlalchemy_exception.args = (f"({name}) {message}",)
 
 
 def session_factory(settings: Settings) -> sessionmaker[Session]:
@@ -10,7 +34,9 @@ def session_factory(settings: Settings) -> sessionmaker[Session]:
         settings.database_url.get_secret_value(),
         # A database restart leaves dead connections in the pool, and the next request gets one.
         pool_pre_ping=True,
-        # An error message otherwise carries the row it was about, and that would reach the log.
+        # SQLAlchemy adds the parameters to a message by itself; `remove_values` does the rest.
         hide_parameters=True,
     )
-    return sessionmaker(engine)
+    event.listen(engine, "handle_error", remove_values)
+    # A closed session otherwise starts again on its next use, and nobody commits that.
+    return sessionmaker(engine, close_resets_only=False)

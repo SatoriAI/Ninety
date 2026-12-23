@@ -14,7 +14,7 @@ class WebhookRecording(Base):
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     received_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now()
+        DateTime(timezone=True), server_default=func.now(), index=True
     )
     body: Mapped[bytes] = mapped_column(LargeBinary)
     # Name and value pairs, because a header can repeat.

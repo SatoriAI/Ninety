@@ -6,6 +6,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
+from starlette.requests import ClientDisconnect
 
 from server.api.schemas.errors import ErrorBody
 
@@ -45,6 +46,11 @@ async def handle_invalid_request(_: Request, error: RequestValidationError) -> J
     return error_response(422, "The request is not valid.", "invalid_request", fields)
 
 
+async def handle_disconnect(_: Request, __: Exception) -> JSONResponse:
+    # Nobody receives this answer. Unhandled, a caller who hangs up would log an error each time.
+    return error_response(499, NEUTRAL_SENTENCE, "client_disconnected")
+
+
 async def handle_unexpected_error(request: Request, _: Exception) -> JSONResponse:
     # The path can carry a token, so only the template is logged. Starlette re-raises after
     # this handler, and the server logs the traceback.
@@ -56,4 +62,5 @@ async def handle_unexpected_error(request: Request, _: Exception) -> JSONRespons
 def install_error_handlers(app: FastAPI) -> None:
     app.exception_handler(HTTPException)(handle_http_error)
     app.exception_handler(RequestValidationError)(handle_invalid_request)
+    app.exception_handler(ClientDisconnect)(handle_disconnect)
     app.exception_handler(Exception)(handle_unexpected_error)

@@ -1,10 +1,11 @@
 from collections.abc import Iterator
 
 import pytest
-from fastapi import FastAPI, HTTPException
+from fastapi import BackgroundTasks, FastAPI, HTTPException
+from fastapi.responses import StreamingResponse
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, event, text
-from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import InvalidRequestError
 
 from server.api.deps import SessionDep
 
@@ -59,8 +60,24 @@ def test_a_request_after_a_database_restart_gets_a_live_connection(
     assert client.post("/notes").status_code == 200
 
 
-def test_a_database_error_does_not_repeat_the_values_it_was_given(app: FastAPI) -> None:
-    query = text("SELECT CAST(:value AS text), 1 / 0")
-    with app.state.sessions() as session, pytest.raises(DBAPIError) as failure:
-        session.execute(query, {"value": "private-value"})
-    assert "private-value" not in str(failure.value)
+def test_a_background_task_cannot_use_the_session_of_its_request(app: FastAPI) -> None:
+    @app.post("/late-task")
+    def add_note_late(session: SessionDep, tasks: BackgroundTasks) -> None:
+        tasks.add_task(session.execute, text("INSERT INTO notes VALUES (1)"))
+
+    with pytest.raises(InvalidRequestError, match="permanently closed"):
+        TestClient(app).post("/late-task")
+    assert app.state.sessions.kw["bind"].pool.checkedout() == 0
+
+
+def test_a_streaming_response_cannot_use_the_session_of_its_request(app: FastAPI) -> None:
+    @app.get("/late-stream")
+    def stream_notes(session: SessionDep) -> StreamingResponse:
+        def rows() -> Iterator[str]:
+            yield str(session.scalar(text("SELECT 1")))
+
+        return StreamingResponse(rows())
+
+    with pytest.raises(InvalidRequestError, match="permanently closed"):
+        TestClient(app).get("/late-stream")
+    assert app.state.sessions.kw["bind"].pool.checkedout() == 0

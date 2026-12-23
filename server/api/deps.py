@@ -20,6 +20,8 @@ def open_session(request: Request) -> Iterator[Session]:
 
 
 SettingsDep = Annotated[Settings, Depends(read_settings)]
+# For a plain `def` route: these calls block, and an `async` one would hold up every other request.
+# It is closed once the route returns, so a background task or a stream opens a session of its own.
 # `function` commits before the response is sent. The default commits after it, so a failed
 # commit would already have been answered as a success.
 SessionDep = Annotated[Session, Depends(open_session, scope="function")]

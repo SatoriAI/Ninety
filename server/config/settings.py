@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import Literal, Self
 
-from pydantic import SecretStr, model_validator
+from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPOSITORY_ROOT = Path(__file__).parents[2]
@@ -25,6 +25,13 @@ class Settings(BaseSettings):
     # joins REQUIRED_OUTSIDE_LOCAL with the OAuth routes, which cannot work without it.
     hevy_client_secret: SecretStr | None = None
     web_app_directory: Path | None = None
+
+    @field_validator("hevy_client_secret")
+    @classmethod
+    def refuse_blank_secret(cls, secret: SecretStr | None) -> SecretStr | None:
+        if secret is not None and not secret.get_secret_value().strip():
+            raise ValueError("HEVY_CLIENT_SECRET must not be blank")
+        return secret
 
     @model_validator(mode="after")
     def refuse_missing_secrets(self) -> Self:
