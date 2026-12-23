@@ -6,6 +6,7 @@ complete_hevy_authorization
 read_session
 create_session
 delete_session
+delete_all_sessions
 list_programs
 preview_program
 read_settings
@@ -28,5 +29,4 @@ simulate_workout
 list_changes
 read_change
 undo_last_change
-disconnect_hevy
 delete_account

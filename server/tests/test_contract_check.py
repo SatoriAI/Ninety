@@ -1,6 +1,8 @@
+import ast
 import copy
 import runpy
 import shutil
+from http import HTTPStatus
 from pathlib import Path
 from typing import Any
 
@@ -89,10 +91,30 @@ def test_a_served_operation_missing_from_the_contract_fails() -> None:
 def test_the_titles_pydantic_adds_are_not_compared_but_a_property_called_title_is() -> None:
     contract = schema_of(SERVED, Thing={"type": "object", "properties": {"title": {}}})
     titled = {"type": "object", "title": "Thing", "properties": {"title": {"title": "Title"}}}
-    renamed = {"type": "object", "properties": {"name": {}}}
+    without_the_property = {"type": "object", "properties": {}}
 
     assert problems(contract, schema_of(SERVED, Thing=titled), []) == []
-    assert problems(contract, schema_of(SERVED, Thing=renamed), []) != []
+    assert problems(contract, schema_of(SERVED, Thing=without_the_property), []) != []
+
+
+def test_every_code_the_error_handlers_name_is_a_deliberate_code_of_the_contract() -> None:
+    # Reaches the literals in `server/api/errors.py` and the two statuses it names by their
+    # HTTP name. A domain exception mapped there keeps its code a literal, or extends this.
+    contract = yaml.safe_load((REPOSITORY_ROOT / "server" / "openapi.yaml").read_text())
+    deliberate = set(contract["components"]["schemas"]["ErrorCode"]["enum"])
+    handlers = ast.parse((REPOSITORY_ROOT / "server" / "api" / "errors.py").read_text())
+    named = {
+        call.args[2].value
+        for call in ast.walk(handlers)
+        if isinstance(call, ast.Call)
+        and getattr(call.func, "id", None) == "error_response"
+        and len(call.args) > 2
+        and isinstance(call.args[2], ast.Constant)
+    } | {HTTPStatus(status).name.lower() for status in (401, 404)}
+
+    # Nobody receives the answer to a caller who hung up, so no client can branch on it.
+    assert named - {"client_disconnected"} <= deliberate
+    assert {"invalid_request", "internal_error"} <= named
 
 
 def run_a_copy(directory: Path, contract: dict[str, Any], listed: str) -> int | str | None:

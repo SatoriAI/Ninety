@@ -8,24 +8,33 @@ What `server/openapi.yaml` cannot say in a schema: how the operations fit togeth
 - **One shape for what a change does.** A proposal, a change in the log and a dry run each carry an `Effect`: the verdict per track, each track before and after, each routine before and after, every weight with its explanation. A screen that can show one can show all three.
 - **A client never computes.** Training maxes are derived by the server from what the user typed. Positions, the "furthest behind" standing, the next session, `can_count`, `can_recalculate` and `can_undo` are all answers, not rules for the client to repeat.
 - **Vocabulary is the engine's.** A *track* is one progression (in 5/3/1, one lift); a *session* is one routine. Actions address a track.
-- **Preferences travel whole.** `Preferences` is sent and returned complete, starting from the `defaults` of the chosen unit in `list_programs`. There is no partial update and no separate unit field: the unit is the bar's.
+- **Preferences travel whole.** `Preferences` is sent and returned complete. A new user starts from the `defaults` of the chosen unit in `list_programs`. A user who changes unit keeps the current preferences and takes only `bar` and `plates` from the defaults of the new unit. There is no partial update and no separate unit field: the unit is the bar's.
 - **Every list has one envelope:** `{items, next_cursor}`, read with `cursor` and `limit`.
 
 ## Signing in
 
-The web app and, later, the native builds use the same flow and hold the same thing: a session token sent as `Authorization: Bearer`. There is no cookie.
+The web app and, later, the native builds use the same flow and hold the same thing: a session token sent as `Authorization: Bearer`. There is no cookie today.
 
-1. The client makes a random verifier, keeps it, and sends its SHA-256 digest to `start_sign_in`. The answer is the address of Hevy's consent page.
-2. The browser goes to Hevy. Hevy sends it back to `/api/v1/auth/hevy/callback`, the one redirect URI registered with Hevy. The server exchanges Hevy's code, encrypts and stores the Hevy tokens, and redirects to the app's `/sign-in/return` with `?code=`, or with `?error=` and a `SignInError`.
-3. The client sends that code and its verifier to `create_session` and receives the session token.
+1. The client makes a random verifier, keeps it, and sends its SHA-256 digest to `start_sign_in`. The answer is the address of Hevy's consent page, carrying a random, single-use `state`.
+2. The browser goes to Hevy. Hevy sends it back to `/api/v1/auth/hevy/callback`, the one redirect URI registered with Hevy. The server exchanges Hevy's code, holds the Hevy tokens with the unfinished sign-in, and redirects to the app's `/sign-in/return` with `#code=`, or with `#error=` and a `SignInError`.
+3. The client sends that code and its verifier to `create_session`. Only now is the account created or found, are the Hevy tokens encrypted and kept, and is the session token returned. A sign-in that is never finished leaves nothing behind when it expires.
 
-The code in the address works once, expires within minutes and is useless without the verifier, so nothing of value is ever in a URL, a log or the browser history. The verifier also ties the sign-in to the client that began it: a callback address handed to somebody else signs nobody in. Hevy's OAuth has no PKCE and takes no scope parameter (read on developers.hevy.com on 23 December 2026), which is why the binding is ours.
+What the verifier defends against is login CSRF: an attacker finishes Hevy's consent for the attacker's own account and hands the victim the callback address, hoping the victim's browser ends up signed in to the attacker's account. The victim's client holds no verifier for that sign-in, so its `create_session` fails. The verifier does not defend the opposite case: an attacker who starts a sign-in and sends the victim its `authorize_url` holds the verifier, and the code in the victim's address is then the only secret left. That code is why the rest is pinned:
 
-An account whose `Session.hevy` is `reconnect_required` signs in again the same way; the account and its program are found by the Hevy user ID.
+- The code is in the fragment, so it reaches no server and no access log. It works for one attempt, right or wrong, is bound to its sign-in and expires within minutes.
+- The return page sends `Referrer-Policy: no-referrer` and replaces its history entry before it does anything else.
+- Access logs carry no query for the callback, where Hevy's own code and `state` arrive.
+- Because tokens are kept only at `create_session`, a victim's approval alone stores nothing for anybody.
+
+On the web a flow cookie (`HttpOnly`, set by `start_sign_in`, checked in the callback) would close that last case and can be added without a contract change. Hevy's OAuth has no PKCE and takes no scope parameter (read on developers.hevy.com on 23 December 2026), which is why the binding is ours.
+
+A session lasts 30 days from its creation and is never extended. `delete_session` ends one; `delete_all_sessions` ends every one, assistants' tokens included, and is what a user does about a token that may have leaked. A page's scripts can read a bearer token, so `create_session` takes a `delivery` slug: `token` is the only value today, and a value that sets a cookie scripts cannot read can be added for the web later, with a second security scheme beside `SessionToken`, without changing an operation that exists.
+
+An account whose `Session.hevy` is `reconnect_required` signs in again the same way; the account and its program are found by the Hevy user ID. If nobody does, everything is deleted at `Session.deletion_at`, 30 days after access was lost.
 
 ## From nothing to a program
 
-`list_programs` gives the choices. `preview_program` plans a week from them without an account, and is also the preview the onboarding shows. `propose_program` stores the same input as a proposal; accepting it creates the folder and the routines in Hevy. Until then the account has no program and `read_program` answers 404 `no_program`.
+`list_programs` gives the choices, and the `weeks` a preview can plan. `preview_program` plans a week from them without an account, and is also the preview the onboarding shows. `propose_program` stores the same input as a proposal; accepting it creates the folder and the routines in Hevy. Until then the account has no program and `read_program` answers 404 `no_program`.
 
 Sending no training maxes makes a **demo program** from sample ones. It is a real program in every respect, including its routines in Hevy, and it alone accepts `simulate_workout`.
 
@@ -39,25 +48,40 @@ Hevy announces a workout, or the user asks with `recalculate`, or a demo account
 | moves nothing | `held`, with the reason | Nothing. Where `can_count` is true, `propose_count_anyway` prepares counting it by hand. |
 | could not be read | `failed` | `recalculate` tries it again. |
 
-A track with a pending proposal is closed: a new `propose_*` for it answers 409 `proposal_pending`, and a workout for it is held as `awaiting_decision`. A proposal becomes `stale` when the program moves under it anyway, which an undo can do.
+Who a proposal came from is its `origin`, and it decides what the proposal holds:
 
-`dry_run` judges a workout the same way and stores nothing, not even the record.
+- A proposal of origin `workout` or `user` **holds its tracks**. There is at most one per track. While it waits, a `propose_*` for the track answers 409 `proposal_pending` and a workout for it is held as `awaiting_decision`.
+- A proposal of origin `assistant` **holds nothing**. It never stops a workout's proposal from being made or the user from proposing; when either happens for one of its tracks, it becomes `stale`. A new proposal by the assistant for the same track replaces its earlier one the same way. On a track that is held, an assistant's `propose_*` answers 409 `proposal_pending` like anybody's.
+
+A workout held as `awaiting_decision` can be counted by hand once its track is free. Judging it again would not do: accepting the proposal it waited on moved the track's `opened_at` past it, so it would be `stale`. A proposal also becomes `stale` when the program moves under it, which an undo can do.
+
+`recalculate` without a workout asks Hevy only for workouts started after the program was created, the 10 newest at most, so it never records older history. `dry_run` judges a workout the same way and stores nothing, not even the record.
+
+## Writing to Hevy
+
+`accept_proposal` and `undo_last_change` follow one rule, written in the contract at `RoutineWrite`:
+
+- Hevy unreachable before the first routine is written: 503 `hevy_unavailable`, nothing changed.
+- From the first written routine on, the change stands. A routine Hevy did not answer for is `pending` and the server finishes it, for 24 hours at most. A routine Hevy refused is `failed`, with the reason in `failure`.
+- Sending the operation again is always safe. It answers with the change already made, writes no routine twice, and tries the `failed` ones once more.
+- A routine Ninety owns that is gone from Hevy is created again in Ninety's folder; the change says `created`.
+
+So nothing is ever in Hevy that no change records, and no routine is `pending` for ever. A free account at its limit of four routines gets a program whose change shows some routines `written` and the rest `failed` with `hevy_routine_limit`; after removing a routine in Hevy, accepting the same proposal again creates only the missing ones.
 
 ## The change log and undo
 
 Accepting a proposal records a change. `can_undo` is true for one change at most: the newest that is not an undo and has not been undone. `undo_last_change` takes that change's ID, so a click cannot land on a change that arrived in the meantime, and records the undo as a change of its own. Undoing again walks one step further back. The change that first created the routines cannot be undone, because Hevy has no way to delete a routine.
 
-A routine is `pending` between the acceptance and the moment Hevy holds it. That happens when Hevy stops answering part-way through a write; the server finishes the write, and `read_program` shows which routines are still owed.
-
 ## Assistants
 
 The MCP tools call these same operations with a token of their own kind. What the server refuses by that kind:
 
-- `accept_proposal` and `undo_last_change` when the user has switched `mcp_writes` off: 403 `mcp_writes_off`.
-- `update_settings`, `recalculate`, `simulate_workout`, `disconnect_hevy` and `delete_account` always: 403 `assistant_not_allowed`. Each either changes what an assistant may do, removes the account, or can end in a write that no prepared proposal stands behind.
+- `accept_proposal` and `undo_last_change` unless the user has switched `mcp_writes` on: 403 `mcp_writes_off`. It is off for a new account.
+- `reject_proposal` for a proposal whose origin is not `assistant`: 403 `assistant_not_allowed`. An assistant never decides on a workout's proposal or the user's, whatever `mcp_writes` says.
+- `update_settings`, `delete_all_sessions`, `recalculate`, `simulate_workout` and `delete_account` always: 403 `assistant_not_allowed`. Each either changes what an assistant may do, removes the account, or can end in a write that no prepared proposal stands behind.
 
-Every `propose_*` is open to an assistant, because none writes to Hevy.
+Every `propose_*` is open to an assistant, because none writes to Hevy and an assistant's proposal holds no track.
 
 ## Leaving
 
-`disconnect_hevy` and `delete_account` run the same removal of everything stored about the user. Both exist because the user can arrive at either wish, and the privacy page promises both. Routines already written stay in Hevy.
+`delete_account` disconnects Hevy and deletes everything stored about the user; the two are one operation because Ninety has nothing to keep without Hevy. Routines already written stay in Hevy. Sending it again answers 401, which a client treats as done.

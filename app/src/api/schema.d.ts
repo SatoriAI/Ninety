@@ -37,12 +37,12 @@ export interface paths {
          * Start Sign In
          * @description Start signing in with Hevy and return the address of Hevy's consent page.
          *
-         *     Hevy is the only way in: an account is created the first time a Hevy user comes back.
-         *     The challenge ties the sign-in to the client that started it, so the code the browser
-         *     returns with is of no use to anyone else.
+         *     Hevy is the only way in. The `state` in the address is random, names this sign-in and
+         *     works once. The challenge ties the sign-in to the client that started it: the code the
+         *     browser returns with is of no use without the verifier.
          *
          *     Hevy: no call.
-         *     Errors: 429 `rate_limited`.
+         *     Errors: 422 `invalid_request`, 429 `rate_limited`.
          */
         post: operations["start_sign_in"];
         delete?: never;
@@ -63,11 +63,15 @@ export interface paths {
          * @description Where Hevy sends the browser back. No client calls it; it is in the contract because
          *     the app depends on what it redirects to.
          *
-         *     The server exchanges Hevy's code for Hevy tokens, which it encrypts and keeps, and
-         *     redirects to the `return_to` address of the sign-in with `?code=`, a single-use code for
-         *     `create_session` that expires within minutes. When signing in did not work it redirects
-         *     with `?error=` and one `SignInError` slug instead. It always redirects and never answers
-         *     with an error body. A session token is never put in an address.
+         *     The server exchanges Hevy's code and redirects to the `return_to` address of the sign-in
+         *     with `#code=` in the fragment: a single-use code for `create_session`, bound to this
+         *     sign-in, that expires within minutes. When signing in did not work it redirects with
+         *     `#error=` and one `SignInError` slug instead. Every case it handles is a redirect; the
+         *     error body of the `default` response is met only by a request that is not Hevy's. A
+         *     session token is never put in an address.
+         *
+         *     Hevy's tokens are held with the unfinished sign-in and belong to no account yet. They are
+         *     kept only when `create_session` succeeds, and dropped when the sign-in expires.
          *
          *     Hevy: exchanges the authorization code; reads and writes nothing else.
          */
@@ -98,13 +102,15 @@ export interface paths {
         put?: never;
         /**
          * Create Session
-         * @description Exchange the code the browser came back with for a session token.
+         * @description Finish signing in: exchange the code the browser came back with for a session.
          *
-         *     The verifier must match the challenge of the sign-in. A code works once.
+         *     The verifier must match the challenge of the sign-in the code belongs to. This is the
+         *     moment the account is created, or found by its Hevy user ID, and the moment the Hevy
+         *     tokens of the sign-in are encrypted and kept. Sessions that already exist stay.
          *
          *     Hevy: no call.
          *     Errors: 409 `sign_in_expired` (the code is unknown, spent or expired, or the verifier
-         *     does not match), 429 `rate_limited`.
+         *     does not match), 422 `invalid_request`, 429 `rate_limited`.
          */
         post: operations["create_session"];
         /**
@@ -115,6 +121,31 @@ export interface paths {
          *     Errors: 401 `unauthorized`.
          */
         delete: operations["delete_session"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete All Sessions
+         * @description Sign out everywhere: end every session of the account, this one and every token an
+         *     assistant holds included. It is what a user does about a token that may have leaked. The
+         *     program and the Hevy connection stay.
+         *
+         *     Hevy: no call.
+         *     Errors: 401 `unauthorized`, 403 `assistant_not_allowed`.
+         */
+        delete: operations["delete_all_sessions"];
         options?: never;
         head?: never;
         patch?: never;
@@ -132,6 +163,7 @@ export interface paths {
          * @description List the programs on offer with the choices each one gives. Needs no session.
          *
          *     Hevy: no call.
+         *     Errors: 422 `invalid_request`, 429 `rate_limited`.
          */
         get: operations["list_programs"];
         put?: never;
@@ -189,7 +221,7 @@ export interface paths {
          *
          *     Hevy: no call.
          *     Errors: 401 `unauthorized`, 403 `assistant_not_allowed` (an assistant never changes what
-         *     an assistant may do).
+         *     an assistant may do), 422 `invalid_request`.
          */
         put: operations["update_settings"];
         post?: never;
@@ -209,7 +241,7 @@ export interface paths {
         /**
          * Read Program
          * @description Read the user's program: where each track stands, every routine as planned with each
-         *     weight and its explanation, and whether Hevy holds that plan yet.
+         *     weight and its explanation, and whether Hevy holds that plan.
          *
          *     Hevy: no call.
          *     Errors: 401 `unauthorized`, 404 `no_program`.
@@ -224,7 +256,7 @@ export interface paths {
          *
          *     Nothing exists until the proposal is accepted: accepting creates the Ninety folder and
          *     the routines in Hevy. An account that already has a program gets it replaced, in the same
-         *     routines.
+         *     routines. It touches every track.
          *
          *     Hevy: no call.
          *     Errors: 401 `unauthorized`, 409 `proposal_pending`, 422 `invalid_request`.
@@ -248,7 +280,7 @@ export interface paths {
         /**
          * Propose Preferences
          * @description Prepare a change of preferences. Every routine is planned again for its track's
-         *     current week; no position changes.
+         *     current week; no position changes. It touches every track.
          *
          *     A bar in another unit changes the unit: every training max is converted, with its line,
          *     and the plates are sent in the new unit, chosen again and not converted. A change that
@@ -326,7 +358,7 @@ export interface paths {
          * @description List proposals, newest first.
          *
          *     Hevy: no call.
-         *     Errors: 401 `unauthorized`.
+         *     Errors: 401 `unauthorized`, 422 `invalid_request`.
          */
         get: operations["list_proposals"];
         put?: never;
@@ -375,16 +407,18 @@ export interface paths {
          *     the change. This and `undo_last_change` are the only operations that write to Hevy, and
          *     this one can only name a proposal that already exists.
          *
-         *     If Hevy cannot be reached before anything is written, nothing changes and the proposal
-         *     stays pending. If it fails part-way, the change stands and the server finishes the
-         *     routines still `pending`. Accepting a proposal that is already applied changes nothing
-         *     and answers with it.
+         *     The answer is the proposal, `applied`, with the ID of its change; the change holds the
+         *     state of each routine. What a write that fails does, and what sending this again does,
+         *     is the one rule written at `RoutineWrite`. For a new program that rule means: when Hevy
+         *     refuses a routine at the limit of a free account, the proposal is `applied`, the program
+         *     exists, `read_program` shows the routines that were created as `written` and the others
+         *     as `failed` with `hevy_routine_limit`, and accepting again after a routine is removed
+         *     in Hevy creates only the missing ones. An applied proposal cannot be rejected.
          *
          *     Hevy: writes routines, only ones Ninety created. Creates the folder and the routines
-         *     when the program is new.
+         *     when the program is new, and again when one it owns is gone.
          *     Errors: 401 `unauthorized`, 403 `mcp_writes_off`, 403 `hevy_not_connected`,
-         *     404 `not_found`, 409 `proposal_stale`, 409 `proposal_rejected`,
-         *     409 `hevy_routine_limit`, 503 `hevy_unavailable`.
+         *     404 `not_found`, 409 `proposal_stale`, 409 `proposal_rejected`, 503 `hevy_unavailable`.
          */
         post: operations["accept_proposal"];
         delete?: never;
@@ -408,8 +442,12 @@ export interface paths {
          *     is not judged again unless the user asks. Rejecting a proposal that is already rejected
          *     or stale changes nothing and answers with it.
          *
+         *     An assistant can reject a proposal of origin `assistant` and no other, whatever
+         *     `mcp_writes` says: it never decides on a workout's proposal or the user's.
+         *
          *     Hevy: no call.
-         *     Errors: 401 `unauthorized`, 404 `not_found`, 409 `proposal_applied`.
+         *     Errors: 401 `unauthorized`, 403 `assistant_not_allowed`, 404 `not_found`,
+         *     409 `proposal_applied`.
          */
         post: operations["reject_proposal"];
         delete?: never;
@@ -430,7 +468,7 @@ export interface paths {
          * @description List what Ninety decided about each workout it was told of, newest first.
          *
          *     Hevy: no call.
-         *     Errors: 401 `unauthorized`.
+         *     Errors: 401 `unauthorized`, 422 `invalid_request`.
          */
         get: operations["list_workouts"];
         put?: never;
@@ -510,7 +548,7 @@ export interface paths {
          *     Hevy: reads workouts. In automatic mode the accepted proposals write routines.
          *     Errors: 401 `unauthorized`, 403 `assistant_not_allowed`, 403 `hevy_not_connected`,
          *     404 `no_program`, 404 `not_found`, 409 `workout_closed` (`can_recalculate` is false),
-         *     503 `hevy_unavailable`.
+         *     422 `invalid_request`, 503 `hevy_unavailable`.
          */
         post: operations["recalculate"];
         delete?: never;
@@ -532,12 +570,11 @@ export interface paths {
          * Dry Run
          * @description Judge a workout against the program as it stands and return what it would do, without
          *     storing or writing anything: no workout record, no proposal, no change. A workout that
-         *     was already counted is judged like any other, so it is usually `stale`. Without a workout
-         *     it takes the newest one in Hevy.
+         *     was already counted is judged like any other, so it is usually `stale`.
          *
          *     Hevy: reads one workout.
          *     Errors: 401 `unauthorized`, 403 `hevy_not_connected`, 404 `no_program`, 404 `not_found`,
-         *     404 `no_workout` (Hevy has none), 503 `hevy_unavailable`.
+         *     404 `no_workout` (Hevy has none), 422 `invalid_request`, 503 `hevy_unavailable`.
          */
         post: operations["dry_run"];
         delete?: never;
@@ -565,7 +602,7 @@ export interface paths {
          *
          *     Hevy: no call. In automatic mode the accepted proposal writes a routine.
          *     Errors: 401 `unauthorized`, 403 `assistant_not_allowed`, 404 `no_program`,
-         *     404 `not_found` (no such track), 409 `not_demo`.
+         *     404 `not_found` (no such track), 409 `not_demo`, 422 `invalid_request`.
          */
         post: operations["simulate_workout"];
         delete?: never;
@@ -587,7 +624,7 @@ export interface paths {
          *     before and after, and the calculation.
          *
          *     Hevy: no call.
-         *     Errors: 401 `unauthorized`.
+         *     Errors: 401 `unauthorized`, 422 `invalid_request`.
          */
         get: operations["list_changes"];
         put?: never;
@@ -638,37 +675,17 @@ export interface paths {
          *     behind an undone change is not judged again unless the user asks. Every pending proposal
          *     that touches the same tracks becomes stale.
          *
+         *     What a write that fails does is the one rule written at `RoutineWrite`. Sending this
+         *     again for a change that is already undone answers with the undo that was made, and tries
+         *     its `failed` routines once more, as long as nothing newer has been applied since.
+         *
          *     Hevy: writes routines, only ones Ninety created.
          *     Errors: 401 `unauthorized`, 403 `mcp_writes_off`, 403 `hevy_not_connected`,
-         *     404 `not_found`, 409 `change_not_undoable` (`can_undo` is false),
-         *     503 `hevy_unavailable`.
+         *     404 `not_found`, 409 `change_not_undoable` (`can_undo` is false and the change was not
+         *     the last one undone), 503 `hevy_unavailable`.
          */
         post: operations["undo_last_change"];
         delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/hevy/connection": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /**
-         * Disconnect Hevy
-         * @description Disconnect Hevy. Ninety has nothing to keep without it, so this removes everything
-         *     stored about the user, exactly as `delete_account` does, and ends every session.
-         *
-         *     Hevy: no call. The routines already written stay in the user's Hevy account.
-         *     Errors: 401 `unauthorized`, 403 `assistant_not_allowed`.
-         */
-        delete: operations["disconnect_hevy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -686,9 +703,11 @@ export interface paths {
         post?: never;
         /**
          * Delete Account
-         * @description Delete the account and everything stored about the user: the Hevy tokens and user
-         *     ID, the program, the proposals, the change log, the workout records, recorded webhook
-         *     requests, every session and every push token. It cannot be undone.
+         * @description Disconnect Hevy and delete the account. The two are one act, because Ninety has
+         *     nothing to keep without Hevy: it removes everything stored about the user, which is the
+         *     Hevy tokens and user ID, the program, the proposals, the change log, the workout
+         *     records, recorded webhook requests, every session and every push token. It cannot be
+         *     undone. The same removal runs by itself 30 days after Hevy access is lost.
          *
          *     Hevy: no call. The routines already written stay in the user's Hevy account.
          *     Errors: 401 `unauthorized`, 403 `assistant_not_allowed`.
@@ -712,7 +731,7 @@ export interface components {
         Change: {
             id: string;
             kind: components["schemas"]["ChangeKind"];
-            /** @description `user` in the app, `assistant` through MCP, `ninety` in automatic mode. */
+            /** @description Who accepted or undid: `user` in the app, `assistant` through MCP, `ninety` in automatic mode. */
             applied_by: components["schemas"]["Actor"];
             /** Format: date-time */
             created_at: string;
@@ -725,7 +744,7 @@ export interface components {
             undoes: string | null;
             /** @description The undo that reverted this change. */
             undone_by: string | null;
-            /** @description True for one change at most: the newest that is not an undo and has not been undone. False for the change that created the routines in Hevy. */
+            /** @description True for one change at most: the newest that is not an undo and has not been undone. False for the change that first created the routines in Hevy, which has no delete. */
             can_undo: boolean;
         };
         /** @enum {string} */
@@ -761,6 +780,10 @@ export interface components {
             held: components["schemas"]["WorkoutHeld"] | null;
             effect: components["schemas"]["Effect"];
         };
+        DryRunRequest: {
+            /** @description A workout Ninety has recorded. `null` takes the newest workout in Hevy, judged or not. */
+            workout_id: string | null;
+        };
         /**
          * @description Everything one change does, with the calculation: the verdict on each track that was
          *     judged, each track and each routine that changes, before and after. A proposal, a change
@@ -788,32 +811,34 @@ export interface components {
          *
          *     - `unauthorized` (401): no session, or it ended. The client forgets its token.
          *     - `not_found` (404): no such thing, or it is somebody else's.
-         *     - `invalid_request` (422): the request is malformed or breaks a rule; `fields` says where.
+         *     - `invalid_request` (422): the request is malformed or breaks a rule; `fields` says
+         *       where. Every operation that takes a body, a path or a query can answer it.
          *     - `rate_limited` (429): too many requests; try again later.
          *     - `internal_error` (500): ours.
          *     - `sign_in_expired` (409): the sign-in code is unknown, spent or expired, or the verifier
          *       does not match. Start signing in again.
-         *     - `assistant_not_allowed` (403): the operation is never open to an assistant.
-         *     - `mcp_writes_off` (403): the user switched writes by assistants off.
+         *     - `assistant_not_allowed` (403): the operation is never open to an assistant, or not
+         *       for this proposal: an assistant rejects only a proposal of origin `assistant`.
+         *     - `mcp_writes_off` (403): writes by assistants are off, as they are until the user
+         *       switches them on.
          *     - `hevy_not_connected` (403): Hevy no longer accepts the stored tokens. Sign in again.
          *     - `hevy_unavailable` (503): Hevy did not answer or is limiting requests. Nothing was
-         *       changed; the same request can be sent again.
-         *     - `hevy_routine_limit` (409): Hevy refused a new routine because a free account holds
-         *       four. The proposal stays pending; accept it again after removing a routine in Hevy.
+         *       changed; the same request can be sent again. A write that Hevy refuses for good is
+         *       never this code: it is a `failed` routine of the change, with a `RoutineFailure`.
          *     - `no_program` (404): the account has no program yet.
          *     - `no_workout` (404): Hevy has no workout to judge.
          *     - `not_demo` (409): only a demo program takes a simulated workout.
-         *     - `proposal_pending` (409): a track this would change already has a pending proposal.
-         *       Accept or reject that one first.
+         *     - `proposal_pending` (409): a track this would change is held by a pending proposal of
+         *       origin `workout` or `user`. That one is accepted or rejected first, by the user.
          *     - `proposal_stale` (409): the program moved after the proposal was calculated. Ask again.
          *     - `proposal_rejected` (409): the proposal was rejected and cannot be accepted.
          *     - `proposal_applied` (409): the proposal was applied and cannot be rejected. Undo its change.
          *     - `workout_closed` (409): the workout is queued, waits on a proposal or is counted.
          *     - `change_not_undoable` (409): only the newest change that has not been undone can be
-         *       undone, and never the one that created the routines.
+         *       undone, and never the one that first created the routines.
          * @enum {string}
          */
-        ErrorCode: "unauthorized" | "not_found" | "invalid_request" | "rate_limited" | "internal_error" | "sign_in_expired" | "assistant_not_allowed" | "mcp_writes_off" | "hevy_not_connected" | "hevy_unavailable" | "hevy_routine_limit" | "no_program" | "no_workout" | "not_demo" | "proposal_pending" | "proposal_stale" | "proposal_rejected" | "proposal_applied" | "workout_closed" | "change_not_undoable";
+        ErrorCode: "unauthorized" | "not_found" | "invalid_request" | "rate_limited" | "internal_error" | "sign_in_expired" | "assistant_not_allowed" | "mcp_writes_off" | "hevy_not_connected" | "hevy_unavailable" | "no_program" | "no_workout" | "not_demo" | "proposal_pending" | "proposal_stale" | "proposal_rejected" | "proposal_applied" | "workout_closed" | "change_not_undoable";
         /**
          * @description A set of several reps. The server estimates the one-rep max and derives the training
          *     max from it.
@@ -860,10 +885,10 @@ export interface components {
         /** @enum {string} */
         HevyConnection: "connected" | "reconnect_required";
         /** @enum {string} */
-        HevyWrite: "written" | "pending";
+        HevyWrite: "written" | "pending" | "failed";
         NewSession: {
-            /** @description The session token. It is returned here and nowhere else. */
-            token: string;
+            /** @description The session token, returned here and nowhere else. Never `null` for the delivery `token`. */
+            token: string | null;
             session: components["schemas"]["Session"];
         };
         /** @enum {string} */
@@ -901,7 +926,7 @@ export interface components {
             training_maxes: {
                 [key: string]: components["schemas"]["DirectTrainingMax"] | components["schemas"]["TestedOneRepMax"] | components["schemas"]["EstimatedOneRepMax"];
             } | null;
-            /** @description The week of the first cycle every track is planned in. */
+            /** @description The week of the first cycle every track is planned in: one of the program's `weeks`. */
             week: number;
         };
         /** @description The user's program. */
@@ -929,6 +954,8 @@ export interface components {
             tracks: components["schemas"]["TrackOffer"][];
             /** @description In day order. */
             sessions: components["schemas"]["SessionOffer"][];
+            /** @description The weeks of a cycle in the program's first stage, in order: the weeks `preview_program` can plan. */
+            weeks: components["schemas"]["WeekOffer"][];
             /** @description Percent of a one-rep max. */
             tm_ratios: number[];
             supplementals: string[];
@@ -967,8 +994,10 @@ export interface components {
             session: string;
             name: string;
             exercises: components["schemas"]["ExercisePlan"][];
-            /** @description `written`: Hevy holds this plan. `pending`: the change was accepted and the server is still writing it. */
+            /** @description `written`: Hevy holds this plan. `pending`: Hevy did not answer and the server is still writing; it stops after 24 hours. `failed`: the write ended without Hevy holding the plan, and `failure` says why. */
             hevy: components["schemas"]["HevyWrite"];
+            /** @description Why the write failed; `null` unless `hevy` is `failed`. `hevy_routine_limit`: the routine had to be created and a free Hevy account holds four; remove one in Hevy. `hevy_not_connected`: Hevy no longer accepts the stored tokens; sign in again. `hevy_refused`: Hevy refused the write for a reason Ninety cannot mend. `hevy_unavailable`: Hevy did not answer for 24 hours. In each case accepting the same proposal again, or undoing the same change again, tries the failed routines once more. */
+            failure: components["schemas"]["RoutineFailure"] | null;
             /** @description When Hevy last took a plan for it. */
             written_at: string | null;
         };
@@ -995,8 +1024,9 @@ export interface components {
             stage: number;
             /** @description Counts from 1. One session of the track, not a calendar week. */
             week: number;
+            /** @description The judged weeks the track has left in this cycle, with the sets its lines quote. They decide the training max when the cycle ends. */
             results: components["schemas"]["WeekResult"][];
-            /** @description The proposal waiting for a decision on this track. Until it is decided the track cannot be proposed for again and its workouts are held. */
+            /** @description The proposal of origin `workout` or `user` that holds this track. Until it is decided the track cannot be proposed for again and its workouts are held. An assistant's proposal holds no track and is not named here. */
             pending_proposal_id: string | null;
         };
         /**
@@ -1005,22 +1035,25 @@ export interface components {
          */
         Proposal: {
             id: string;
-            /** @description `stale` when the program moved under it: it can no longer be accepted. */
+            /** @description `stale` when the program moved under it, or when an assistant's proposal was displaced: it can no longer be accepted. */
             status: components["schemas"]["ProposalStatus"];
+            /** @description What it would do. */
+            kind: components["schemas"]["ProposalKind"];
+            /** @description Who it came from: `workout` when Ninety judged a workout, `user` in the app, `assistant` through MCP. A proposal of origin `workout` or `user` holds its tracks; an assistant's holds none and becomes `stale` as soon as a workout or the user proposes for one of its tracks, or the assistant proposes for it again. An assistant can reject a proposal of origin `assistant` and no other. */
             origin: components["schemas"]["ProposalOrigin"];
-            /** @description `user` in the app, `assistant` through MCP, `ninety` after a workout. */
-            prepared_by: components["schemas"]["Actor"];
             /** Format: date-time */
             created_at: string;
             decided_at: string | null;
             /** @description The workout it was calculated from. */
             workout_id: string | null;
-            /** @description The change it became, once applied. */
+            /** @description The change it became, once applied. The state of each routine in Hevy is there. */
             change_id: string | null;
             effect: components["schemas"]["Effect"];
         };
         /** @enum {string} */
-        ProposalOrigin: "workout" | "count_anyway" | "skip" | "training_max" | "preferences" | "program";
+        ProposalKind: "workout" | "count_anyway" | "skip" | "training_max" | "preferences" | "program";
+        /** @enum {string} */
+        ProposalOrigin: "workout" | "user" | "assistant";
         ProposalPage: {
             /** @description Newest first. */
             items: components["schemas"]["Proposal"][];
@@ -1042,6 +1075,10 @@ export interface components {
             /** @description Every workout that was judged, oldest first. Empty when Hevy had none. */
             workouts: components["schemas"]["Workout"][];
         };
+        RecalculationRequest: {
+            /** @description A workout Ninety has recorded, to judge again. `null` asks Hevy for every workout Ninety has not judged: only those started after the program was created, and the 10 newest of them at most. */
+            workout_id: string | null;
+        };
         /** @enum {string} */
         ReturnTo: "web";
         /** @enum {string} */
@@ -1058,29 +1095,66 @@ export interface components {
             before: components["schemas"]["RoutinePlan"] | null;
             after: components["schemas"]["RoutinePlan"];
         };
+        /** @enum {string} */
+        RoutineFailure: "hevy_routine_limit" | "hevy_not_connected" | "hevy_refused" | "hevy_unavailable";
         /** @description One routine as planned: every weight with its explanation. */
         RoutinePlan: {
             session: string;
             name: string;
             exercises: components["schemas"]["ExercisePlan"][];
         };
-        /** @description One routine of a change, as sent to Hevy. */
+        /**
+         * @description One routine of a change and what became of its write. The rule below is the same for
+         *     `accept_proposal` and `undo_last_change`.
+         *
+         *     If Hevy cannot be reached before the first routine is written, the operation answers 503
+         *     and nothing has changed. From the first written routine on, the change stands whatever
+         *     happens to the rest: a routine Hevy did not answer for is `pending` and the server
+         *     finishes it, and a routine Hevy refused is `failed`. Nothing is ever in Hevy that no
+         *     change names.
+         *
+         *     Sending the same operation again never writes a routine twice. It answers with the
+         *     change already made, and tries once more only the routines that are `failed` and are
+         *     still owed that plan.
+         *
+         *     A routine Ninety owns that is no longer in Hevy is created again in Ninety's folder, and
+         *     the folder too when it is gone. It is still a routine Ninety created, so ownership is
+         *     unchanged, and the change says `created`.
+         *
+         *     Which answers of Hevy end a write, to be verified against the live API: 404 for a
+         *     routine or the folder leads to creating it again; 403 when a routine is created is the
+         *     limit of a free account; 401 after Hevy rejected a token refresh is
+         *     `hevy_not_connected`; any other 4xx is `hevy_refused`. 429, 5xx and no answer end
+         *     nothing: the routine stays `pending`.
+         */
         RoutineWrite: {
             session: string;
+            /** @description `written`: Hevy holds this plan. `pending`: Hevy did not answer and the server is still writing; it stops after 24 hours. `failed`: the write ended without Hevy holding the plan, and `failure` says why. */
             hevy: components["schemas"]["HevyWrite"];
+            /** @description Why the write failed; `null` unless `hevy` is `failed`. `hevy_routine_limit`: the routine had to be created and a free Hevy account holds four; remove one in Hevy. `hevy_not_connected`: Hevy no longer accepts the stored tokens; sign in again. `hevy_refused`: Hevy refused the write for a reason Ninety cannot mend. `hevy_unavailable`: Hevy did not answer for 24 hours. In each case accepting the same proposal again, or undoing the same change again, tries the failed routines once more. */
+            failure: components["schemas"]["RoutineFailure"] | null;
             written_at: string | null;
+            /** @description True when this write created the routine: for a new program, or because the routine Ninety owned was no longer in Hevy and was made again in Ninety's folder. `null` until it is written. */
+            created: boolean | null;
             /** @description True when the routine in Hevy no longer held what Ninety had written (Hevy copies a finished workout's values into it, and a user can edit it). An undo restores what it held. `null` until it is written. */
             differed: boolean | null;
         };
         /** @description The signed-in account, as much as a client needs to choose its first screen. */
         Session: {
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description 30 days after the session was created. It is fixed: using the session does not move it and nothing renews it. After it the user signs in again.
+             */
             expires_at: string;
             /** @description `reconnect_required` when Hevy no longer accepts the stored tokens. What Ninety holds can still be read; signing in again restores the connection. */
             hevy: components["schemas"]["HevyConnection"];
+            /** @description Set while `hevy` is `reconnect_required`: 30 days after access was lost, when the account and everything stored about the user is deleted unless they sign in again. `null` otherwise. */
+            deletion_at: string | null;
             /** @description The program the account runs; `null` before one. */
             program: string | null;
         };
+        /** @enum {string} */
+        SessionDelivery: "token";
         /** @description One routine of a program and the tracks trained in it, in order. */
         SessionOffer: {
             session: string;
@@ -1088,10 +1162,12 @@ export interface components {
             tracks: string[];
         };
         SessionRequest: {
-            /** @description The `code` the browser came back with. It works once. */
+            /** @description The `code` the browser came back with. One attempt spends it, whether or not the verifier matches. */
             code: string;
             /** @description The string whose digest was sent to `start_sign_in`. */
             verifier: string;
+            /** @description How the client receives the session. `token`: in the response body, for the client to keep and send as a bearer token. It is a slug so that a second way, a cookie a page's scripts cannot read, can be added for the web as a new value without changing any other operation. */
+            delivery: components["schemas"]["SessionDelivery"];
         };
         /** @description One set. */
         SetPlan: {
@@ -1108,9 +1184,9 @@ export interface components {
         SetRole: "warmup" | "main" | "supplemental";
         /** @description Switches of the account. None of them is a change to Hevy, so none is a proposal. */
         Settings: {
-            /** @description When true the server accepts the proposal a workout gives, without asking. Each such write is in the change log with its calculation and can be undone. */
+            /** @description When true the server accepts the proposal a workout gives, without asking. Each such write is in the change log with its calculation and can be undone. What the user or an assistant proposes always waits for an acceptance. False for a new account. */
             automatic: boolean;
-            /** @description When false an assistant can read and prepare proposals, and cannot accept one or undo a change. */
+            /** @description When false an assistant can read, prepare proposals and reject or replace its own, and cannot accept a proposal or undo a change. False for a new account. */
             mcp_writes: boolean;
             /** @description When true no workout is judged: it is recorded as held with `paused`, and can be recalculated afterwards. */
             paused: boolean;
@@ -1125,7 +1201,8 @@ export interface components {
             expires_at: string;
         };
         /**
-         * @description Why signing in did not work, as the `error` the browser returns to the app with.
+         * @description Why signing in did not work, as the `error` in the fragment the browser returns to the
+         *     app with.
          *
          *     - `access_denied`: the user declined on Hevy's consent page.
          *     - `sign_in_expired`: the sign-in is unknown or took too long. Start again.
@@ -1157,8 +1234,11 @@ export interface components {
             weight: components["schemas"]["Weight"];
         };
         /**
-         * @description A track before and after. The line on the training max in `after` is the calculation
-         *     of its change.
+         * @description A track before and after: its training max, its position and its week results. The
+         *     line on the training max in `after` is the calculation of its change. A result that is
+         *     in `after` and not in `before` is added by the change (a missed set is quoted there
+         *     before anything is accepted); one that differs was rewritten, as a manual training max
+         *     does to a miss; an empty `after` list is a cycle that ended.
          */
         TrackChange: {
             track: string;
@@ -1186,6 +1266,8 @@ export interface components {
             stage: number;
             /** @description Counts from 1. One session of the track, not a calendar week. */
             week: number;
+            /** @description The judged weeks the track has left in this cycle, with the sets its lines quote. They decide the training max when the cycle ends. */
+            results: components["schemas"]["WeekResult"][];
         };
         /** @enum {string} */
         Unit: "kg" | "lb";
@@ -1202,6 +1284,13 @@ export interface components {
         };
         /** @enum {string} */
         WarmupRule: "always" | "default_on" | "default_off";
+        /** @description One week of a cycle. */
+        WeekOffer: {
+            /** @description Counts from 1. */
+            week: number;
+            /** @description False for a deload: reps cannot be missed there and the week has no say in the training max. */
+            judged: boolean;
+        };
         /** @description A judged week the track has left in this cycle. */
         WeekResult: {
             week: number;
@@ -1233,23 +1322,17 @@ export interface components {
             source: components["schemas"]["WorkoutSource"];
             /** Format: date-time */
             started_at: string;
-            /** Format: date-time */
-            received_at: string;
             /** @description `queued`: not judged yet. `held`: it moved no track. `proposed`: its proposal waits. `counted`: its proposal was applied. `rejected`, `undone`: its proposal was rejected, its change undone. `failed`: it could not be read from Hevy. */
             status: components["schemas"]["WorkoutStatus"];
-            /** @description Why it moved no track. The engine's reasons, and the server's: `paused`, `awaiting_decision` (its track has a pending proposal) and `no_program`. */
+            /** @description Why it moved no track. The engine's reasons, and the server's: `paused`, `awaiting_decision` (a pending proposal held its track) and `no_program`. */
             held: components["schemas"]["WorkoutHeld"] | null;
             /** @description One per track that was judged. */
             verdicts: components["schemas"]["Verdict"][];
             proposal_id: string | null;
-            /** @description Whether `propose_count_anyway` would take it. */
+            /** @description Whether `propose_count_anyway` would take it: it is held as `partial`, `off_plan`, `not_ninety` or `awaiting_decision`, and the track is free. A workout that waited on a decision stays countable after it, when judging it again would call it `stale`. */
             can_count: boolean;
             /** @description Whether `recalculate` would judge it again. */
             can_recalculate: boolean;
-        };
-        WorkoutChoice: {
-            /** @description A workout Ninety has recorded. `null` asks Hevy for the workouts Ninety has not judged yet. */
-            workout_id: string | null;
         };
         /** @enum {string} */
         WorkoutHeld: "not_ninety" | "stale" | "partial" | "off_plan" | "missed_reps" | "paused" | "awaiting_decision" | "no_program";
@@ -1431,6 +1514,33 @@ export interface operations {
         };
     };
     delete_session: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Any error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_all_sessions: {
         parameters: {
             query?: never;
             header?: never;
@@ -1987,7 +2097,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["WorkoutChoice"];
+                "application/json": components["schemas"]["RecalculationRequest"];
             };
         };
         responses: {
@@ -2020,7 +2130,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["WorkoutChoice"];
+                "application/json": components["schemas"]["DryRunRequest"];
             };
         };
         responses: {
@@ -2161,33 +2271,6 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Change"];
                 };
-            };
-            /** @description Any error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    disconnect_hevy: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
             /** @description Any error */
             default: {
