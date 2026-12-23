@@ -40,6 +40,7 @@ export function PrivacyScreen() {
           t('privacy.stored.changeLog'),
           t('privacy.stored.proposals'),
           t('privacy.stored.identifiers'),
+          t('privacy.stored.sessions'),
           t('privacy.stored.notifications'),
           t('privacy.stored.pushTokens'),
         ]}
@@ -59,6 +60,7 @@ export function PrivacyScreen() {
       <Body>{t('privacy.retention.lostAccess')}</Body>
       <Body>{t('privacy.retention.sessions')}</Body>
       <Body>{t('privacy.retention.deletion')}</Body>
+      <Body>{t('privacy.retention.hevyListing')}</Body>
       <Body>{t('privacy.retention.routines')}</Body>
       <Callout>{t('privacy.retention.backupsPlaceholder')}</Callout>
 
@@ -74,7 +76,10 @@ export function PrivacyScreen() {
       <SectionHeading>{t('privacy.assistants.heading')}</SectionHeading>
       <Body>{t('privacy.assistants.noModel')}</Body>
       <Body>{t('privacy.assistants.optional')}</Body>
+      <Body>{t('privacy.assistants.dryRun')}</Body>
+      <Body>{t('privacy.assistants.proposals')}</Body>
       <Body>{t('privacy.assistants.writes')}</Body>
+      <Body>{t('privacy.assistants.never')}</Body>
       <Body>{t('privacy.assistants.provider')}</Body>
 
       <TextLink href="/">{t('privacy.homeLink')}</TextLink>

@@ -18,3 +18,7 @@ test('a port that another checkout is served on is refused', async () => {
   const { port } = other.address() as AddressInfo;
   await expect(serveBuild(build, port)).rejects.toThrow(`cannot be served on port ${port}`);
 });
+
+test('a checkout without a web build is told how to make one', async () => {
+  await expect(serveBuild(join(tmpdir(), 'no-such-build'), 0)).rejects.toThrow('no web build');
+});
