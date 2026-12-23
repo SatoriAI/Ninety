@@ -2,6 +2,24 @@
 
 One dated entry per decision: the decision, why, and what was rejected. Newest first.
 
+## 2026-12-23: The REST contract is frozen
+
+`server/openapi.yaml` is the contract the server, the app and the MCP tools are built against; `docs/API.md` explains its flows. A change to an operation, a field or a code is its own pull request with an entry here and the list of tasks it affects. Implementing an operation removes its ID from `server/not_implemented_yet.txt` and changes nothing else in the contract.
+
+What the contract settles:
+
+- **Only `accept_proposal` and `undo_last_change` write to Hevy.** Every change of the program, including creating it, is first a stored proposal; automatic mode is the server accepting the proposal a workout gives. A user's own action always shows its proposal first.
+- **The web app holds a bearer session token**, obtained with a single-use code and a verifier the client keeps; the token never travels in an address. Hevy's OAuth has no PKCE, so the binding is ours. A session lasts 30 days from creation and is not extended; one operation ends every session. Rejected for now: a cookie session, which native builds cannot share; the contract leaves room to add a cookie delivery for the web.
+- **A change stands as soon as Hevy has answered for anything**, and records each routine as written, pending or failed. Nothing is in Hevy that no change records. A routine is owed by the newest change that planned it and is retried by repeating the operation that made that change. A routine that is gone from Hevy is created again.
+- **The change that first creates the folder and the routines cannot be undone**, because the Hevy API has no delete. It always requires a preview and the user's acceptance. Every later change can be undone.
+- **Proposals carry their origin.** A workout's or the user's proposal holds its tracks, one per track; an assistant's holds nothing and goes stale when either of the others proposes for its track. With MCP writes on, an assistant may accept any existing proposal and undo the last change; it may reject only its own. MCP writes and automatic mode are off for a new account.
+- **Demo is an account mode**: a program made from sample training maxes that writes real routines and accepts simulated workouts. The preview without login is the path that touches nothing.
+- **One removal operation.** Disconnecting Hevy and deleting the account are the same act, because Ninety has nothing to keep without Hevy. When Hevy access is lost the account waits 30 days for a new sign-in and is then deleted.
+- **Stored about a workout:** its Hevy ID, when it started, and what Ninety decided. No username and no picture are kept, although Hevy returns both at sign-in.
+- **Paused** means no workout is judged.
+
+Still to verify against the live Hevy API: its answers for a routine or a folder that no longer exists and for the routine limit of a free account, which decide when a routine write ends as failed.
+
 ## 2026-12-23: The engine types are frozen
 
 The types in `engine/src/ninety_engine/` (`weights`, `program`, `prefs`, `state`, `plans`) and the signatures in `core` are the contract the core, the server and the tests are written against. Changing a field, a member or a signature is its own pull request with an entry here. Not a change of shape, and so allowed in ordinary tasks: function bodies, methods and read-only properties on `Weight` for exact arithmetic and for text (each computed weight made through one private constructor that takes a finite, non-negative `Decimal`), validation, an engine-owned JSON codec, and tests.
