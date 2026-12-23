@@ -24,32 +24,1245 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sign-ins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Sign In
+         * @description Start signing in with Hevy and return the address of Hevy's consent page.
+         *
+         *     Hevy is the only way in: an account is created the first time a Hevy user comes back.
+         *     The challenge ties the sign-in to the client that started it, so the code the browser
+         *     returns with is of no use to anyone else.
+         *
+         *     Hevy: no call.
+         *     Errors: 429 `rate_limited`.
+         */
+        post: operations["start_sign_in"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/hevy/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Complete Hevy Authorization
+         * @description Where Hevy sends the browser back. No client calls it; it is in the contract because
+         *     the app depends on what it redirects to.
+         *
+         *     The server exchanges Hevy's code for Hevy tokens, which it encrypts and keeps, and
+         *     redirects to the `return_to` address of the sign-in with `?code=`, a single-use code for
+         *     `create_session` that expires within minutes. When signing in did not work it redirects
+         *     with `?error=` and one `SignInError` slug instead. It always redirects and never answers
+         *     with an error body. A session token is never put in an address.
+         *
+         *     Hevy: exchanges the authorization code; reads and writes nothing else.
+         */
+        get: operations["complete_hevy_authorization"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Session
+         * @description Read the current session.
+         *
+         *     Hevy: no call.
+         *     Errors: 401 `unauthorized`.
+         */
+        get: operations["read_session"];
+        put?: never;
+        /**
+         * Create Session
+         * @description Exchange the code the browser came back with for a session token.
+         *
+         *     The verifier must match the challenge of the sign-in. A code works once.
+         *
+         *     Hevy: no call.
+         *     Errors: 409 `sign_in_expired` (the code is unknown, spent or expired, or the verifier
+         *     does not match), 429 `rate_limited`.
+         */
+        post: operations["create_session"];
+        /**
+         * Delete Session
+         * @description Sign out: end this session. Other sessions, the program and the Hevy connection stay.
+         *
+         *     Hevy: no call.
+         *     Errors: 401 `unauthorized`.
+         */
+        delete: operations["delete_session"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/programs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Programs
+         * @description List the programs on offer with the choices each one gives. Needs no session.
+         *
+         *     Hevy: no call.
+         */
+        get: operations["list_programs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Program
+         * @description Plan one week of a program from training maxes and preferences, with every
+         *     explanation. Needs no session and no Hevy account. Nothing is stored and nothing is
+         *     written anywhere.
+         *
+         *     Hevy: no call.
+         *     Errors: 422 `invalid_request`, 429 `rate_limited`.
+         */
+        post: operations["preview_program"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Settings
+         * @description Read the switches of the account.
+         *
+         *     Hevy: no call.
+         *     Errors: 401 `unauthorized`.
+         */
+        get: operations["read_settings"];
+        /**
+         * Update Settings
+         * @description Replace the switches of the account. They take effect from the next workout and the
+         *     next request; a proposal that is pending stays pending.
+         *
+         *     Hevy: no call.
+         *     Errors: 401 `unauthorized`, 403 `assistant_not_allowed` (an assistant never changes what
+         *     an assistant may do).
+         */
+        put: operations["update_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/program": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Program
+         * @description Read the user's program: where each track stands, every routine as planned with each
+         *     weight and its explanation, and whether Hevy holds that plan yet.
+         *
+         *     Hevy: no call.
+         *     Errors: 401 `unauthorized`, 404 `no_program`.
+         */
+        get: operations["read_program"];
+        put?: never;
+        /**
+         * Propose Program
+         * @description Prepare a program for the user: every track in week 1 of cycle 1, with training maxes
+         *     entered directly or derived by the server from a one-rep max. Without training maxes the
+         *     program is a demo program, made from sample ones.
+         *
+         *     Nothing exists until the proposal is accepted: accepting creates the Ninety folder and
+         *     the routines in Hevy. An account that already has a program gets it replaced, in the same
+         *     routines.
+         *
+         *     Hevy: no call.
+         *     Errors: 401 `unauthorized`, 409 `proposal_pending`, 422 `invalid_request`.
+         */
+        post: operations["propose_program"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/program/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Propose Preferences
+         * @description Prepare a change of preferences. Every routine is planned again for its track's
+         *     current week; no position changes.
+         *
+         *     A bar in another unit changes the unit: every training max is converted, with its line,
+         *     and the plates are sent in the new unit, chosen again and not converted. A change that
+         *     alters no routine is still a proposal, with no routine in its effect.
+         *
+         *     Hevy: no call.
+         *     Errors: 401 `unauthorized`, 404 `no_program`, 409 `proposal_pending`,
+         *     422 `invalid_request`.
+         */
+        post: operations["propose_preferences"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/program/tracks/{track}/training-max": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Propose Training Max
+         * @description Prepare a new training max for one track, entered directly or derived from a one-rep
+         *     max. The track keeps its position and only its routine is planned again.
+         *
+         *     Hevy: no call.
+         *     Errors: 401 `unauthorized`, 404 `no_program`, 404 `not_found` (no such track),
+         *     409 `proposal_pending`, 422 `invalid_request`.
+         */
+        post: operations["propose_training_max"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/program/tracks/{track}/skip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Propose Skip
+         * @description Prepare moving one track to its next week without a workout, recorded as skipped.
+         *
+         *     Hevy: no call.
+         *     Errors: 401 `unauthorized`, 404 `no_program`, 404 `not_found` (no such track),
+         *     409 `proposal_pending`.
+         */
+        post: operations["propose_skip"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Proposals
+         * @description List proposals, newest first.
+         *
+         *     Hevy: no call.
+         *     Errors: 401 `unauthorized`.
+         */
+        get: operations["list_proposals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/proposals/{proposal_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Proposal
+         * @description Read one proposal.
+         *
+         *     Hevy: no call.
+         *     Errors: 401 `unauthorized`, 404 `not_found`.
+         */
+        get: operations["read_proposal"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/proposals/{proposal_id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept Proposal
+         * @description Accept a pending proposal: write its routines to Hevy, move the program and record
+         *     the change. This and `undo_last_change` are the only operations that write to Hevy, and
+         *     this one can only name a proposal that already exists.
+         *
+         *     If Hevy cannot be reached before anything is written, nothing changes and the proposal
+         *     stays pending. If it fails part-way, the change stands and the server finishes the
+         *     routines still `pending`. Accepting a proposal that is already applied changes nothing
+         *     and answers with it.
+         *
+         *     Hevy: writes routines, only ones Ninety created. Creates the folder and the routines
+         *     when the program is new.
+         *     Errors: 401 `unauthorized`, 403 `mcp_writes_off`, 403 `hevy_not_connected`,
+         *     404 `not_found`, 409 `proposal_stale`, 409 `proposal_rejected`,
+         *     409 `hevy_routine_limit`, 503 `hevy_unavailable`.
+         */
+        post: operations["accept_proposal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/proposals/{proposal_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject Proposal
+         * @description Reject a pending proposal. The program stays where it is, and the workout behind it
+         *     is not judged again unless the user asks. Rejecting a proposal that is already rejected
+         *     or stale changes nothing and answers with it.
+         *
+         *     Hevy: no call.
+         *     Errors: 401 `unauthorized`, 404 `not_found`, 409 `proposal_applied`.
+         */
+        post: operations["reject_proposal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workouts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Workouts
+         * @description List what Ninety decided about each workout it was told of, newest first.
+         *
+         *     Hevy: no call.
+         *     Errors: 401 `unauthorized`.
+         */
+        get: operations["list_workouts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workouts/{workout_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Workout
+         * @description Read what Ninety decided about one workout.
+         *
+         *     Hevy: no call.
+         *     Errors: 401 `unauthorized`, 404 `not_found`.
+         */
+        get: operations["read_workout"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workouts/{workout_id}/count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Propose Count Anyway
+         * @description Prepare counting a held workout anyway, with the outcome the user chose. The week is
+         *     then counted by hand: no logged set is stored or quoted.
+         *
+         *     Hevy: no call.
+         *     Errors: 401 `unauthorized`, 404 `no_program`, 404 `not_found`, 409 `workout_closed`
+         *     (`can_count` is false), 409 `proposal_pending`, 422 `invalid_request`.
+         */
+        post: operations["propose_count_anyway"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recalculations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Recalculate
+         * @description Recalculate now: judge workouts without waiting for Hevy to announce them. With a
+         *     workout it judges that one again, which Ninety never does by itself after a rejection or
+         *     an undo. Without one it asks Hevy for the workouts it has not judged.
+         *
+         *     Each workout is handled as if Hevy had just announced it: a workout that moves a track
+         *     gets a proposal, and in automatic mode the server then accepts that proposal.
+         *
+         *     Hevy: reads workouts. In automatic mode the accepted proposals write routines.
+         *     Errors: 401 `unauthorized`, 403 `assistant_not_allowed`, 403 `hevy_not_connected`,
+         *     404 `no_program`, 404 `not_found`, 409 `workout_closed` (`can_recalculate` is false),
+         *     503 `hevy_unavailable`.
+         */
+        post: operations["recalculate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dry-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Dry Run
+         * @description Judge a workout against the program as it stands and return what it would do, without
+         *     storing or writing anything: no workout record, no proposal, no change. A workout that
+         *     was already counted is judged like any other, so it is usually `stale`. Without a workout
+         *     it takes the newest one in Hevy.
+         *
+         *     Hevy: reads one workout.
+         *     Errors: 401 `unauthorized`, 403 `hevy_not_connected`, 404 `no_program`, 404 `not_found`,
+         *     404 `no_workout` (Hevy has none), 503 `hevy_unavailable`.
+         */
+        post: operations["dry_run"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/demo/workouts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Simulate Workout
+         * @description Demo mode: record a workout nobody trained, so that an account with no history can
+         *     walk the whole path. Only a demo program takes one. The server makes the logged sets
+         *     from the track's current plan and handles the workout as if Hevy had announced it, so
+         *     the proposal, the acceptance, the change log and undo are the real ones. No workout is
+         *     created in Hevy.
+         *
+         *     Hevy: no call. In automatic mode the accepted proposal writes a routine.
+         *     Errors: 401 `unauthorized`, 403 `assistant_not_allowed`, 404 `no_program`,
+         *     404 `not_found` (no such track), 409 `not_demo`.
+         */
+        post: operations["simulate_workout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Changes
+         * @description List the change log, newest first: every change with the program and the routines
+         *     before and after, and the calculation.
+         *
+         *     Hevy: no call.
+         *     Errors: 401 `unauthorized`.
+         */
+        get: operations["list_changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/changes/{change_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Change
+         * @description Read one change.
+         *
+         *     Hevy: no call.
+         *     Errors: 401 `unauthorized`, 404 `not_found`.
+         */
+        get: operations["read_change"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/changes/{change_id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo Last Change
+         * @description Undo the last change: put the routines and the program back as its record holds them,
+         *     and return the undo, which is a change itself. The caller names the change it believes
+         *     is the last, so that an undo never lands on a change the user has not seen. The workout
+         *     behind an undone change is not judged again unless the user asks. Every pending proposal
+         *     that touches the same tracks becomes stale.
+         *
+         *     Hevy: writes routines, only ones Ninety created.
+         *     Errors: 401 `unauthorized`, 403 `mcp_writes_off`, 403 `hevy_not_connected`,
+         *     404 `not_found`, 409 `change_not_undoable` (`can_undo` is false),
+         *     503 `hevy_unavailable`.
+         */
+        post: operations["undo_last_change"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hevy/connection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Disconnect Hevy
+         * @description Disconnect Hevy. Ninety has nothing to keep without it, so this removes everything
+         *     stored about the user, exactly as `delete_account` does, and ends every session.
+         *
+         *     Hevy: no call. The routines already written stay in the user's Hevy account.
+         *     Errors: 401 `unauthorized`, 403 `assistant_not_allowed`.
+         */
+        delete: operations["disconnect_hevy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Account
+         * @description Delete the account and everything stored about the user: the Hevy tokens and user
+         *     ID, the program, the proposals, the change log, the workout records, recorded webhook
+         *     requests, every session and every push token. It cannot be undone.
+         *
+         *     Hevy: no call. The routines already written stay in the user's Hevy account.
+         *     Errors: 401 `unauthorized`, 403 `assistant_not_allowed`.
+         */
+        delete: operations["delete_account"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @enum {string} */
+        Actor: "user" | "assistant" | "ninety";
         /**
-         * ErrorBody
-         * @description Every error the API returns.
+         * @description One change Ninety made: the program and the routines before and after, and the
+         *     calculation.
          */
+        Change: {
+            id: string;
+            kind: components["schemas"]["ChangeKind"];
+            /** @description `user` in the app, `assistant` through MCP, `ninety` in automatic mode. */
+            applied_by: components["schemas"]["Actor"];
+            /** Format: date-time */
+            created_at: string;
+            /** @description `null` for an undo. */
+            proposal_id: string | null;
+            workout_id: string | null;
+            effect: components["schemas"]["Effect"];
+            routines: components["schemas"]["RoutineWrite"][];
+            /** @description For an undo: the change it reverted. */
+            undoes: string | null;
+            /** @description The undo that reverted this change. */
+            undone_by: string | null;
+            /** @description True for one change at most: the newest that is not an undo and has not been undone. False for the change that created the routines in Hevy. */
+            can_undo: boolean;
+        };
+        /** @enum {string} */
+        ChangeKind: "workout" | "count_anyway" | "skip" | "training_max" | "preferences" | "program" | "undo";
+        ChangePage: {
+            /** @description Newest first. */
+            items: components["schemas"]["Change"][];
+            /** @description `null` on the last page. */
+            next_cursor: string | null;
+        };
+        CountRequest: {
+            /** @description The track to move. For a workout started from a Ninety routine it is a track of that routine. */
+            track: string;
+            /** @enum {string} */
+            outcome: "complete" | "complete_missed";
+        };
+        /** @description A training max as entered: greater than 0, at most 2 decimal places, not rounded. */
+        DirectTrainingMax: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            method: "direct";
+            weight: components["schemas"]["Weight"];
+        };
+        /**
+         * @description What a workout would do, judged against the program as it stands. Nothing about it is
+         *     stored and it cannot be accepted.
+         */
+        DryRun: {
+            /** Format: date-time */
+            started_at: string;
+            held: components["schemas"]["WorkoutHeld"] | null;
+            effect: components["schemas"]["Effect"];
+        };
+        /**
+         * @description Everything one change does, with the calculation: the verdict on each track that was
+         *     judged, each track and each routine that changes, before and after. A proposal, a change
+         *     and a dry run all carry one. Lists are empty where nothing changes.
+         */
+        Effect: {
+            verdicts: components["schemas"]["Verdict"][];
+            tracks: components["schemas"]["TrackChange"][];
+            preferences: components["schemas"]["PreferencesChange"] | null;
+            /** @description Only the routines to write again. */
+            routines: components["schemas"]["RoutineChange"][];
+        };
+        /** @description Every error the API returns. */
         ErrorBody: {
-            /** Detail */
             detail: string;
-            /** Codes */
             codes: string[];
-            /** Fields */
             fields: {
                 [key: string]: string[];
             };
         };
-        /** Health */
-        Health: {
+        /**
+         * @description Every deliberate code in `ErrorBody.codes`: what a client branches on, never the
+         *     sentence. `codes` itself stays a list of strings, and a client treats a code it does
+         *     not know as the status alone.
+         *
+         *     - `unauthorized` (401): no session, or it ended. The client forgets its token.
+         *     - `not_found` (404): no such thing, or it is somebody else's.
+         *     - `invalid_request` (422): the request is malformed or breaks a rule; `fields` says where.
+         *     - `rate_limited` (429): too many requests; try again later.
+         *     - `internal_error` (500): ours.
+         *     - `sign_in_expired` (409): the sign-in code is unknown, spent or expired, or the verifier
+         *       does not match. Start signing in again.
+         *     - `assistant_not_allowed` (403): the operation is never open to an assistant.
+         *     - `mcp_writes_off` (403): the user switched writes by assistants off.
+         *     - `hevy_not_connected` (403): Hevy no longer accepts the stored tokens. Sign in again.
+         *     - `hevy_unavailable` (503): Hevy did not answer or is limiting requests. Nothing was
+         *       changed; the same request can be sent again.
+         *     - `hevy_routine_limit` (409): Hevy refused a new routine because a free account holds
+         *       four. The proposal stays pending; accept it again after removing a routine in Hevy.
+         *     - `no_program` (404): the account has no program yet.
+         *     - `no_workout` (404): Hevy has no workout to judge.
+         *     - `not_demo` (409): only a demo program takes a simulated workout.
+         *     - `proposal_pending` (409): a track this would change already has a pending proposal.
+         *       Accept or reject that one first.
+         *     - `proposal_stale` (409): the program moved after the proposal was calculated. Ask again.
+         *     - `proposal_rejected` (409): the proposal was rejected and cannot be accepted.
+         *     - `proposal_applied` (409): the proposal was applied and cannot be rejected. Undo its change.
+         *     - `workout_closed` (409): the workout is queued, waits on a proposal or is counted.
+         *     - `change_not_undoable` (409): only the newest change that has not been undone can be
+         *       undone, and never the one that created the routines.
+         * @enum {string}
+         */
+        ErrorCode: "unauthorized" | "not_found" | "invalid_request" | "rate_limited" | "internal_error" | "sign_in_expired" | "assistant_not_allowed" | "mcp_writes_off" | "hevy_not_connected" | "hevy_unavailable" | "hevy_routine_limit" | "no_program" | "no_workout" | "not_demo" | "proposal_pending" | "proposal_stale" | "proposal_rejected" | "proposal_applied" | "workout_closed" | "change_not_undoable";
+        /**
+         * @description A set of several reps. The server estimates the one-rep max and derives the training
+         *     max from it.
+         */
+        EstimatedOneRepMax: {
             /**
-             * Status
-             * @constant
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
              */
+            method: "estimated_1rm";
+            weight: components["schemas"]["Weight"];
+            /** @description At most the program's `estimate_max_reps`. */
+            reps: number;
+        };
+        /** @description A track's next session. */
+        ExercisePlan: {
+            track: string;
+            lift: string;
+            name: string;
+            cycle: number;
+            stage: number;
+            week: number;
+            /** @description With the line of its last change. */
+            training_max: components["schemas"]["Explained"];
+            sets: components["schemas"]["SetPlan"][];
+            /** @description The note pinned to the exercise in Hevy, line by line. */
+            note: string[];
+        };
+        /**
+         * @description A weight and the line that derives it. The engine builds both in one step; no weight a
+         *     client is shown arrives without one.
+         */
+        Explained: {
+            weight: components["schemas"]["Weight"];
+            /** @example TM 95 kg x 85% = 80.75 -> 80 kg */
+            explanation: string;
+        };
+        Health: {
+            /** @constant */
             status: "ok";
         };
+        /** @enum {string} */
+        Held: "not_ninety" | "stale" | "partial" | "off_plan" | "missed_reps";
+        /** @enum {string} */
+        HevyConnection: "connected" | "reconnect_required";
+        /** @enum {string} */
+        HevyWrite: "written" | "pending";
+        NewSession: {
+            /** @description The session token. It is returned here and nowhere else. */
+            token: string;
+            session: components["schemas"]["Session"];
+        };
+        /** @enum {string} */
+        Outcome: "complete" | "complete_missed" | "skipped";
+        /** @description A plate denomination. */
+        Plate: {
+            weight: components["schemas"]["Weight"];
+            /** @description Pairs owned; `null` is as many as needed. A counted number is refused until the rules say what it does (D12). */
+            pairs: number | null;
+        };
+        /**
+         * @description What the user chooses for a program. It is always sent and returned whole. The unit of
+         *     the bar is the user's unit: every plate, and every training max sent beside these
+         *     preferences, is in it.
+         */
+        Preferences: {
+            bar: components["schemas"]["Weight"];
+            plates: components["schemas"]["Plate"][];
+            /** @description Percent of a one-rep max that becomes a training max; one of the program's `tm_ratios`. It is used when a training max is derived, never afterwards. */
+            tm_ratio: number;
+            /** @description One of the program's `supplementals`. */
+            supplemental: string;
+            /** @description Whether warm-up sets are planned. */
+            warmup: boolean;
+            rounding: components["schemas"]["Rounding"];
+        };
+        PreferencesChange: {
+            before: components["schemas"]["Preferences"];
+            after: components["schemas"]["Preferences"];
+        };
+        PreviewRequest: {
+            program: string;
+            preferences: components["schemas"]["Preferences"];
+            /** @description One entry per track of the program, keyed by track slug. `null` takes the program's sample training maxes. */
+            training_maxes: {
+                [key: string]: components["schemas"]["DirectTrainingMax"] | components["schemas"]["TestedOneRepMax"] | components["schemas"]["EstimatedOneRepMax"];
+            } | null;
+            /** @description The week of the first cycle every track is planned in. */
+            week: number;
+        };
+        /** @description The user's program. */
+        Program: {
+            program: string;
+            revision: number;
+            /** @description True for a program made from sample training maxes. Only such a program takes simulated workouts. */
+            demo: boolean;
+            preferences: components["schemas"]["Preferences"];
+            standing: components["schemas"]["ProgramStanding"];
+            /** @description The session of the track furthest behind. */
+            next_session: string;
+            tracks: components["schemas"]["ProgramTrack"][];
+            /** @description In day order. */
+            routines: components["schemas"]["ProgramRoutine"][];
+        };
+        /**
+         * @description A program a user can choose, with every choice it offers. In each list of choices the
+         *     first entry is the default.
+         */
+        ProgramOffer: {
+            program: string;
+            /** @description The revision of the definition plans are made from. */
+            revision: number;
+            tracks: components["schemas"]["TrackOffer"][];
+            /** @description In day order. */
+            sessions: components["schemas"]["SessionOffer"][];
+            /** @description Percent of a one-rep max. */
+            tm_ratios: number[];
+            supplementals: string[];
+            /** @description `always` refuses preferences that turn the warm-up off. */
+            warmup: components["schemas"]["WarmupRule"];
+            roundings: components["schemas"]["Rounding"][];
+            /** @description The most reps an estimated one-rep max accepts; `null` is any number. */
+            estimate_max_reps: number | null;
+            /** @description The preferences a new user starts from, one entry per unit. A client copies the entry of the chosen unit and changes what the user changes. */
+            defaults: components["schemas"]["Preferences"][];
+        };
+        ProgramOfferPage: {
+            items: components["schemas"]["ProgramOffer"][];
+            /** @description `null` on the last page. */
+            next_cursor: string | null;
+        };
+        /** @description A planned week. Nothing about it is stored. */
+        ProgramPreview: {
+            program: string;
+            revision: number;
+            preferences: components["schemas"]["Preferences"];
+            tracks: components["schemas"]["TrackPosition"][];
+            /** @description In day order. */
+            routines: components["schemas"]["RoutinePlan"][];
+        };
+        ProgramRequest: {
+            program: string;
+            preferences: components["schemas"]["Preferences"];
+            /** @description One entry per track of the program, keyed by track slug. `null` takes the program's sample training maxes. */
+            training_maxes: {
+                [key: string]: components["schemas"]["DirectTrainingMax"] | components["schemas"]["TestedOneRepMax"] | components["schemas"]["EstimatedOneRepMax"];
+            } | null;
+        };
+        /** @description A routine of the user's program: the plan, and whether Hevy holds it yet. */
+        ProgramRoutine: {
+            session: string;
+            name: string;
+            exercises: components["schemas"]["ExercisePlan"][];
+            /** @description `written`: Hevy holds this plan. `pending`: the change was accepted and the server is still writing it. */
+            hevy: components["schemas"]["HevyWrite"];
+            /** @description When Hevy last took a plan for it. */
+            written_at: string | null;
+        };
+        /**
+         * @description One position for the whole program, for display only: that of the track furthest
+         *     behind. `Cycle 1, week 1: 3 of 4 lifts done`.
+         */
+        ProgramStanding: {
+            cycle: number;
+            week: number;
+            tracks_ahead: number;
+            tracks: number;
+        };
+        /** @description A track of the user's program. */
+        ProgramTrack: {
+            track: string;
+            lift: string;
+            name: string;
+            /** @description With the line of its last change. */
+            training_max: components["schemas"]["Explained"];
+            /** @description Counts from 1. */
+            cycle: number;
+            /** @description Counts from 1. A program with one set scheme has one stage. */
+            stage: number;
+            /** @description Counts from 1. One session of the track, not a calendar week. */
+            week: number;
+            results: components["schemas"]["WeekResult"][];
+            /** @description The proposal waiting for a decision on this track. Until it is decided the track cannot be proposed for again and its workouts are held. */
+            pending_proposal_id: string | null;
+        };
+        /**
+         * @description A change that has been calculated and not yet made. Accepting it is the only way a
+         *     plan reaches Hevy.
+         */
+        Proposal: {
+            id: string;
+            /** @description `stale` when the program moved under it: it can no longer be accepted. */
+            status: components["schemas"]["ProposalStatus"];
+            origin: components["schemas"]["ProposalOrigin"];
+            /** @description `user` in the app, `assistant` through MCP, `ninety` after a workout. */
+            prepared_by: components["schemas"]["Actor"];
+            /** Format: date-time */
+            created_at: string;
+            decided_at: string | null;
+            /** @description The workout it was calculated from. */
+            workout_id: string | null;
+            /** @description The change it became, once applied. */
+            change_id: string | null;
+            effect: components["schemas"]["Effect"];
+        };
+        /** @enum {string} */
+        ProposalOrigin: "workout" | "count_anyway" | "skip" | "training_max" | "preferences" | "program";
+        ProposalPage: {
+            /** @description Newest first. */
+            items: components["schemas"]["Proposal"][];
+            /** @description `null` on the last page. */
+            next_cursor: string | null;
+        };
+        /** @enum {string} */
+        ProposalStatus: "pending" | "applied" | "rejected" | "stale";
+        /** @description A logged set that an explanation quotes. */
+        QuotedSet: {
+            /** @description The main set it was matched to, counted from 1. */
+            position: number;
+            /** @description As logged, quoted in the user's unit. */
+            weight: components["schemas"]["Weight"];
+            reps: number;
+            prescribed_reps: number;
+        };
+        Recalculation: {
+            /** @description Every workout that was judged, oldest first. Empty when Hevy had none. */
+            workouts: components["schemas"]["Workout"][];
+        };
+        /** @enum {string} */
+        ReturnTo: "web";
+        /** @enum {string} */
+        Rounding: "nearest_ties_down" | "nearest_ties_up" | "down";
+        /**
+         * @description A routine before and after. `before` is the plan Ninety last wrote to Hevy, as Ninety
+         *     stored it, not the routine read back: Hevy copies a finished workout's values into its
+         *     routine.
+         */
+        RoutineChange: {
+            session: string;
+            name: string;
+            /** @description `null` when the routine is created. */
+            before: components["schemas"]["RoutinePlan"] | null;
+            after: components["schemas"]["RoutinePlan"];
+        };
+        /** @description One routine as planned: every weight with its explanation. */
+        RoutinePlan: {
+            session: string;
+            name: string;
+            exercises: components["schemas"]["ExercisePlan"][];
+        };
+        /** @description One routine of a change, as sent to Hevy. */
+        RoutineWrite: {
+            session: string;
+            hevy: components["schemas"]["HevyWrite"];
+            written_at: string | null;
+            /** @description True when the routine in Hevy no longer held what Ninety had written (Hevy copies a finished workout's values into it, and a user can edit it). An undo restores what it held. `null` until it is written. */
+            differed: boolean | null;
+        };
+        /** @description The signed-in account, as much as a client needs to choose its first screen. */
+        Session: {
+            /** Format: date-time */
+            expires_at: string;
+            /** @description `reconnect_required` when Hevy no longer accepts the stored tokens. What Ninety holds can still be read; signing in again restores the connection. */
+            hevy: components["schemas"]["HevyConnection"];
+            /** @description The program the account runs; `null` before one. */
+            program: string | null;
+        };
+        /** @description One routine of a program and the tracks trained in it, in order. */
+        SessionOffer: {
+            session: string;
+            name: string;
+            tracks: string[];
+        };
+        SessionRequest: {
+            /** @description The `code` the browser came back with. It works once. */
+            code: string;
+            /** @description The string whose digest was sent to `start_sign_in`. */
+            verifier: string;
+        };
+        /** @description One set. */
+        SetPlan: {
+            role: components["schemas"]["SetRole"];
+            /** @description Rounded to a loadable weight, in the user's unit. */
+            load: components["schemas"]["Explained"];
+            /** @description Percent of the training max, as named in the explanation. */
+            percent: number;
+            /** @description A minimum when `amrap` is true. */
+            reps: number;
+            amrap: boolean;
+        };
+        /** @enum {string} */
+        SetRole: "warmup" | "main" | "supplemental";
+        /** @description Switches of the account. None of them is a change to Hevy, so none is a proposal. */
+        Settings: {
+            /** @description When true the server accepts the proposal a workout gives, without asking. Each such write is in the change log with its calculation and can be undone. */
+            automatic: boolean;
+            /** @description When false an assistant can read and prepare proposals, and cannot accept one or undo a change. */
+            mcp_writes: boolean;
+            /** @description When true no workout is judged: it is recorded as held with `paused`, and can be recalculated afterwards. */
+            paused: boolean;
+        };
+        SignIn: {
+            /** @description Hevy's consent page for this sign-in. The client sends the browser there. */
+            authorize_url: string;
+            /**
+             * Format: date-time
+             * @description After this the sign-in cannot be completed.
+             */
+            expires_at: string;
+        };
+        /**
+         * @description Why signing in did not work, as the `error` the browser returns to the app with.
+         *
+         *     - `access_denied`: the user declined on Hevy's consent page.
+         *     - `sign_in_expired`: the sign-in is unknown or took too long. Start again.
+         *     - `hevy_unavailable`: Hevy did not answer. Start again later.
+         *     - `sign_in_failed`: Hevy refused the exchange.
+         * @enum {string}
+         */
+        SignInError: "access_denied" | "sign_in_expired" | "hevy_unavailable" | "sign_in_failed";
+        SignInRequest: {
+            /** @description The SHA-256 digest of the verifier, in base64url without padding. The verifier is a random string the client makes for this sign-in and keeps to itself. */
+            challenge: string;
+            /** @description Where the browser is sent after Hevy. A slug and never a URL: the server holds the address of each. `web` is the app's `/sign-in/return`. */
+            return_to: components["schemas"]["ReturnTo"];
+        };
+        /** @enum {string} */
+        SimulatedResult: "as_planned" | "missed_reps" | "partial";
+        SimulationRequest: {
+            track: string;
+            /** @description `as_planned`: every main set with its prescribed reps. `missed_reps`: the last main set one rep short. `partial`: the last main set left out. */
+            result: components["schemas"]["SimulatedResult"];
+        };
+        /** @description A one-rep max that was lifted. The server derives the training max from it. */
+        TestedOneRepMax: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            method: "tested_1rm";
+            weight: components["schemas"]["Weight"];
+        };
+        /**
+         * @description A track before and after. The line on the training max in `after` is the calculation
+         *     of its change.
+         */
+        TrackChange: {
+            track: string;
+            /** @description `null` when the track is new. */
+            before: components["schemas"]["TrackPosition"] | null;
+            after: components["schemas"]["TrackPosition"];
+        };
+        /** @description One progression of a program: a lift with its own training max and position. */
+        TrackOffer: {
+            track: string;
+            /** @description Names the exercise. A lift trained two ways is two tracks. */
+            lift: string;
+            name: string;
+        };
+        /** @description Where a track stands: its training max and the session it does next. */
+        TrackPosition: {
+            track: string;
+            lift: string;
+            name: string;
+            /** @description With the line of its last change. */
+            training_max: components["schemas"]["Explained"];
+            /** @description Counts from 1. */
+            cycle: number;
+            /** @description Counts from 1. A program with one set scheme has one stage. */
+            stage: number;
+            /** @description Counts from 1. One session of the track, not a calendar week. */
+            week: number;
+        };
+        /** @enum {string} */
+        Unit: "kg" | "lb";
+        /** @description What happened to one track: exactly one of `outcome` (it moved) and `held` is set. */
+        Verdict: {
+            track: string;
+            outcome: components["schemas"]["Outcome"] | null;
+            held: components["schemas"]["Held"] | null;
+            /**
+             * @description The line for a held track that has one.
+             * @example 2 of 3 main sets logged: bench press stays in week 1
+             */
+            explanation: string | null;
+        };
+        /** @enum {string} */
+        WarmupRule: "always" | "default_on" | "default_off";
+        /** @description A judged week the track has left in this cycle. */
+        WeekResult: {
+            week: number;
+            outcome: components["schemas"]["Outcome"];
+            /** @description The AMRAP set, where one was logged. */
+            amrap: components["schemas"]["QuotedSet"] | null;
+            /** @description The first set short of its reps. */
+            missed: components["schemas"]["QuotedSet"] | null;
+        };
+        /**
+         * @description An exact weight. The amount is a decimal string and never a number, so that no client
+         *     and no JSON parser can round it. A client prints it and never calculates with it.
+         */
+        Weight: {
+            /**
+             * @description Plain digits with an optional fraction: no sign and no exponent.
+             * @example 82.5
+             */
+            amount: string;
+            unit: components["schemas"]["Unit"];
+        };
+        /**
+         * @description What Ninety decided about one finished workout. The workout itself stays in Hevy:
+         *     this holds no exercise and no set.
+         */
+        Workout: {
+            /** @description Ninety's own ID, not Hevy's. */
+            id: string;
+            source: components["schemas"]["WorkoutSource"];
+            /** Format: date-time */
+            started_at: string;
+            /** Format: date-time */
+            received_at: string;
+            /** @description `queued`: not judged yet. `held`: it moved no track. `proposed`: its proposal waits. `counted`: its proposal was applied. `rejected`, `undone`: its proposal was rejected, its change undone. `failed`: it could not be read from Hevy. */
+            status: components["schemas"]["WorkoutStatus"];
+            /** @description Why it moved no track. The engine's reasons, and the server's: `paused`, `awaiting_decision` (its track has a pending proposal) and `no_program`. */
+            held: components["schemas"]["WorkoutHeld"] | null;
+            /** @description One per track that was judged. */
+            verdicts: components["schemas"]["Verdict"][];
+            proposal_id: string | null;
+            /** @description Whether `propose_count_anyway` would take it. */
+            can_count: boolean;
+            /** @description Whether `recalculate` would judge it again. */
+            can_recalculate: boolean;
+        };
+        WorkoutChoice: {
+            /** @description A workout Ninety has recorded. `null` asks Hevy for the workouts Ninety has not judged yet. */
+            workout_id: string | null;
+        };
+        /** @enum {string} */
+        WorkoutHeld: "not_ninety" | "stale" | "partial" | "off_plan" | "missed_reps" | "paused" | "awaiting_decision" | "no_program";
+        WorkoutPage: {
+            /** @description Newest first. */
+            items: components["schemas"]["Workout"][];
+            /** @description `null` on the last page. */
+            next_cursor: string | null;
+        };
+        /** @enum {string} */
+        WorkoutSource: "hevy" | "demo";
+        /** @enum {string} */
+        WorkoutStatus: "queued" | "held" | "proposed" | "counted" | "rejected" | "undone" | "failed";
     };
     responses: never;
     parameters: never;
@@ -76,6 +1289,932 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Health"];
                 };
+            };
+            /** @description Any error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    start_sign_in: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignInRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignIn"];
+                };
+            };
+            /** @description Any error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    complete_hevy_authorization: {
+        parameters: {
+            query?: {
+                /** @description Hevy's authorization code. */
+                code?: string | null;
+                /** @description Names the sign-in it belongs to. */
+                state?: string | null;
+                /** @description `access_denied` when declined. */
+                error?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            303: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Any error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    read_session: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            /** @description Any error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    create_session: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SessionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewSession"];
+                };
+            };
+            /** @description Any error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_session: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Any error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_programs: {
+        parameters: {
+            query?: {
+                /** @description `next_cursor` of the page before; absent for the first page. */
+                cursor?: string | null;
+                /** @description The most items to return. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgramOfferPage"];
+                };
+            };
+            /** @description Any error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    preview_program: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgramPreview"];
+                };
+            };
+            /** @description Any error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    read_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Settings"];
+                };
+            };
+            /** @description Any error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    update_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Settings"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Settings"];
+                };
+            };
+            /** @description Any error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    read_program: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Program"];
+                };
+            };
+            /** @description Any error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    propose_program: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProgramRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Proposal"];
+                };
+            };
+            /** @description Any error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    propose_preferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Preferences"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Proposal"];
+                };
+            };
+            /** @description Any error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    propose_training_max: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                track: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DirectTrainingMax"] | components["schemas"]["TestedOneRepMax"] | components["schemas"]["EstimatedOneRepMax"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Proposal"];
+                };
+            };
+            /** @description Any error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    propose_skip: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                track: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Proposal"];
+                };
+            };
+            /** @description Any error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_proposals: {
+        parameters: {
+            query?: {
+                /** @description Only proposals in this status. */
+                status?: components["schemas"]["ProposalStatus"] | null;
+                /** @description `next_cursor` of the page before; absent for the first page. */
+                cursor?: string | null;
+                /** @description The most items to return. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProposalPage"];
+                };
+            };
+            /** @description Any error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    read_proposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Proposal"];
+                };
+            };
+            /** @description Any error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    accept_proposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Proposal"];
+                };
+            };
+            /** @description Any error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    reject_proposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Proposal"];
+                };
+            };
+            /** @description Any error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_workouts: {
+        parameters: {
+            query?: {
+                /** @description Only workouts in this status. */
+                status?: components["schemas"]["WorkoutStatus"] | null;
+                /** @description `next_cursor` of the page before; absent for the first page. */
+                cursor?: string | null;
+                /** @description The most items to return. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkoutPage"];
+                };
+            };
+            /** @description Any error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    read_workout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workout_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workout"];
+                };
+            };
+            /** @description Any error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    propose_count_anyway: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workout_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CountRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Proposal"];
+                };
+            };
+            /** @description Any error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    recalculate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkoutChoice"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Recalculation"];
+                };
+            };
+            /** @description Any error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    dry_run: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkoutChoice"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DryRun"];
+                };
+            };
+            /** @description Any error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    simulate_workout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SimulationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workout"];
+                };
+            };
+            /** @description Any error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_changes: {
+        parameters: {
+            query?: {
+                /** @description `next_cursor` of the page before; absent for the first page. */
+                cursor?: string | null;
+                /** @description The most items to return. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangePage"];
+                };
+            };
+            /** @description Any error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    read_change: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                change_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Change"];
+                };
+            };
+            /** @description Any error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    undo_last_change: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                change_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Change"];
+                };
+            };
+            /** @description Any error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    disconnect_hevy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Any error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_account: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Any error */
             default: {
