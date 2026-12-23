@@ -166,7 +166,7 @@ A manual TM change affects one lift. It takes effect in the lift's current week 
 Inputs are one bar weight `B`, used for all four lifts, and a list of plate denominations. A weight is loadable if it equals `B` plus twice the sum of any plates from the list, with repetition allowed.
 
 - The bar and every plate weigh more than 0 and have at most 2 decimal places, in either unit.
-- There are at most 12 plate sizes.
+- There are at most 12 plate sizes, and a plate weighs at most 100 in either unit. Together with the 2 decimal places this bounds the work of finding a loadable weight.
 - A plate with a counted number of pairs is refused until option (b) of D12 is specified.
 
 When every denomination is a multiple of the smallest one, `p`, this is simply `B + k x step`, where `step = 2 x p` and `k = 0, 1, 2, ...`. This holds for both default sets:
