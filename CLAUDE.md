@@ -50,15 +50,20 @@ Run from the repository root. `make check` is the whole gate; it needs `make ins
 
 | Command | What it does |
 | --- | --- |
-| `make install` | Installs `engine/` and `server/` from their lock files, fetches gitleaks, creates `.env` if it is missing |
+| `make install` | Installs `engine/`, `server/` and `app/` from their lock files, fetches gitleaks, creates `.env` if it is missing |
 | `make hooks` | Installs the pre-commit hook: secrets, lint, engine tests |
 | `make db` | Starts Postgres 17 on port 5445 |
 | `make migrate` | Applies migrations |
 | `make dev` | Runs the API on port 8810 with reload |
-| `make lint` | Ruff and mypy |
+| `make lint` | Ruff and mypy; oxlint, Prettier and `tsc` for `app/` |
 | `make test-engine`, `make test-server` | Tests; the server tests need Postgres |
 | `make secrets`, `make contract-check`, `make migrations-check` | The other gate steps |
-| `make worker`, `make client`, `make test-app` | Placeholders until the worker and the app exist |
+| `make client` | Regenerates `app/src/api/schema.d.ts` from `server/openapi.yaml` |
+| `make build-web` | Exports the web app to `app/dist` against `EXPO_PUBLIC_API_URL` |
+| `make test-app` | App logic tests, then the web build |
+| `make worker` | Placeholder until the worker exists |
+
+In `app/`: `npm start` runs the app in a browser with reload, `npm run format` applies Prettier.
 
 New migration: `uv run --project server alembic -c server/alembic.ini revision --autogenerate --rev-id 0002 -m "add accounts"`.
 

@@ -9,8 +9,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # A run on main has a group of its own, so nothing replaces it, running or queued.
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   secrets:
@@ -30,7 +31,13 @@ jobs:
         with: {persist-credentials: false}
       - &uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with: {version: 0.11.32}
+        with: {version: 0.11.32, cache-suffix: server}
+      - &node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: app/package.json
+          cache: npm
+          cache-dependency-path: app/package-lock.json
       - run: make lint
 
   engine:
@@ -38,7 +45,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - *checkout
-      - *uv
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with: {version: 0.11.32, cache-suffix: engine}
       - run: make test-engine
 
   contract:
@@ -47,6 +55,7 @@ jobs:
     steps:
       - *checkout
       - *uv
+      - *node
       - run: make .env contract-check
 
   server:
@@ -63,3 +72,11 @@ jobs:
       - *uv
       - run: make .env migrations-check
       - run: make test-server
+
+  app:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - *node
+      - run: make test-app
