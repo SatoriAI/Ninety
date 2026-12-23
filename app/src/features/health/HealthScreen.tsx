@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import { errText } from '@/api/errors';
 import { healthQuery } from '@/api/queries';
-import { Body, ErrorNote, Heading, Screen } from '@/components/ui';
+import { Body, ErrorNote, Heading, Screen, TextLink } from '@/components/ui';
 import { t } from '@/i18n/t';
 import { gate } from '@/lib/gate';
 
@@ -11,6 +11,7 @@ export function HealthScreen() {
     <Screen>
       <Heading>{t('health.heading')}</Heading>
       <HealthStatus />
+      <TextLink href="/privacy">{t('health.privacyLink')}</TextLink>
     </Screen>
   );
 }
