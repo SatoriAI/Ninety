@@ -1,4 +1,4 @@
-.PHONY: install db migrate dev worker client hooks check
+.PHONY: install db migrate dev worker client hooks check docker-build
 .PHONY: secrets lint test-engine contract-check migrations-check test-server build-web test-app
 
 # Run from the repository root, because `server/` is itself the package.
@@ -90,5 +90,9 @@ test-app: $(APP_INSTALLED)
 	cd app && npm test
 	$(MAKE) build-web
 	cd app && npm run test:browser
+
+# What the host builds: the API and the web app in one image.
+docker-build:
+	docker build --tag ninety .
 
 check: secrets lint test-engine contract-check migrations-check test-server test-app
