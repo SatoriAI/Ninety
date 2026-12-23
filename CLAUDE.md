@@ -60,7 +60,7 @@ Run from the repository root. `make check` is the whole gate; it needs `make ins
 | `make secrets`, `make contract-check`, `make migrations-check` | The other gate steps |
 | `make client` | Regenerates `app/src/api/schema.d.ts` from `server/openapi.yaml` |
 | `make build-web` | Exports the web app to `app/dist` against `EXPO_PUBLIC_API_URL` |
-| `make test-app` | App logic tests, then the web build |
+| `make test-app` | App logic tests, the web build, then browser tests on that build. Needs Chromium: run `npx playwright install chromium` in `app/` once, or set `PLAYWRIGHT_CHROMIUM_PATH` to a browser that is already installed |
 | `make worker` | Placeholder until the worker exists |
 
 In `app/`: `npm start` runs the app in a browser with reload, `npm run format` applies Prettier.
