@@ -36,6 +36,8 @@ Uzupełniona 23.12 z odpowiedzi Dawida: testu technicznego nie było; Hevy Pro j
 | - | `docs/RULES-531.md` (szkic, 426 linii, 21 decyzji D1-D21 czeka na Dawida) | A | Opus | gotowy, commit lokalny na `main` |
 | 001 | Szkielet repo i bramka `make check` | B/C | Opus | **scalone** 23.12, PR #1, `Review 1/3: APPROVED`, commit 99c3df3. CI na samym #1 nie było (workflow jest w #2); kod przeszedł CI jako część #2 |
 | 001b | CI, szablon PR, Dependabot, Commands | B | Opus | **scalone** 23.12, PR #2, `Review 2/3: APPROVED`, CI zielone na 9aee664 (5 zadań) |
+| 002 | Poprawki z review szkieletu (`briefs/002-skeleton-fixes.md`) | C | Opus | w toku, gałąź `task/002-skeleton-fixes` |
+| 003 | Szkielet Expo w przeglądarce + zadanie `app` w CI (`briefs/003-app-skeleton.md`) | D | Opus | w toku, gałąź `task/003-app-skeleton` |
 
 `docs/CONVENTIONS.md` i `docs/DECISIONS.md` napisane przez CTO, commit lokalny na `main`.
 
@@ -60,7 +62,7 @@ Brak.
 
 ## Licznik Fable
 
-Zadania zlecone: 4 (001 podzielone na 001 i 001b przez wykonawcę). Na Fable: 0.
+Zadania zlecone: 6. Na Fable: 0.
 
 ## Następne trzy kroki
 
