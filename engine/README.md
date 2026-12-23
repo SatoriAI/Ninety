@@ -43,6 +43,18 @@ CYCLE = Stage(
 
 `_loading` adds the warm-up and the supplemental variants to a week. `judged=False` is the deload: it has no say in the progression.
 
+## Planning
+
+`initial_state(program, training_maxes, opened_at)` puts every track in cycle 1, week 1. `plan(program, state, prefs)` then gives one `RoutinePlan` per session, in program order, with each track at its own position:
+
+- **Sets** in the order they are trained: warm-up if the preference is on, main, then the chosen supplemental variant. A week that does not list the variant, such as the deload, has none.
+- **Weights** rounded once, each with its line: `TM 95 kg x 85% = 80.75 -> 80 kg`.
+- **Note**, one line per entry: the position, the training max's own line in week 1, one line per main set, `Last set 5+ (AMRAP)`, one line for the supplemental weight. Warm-up lines are on the sets only.
+
+`plan` raises `ValueError` for anything a validator reports, for a state in another unit than the preferences, for a plate with a counted number of pairs, and for a note line over 80 characters, which takes weights no person lifts. It never cuts a line.
+
+`planning.py` builds the sets and `explaining.py` writes the text.
+
 ## Adding a program
 
 1. Write its rules in `docs/RULES-<program>.md`.
