@@ -15,9 +15,11 @@ export function ReturnScreen() {
   const { mutate, error, isSuccess } = useFinishSignIn();
   useEffect(() => mutate(), [mutate]);
 
-  const reason = error instanceof NotReturnedError ? error.messageKey : null;
-  // Nothing was asked of the API, so the session there was still stands.
-  if (isSuccess || (signedIn && reason)) return <Redirect href="/" />;
+  const notReturned = error instanceof NotReturnedError ? error : null;
+  // Nothing was asked of the API, so the session there was still stands. The home page says why.
+  if (signedIn && notReturned?.reason)
+    return <Redirect href={{ pathname: '/', params: { sign_in_error: notReturned.reason } }} />;
+  if (isSuccess || (signedIn && notReturned)) return <Redirect href="/" />;
   if (!error) {
     return (
       <Screen>
@@ -28,7 +30,7 @@ export function ReturnScreen() {
   return (
     <Screen>
       <Heading>{t('signInReturn.heading')}</Heading>
-      <ErrorNote>{reason ? t(reason) : errText(error, t)}</ErrorNote>
+      <ErrorNote>{notReturned ? t(notReturned.messageKey) : errText(error, t)}</ErrorNote>
       <ContinueWithHevy />
     </Screen>
   );

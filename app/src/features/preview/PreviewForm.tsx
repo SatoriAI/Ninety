@@ -1,4 +1,4 @@
-import { useRef, useState, type ComponentRef } from 'react';
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import type { components } from '@/api/schema';
@@ -37,12 +37,14 @@ import { weekName } from './weekName';
 
 type ProgramPreview = components['schemas']['ProgramPreview'];
 
+/** What asked for the plan: one of the buttons, or another unit or week. */
+type Asker = 'samples' | 'choice' | 'submit';
+
 export function PreviewForm({ offer }: { offer: Offer }) {
   const preview = usePreview();
-  const status = useRef<ComponentRef<typeof View>>(null);
   const [draft, setDraft] = useState<Draft>({ unit: 'kg', week: 1, lifts: {} });
   const [problems, setProblems] = useState<Problems>({});
-  const [askedForSamples, setAskedForSamples] = useState(false);
+  const [asker, setAsker] = useState<Asker>('submit');
   const tracks = offer.tracks.map(({ track }) => track);
   const preferences = preferencesOf(offer, draft.unit);
   const refusal = <Refusal problems={problems} error={preview.error} />;
@@ -54,36 +56,48 @@ export function PreviewForm({ offer }: { offer: Offer }) {
     preview.reset();
   }
 
+  /** Another unit or week. It asks again where there is a plan, or an answer is on its way. */
+  function choose(next: Draft, field: string) {
+    change(next, field);
+    if (preview.isPending && preview.variables.training_maxes === null)
+      askForSamples(next, 'choice');
+    else if (preview.isPending || preview.data) askForTyped(next, 'choice');
+  }
+
   function ask(request: PreviewRequest, onSuccess?: (plan: ProgramPreview) => void) {
     setProblems({});
     const onError = (error: Error) => setProblems(problemsOf(error, tracks));
     preview.mutate(request, { onSuccess, onError });
   }
 
-  function submit() {
-    if (preview.isPending) return;
-    setAskedForSamples(false);
-    const read = readDraft(offer, draft, t);
+  function askForTyped(typed: Draft, by: Asker) {
+    setAsker(by);
+    const read = readDraft(offer, typed, t);
     if ('problems' in read) setProblems(read.problems);
     else ask(read.request);
   }
 
-  function fillWithSamples() {
-    setAskedForSamples(true);
-    ask(sampleRequest(offer, draft), (plan) => {
-      setDraft(withTrainingMaxesOf(draft, plan));
-      // The plan stands below the four lifts, out of sight of the button.
-      status.current?.focus();
-    });
+  function askForSamples(chosen: Draft, by: Asker) {
+    setAsker(by);
+    ask(sampleRequest(offer, chosen), (plan) => setDraft(withTrainingMaxesOf(chosen, plan)));
+  }
+
+  function submit() {
+    if (!preview.isPending) askForTyped(draft, 'submit');
   }
 
   return (
     <>
+      <Body>{t('preview.samplesHint')}</Body>
+      <Button disabled={preview.isPending} onPress={() => askForSamples(draft, 'samples')}>
+        {t('preview.useSamples')}
+      </Button>
+      {asker === 'samples' && refusal}
       <Choice
         label={t('preview.unit')}
         options={offer.defaults.map(({ bar }) => ({ value: bar.unit, label: bar.unit }))}
         value={draft.unit}
-        onChange={(unit) => change({ ...draft, unit }, FIELD.unit)}
+        onChange={(unit) => choose({ ...draft, unit }, FIELD.unit)}
         problems={problems[FIELD.unit]}
       />
       <Body>{t('preview.unitHint')}</Body>
@@ -91,9 +105,10 @@ export function PreviewForm({ offer }: { offer: Offer }) {
         label={t('preview.weekLabel')}
         options={offer.weeks.map((week) => ({ value: week.week, label: weekName(week) }))}
         value={draft.week}
-        onChange={(week) => change({ ...draft, week }, FIELD.week)}
+        onChange={(week) => choose({ ...draft, week }, FIELD.week)}
         problems={problems[FIELD.week]}
       />
+      {asker === 'choice' && refusal}
       <Body>
         {t('preview.defaults', {
           bar: formatWeight(preferences.bar),
@@ -103,11 +118,6 @@ export function PreviewForm({ offer }: { offer: Offer }) {
       </Body>
 
       <SectionHeading>{t('preview.liftsHeading')}</SectionHeading>
-      <Body>{t('preview.samplesHint')}</Body>
-      <Button disabled={preview.isPending} onPress={fillWithSamples}>
-        {t('preview.useSamples')}
-      </Button>
-      {askedForSamples && refusal}
       <Body>{t('preview.liftsHint')}</Body>
       <Body>{t('preview.trainingMaxHint')}</Body>
       <View style={styles.lifts}>
@@ -130,12 +140,12 @@ export function PreviewForm({ offer }: { offer: Offer }) {
       <Button disabled={preview.isPending} onPress={submit}>
         {t('preview.submit')}
       </Button>
-      {!askedForSamples && refusal}
+      {asker === 'submit' && refusal}
       <Plan
         plan={preview.data}
         pending={preview.isPending}
         failed={preview.isError || Object.keys(problems).length > 0}
-        statusRef={status}
+        leads={asker !== 'choice'}
       />
     </>
   );
@@ -185,7 +195,7 @@ function Lift(props: LiftProps) {
   );
 }
 
-/** Beside the buttons: that something above is wrong, or why there is no answer at all. */
+/** Beside what asked: that something in the form is wrong, or why there is no answer at all. */
 function Refusal({ problems, error }: { problems: Problems; error: Error | null }) {
   if (Object.keys(problems).length === 0)
     return error && <ErrorNote>{errText(error, t)}</ErrorNote>;

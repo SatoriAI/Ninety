@@ -75,6 +75,36 @@ for (const [slug, message] of [
   });
 }
 
+for (const [how, reason, comeBack] of [
+  [
+    'declines',
+    t('signInReturn.accessDenied'),
+    async (page: Page) => {
+      const data = { challenge: 'c'.repeat(43), return_to: 'web' };
+      const started = await page.request.post('/api/v1/sign-ins', { data });
+      await page.goto((await started.json()).authorize_url);
+      await page.getByRole('link', { name: 'Deny' }).tap();
+    },
+  ],
+  [
+    'comes back when Hevy did not answer',
+    t('signInReturn.hevyUnavailable'),
+    (page: Page) => page.goto(`${RETURN_PATH}#error=hevy_unavailable`),
+  ],
+] as const) {
+  test(`a signed-in person who ${how} reads at home that nothing changed`, async ({ page }) => {
+    await goToConsent(page);
+    await approve(page);
+    await expect(signedIn(page)).toBeVisible();
+    const before = await storage(page);
+    await comeBack(page);
+    await expect(signedIn(page)).toBeVisible();
+    await expect(page.getByRole('alert')).toHaveText(t('home.nothingChanged', { reason }));
+    await expect(page.getByText(t('home.connected'))).toBeVisible();
+    expect(await storage(page)).toEqual(before);
+  });
+}
+
 test('a code the API refuses is explained, and is sent once', async ({ page }) => {
   const requests = countSessionRequests(page);
   await goToConsent(page);
@@ -99,6 +129,7 @@ test('a signed-in person who opens a return address again is sent home, and noth
   await page.goto(returnAddress);
   await expect(page).toHaveURL('/');
   await expect(page.getByText(t('home.connected'))).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
   expect(requests()).toBe(1);
 });
 

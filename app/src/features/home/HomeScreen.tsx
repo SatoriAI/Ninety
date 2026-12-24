@@ -1,10 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
+import { useLocalSearchParams } from 'expo-router';
 
 import { errText } from '@/api/errors';
 import { sessionQuery } from '@/api/queries';
 import type { components } from '@/api/schema';
 import { Body, Callout, ErrorNote, Heading, Screen, TextLink } from '@/components/ui';
 import { ContinueWithHevy } from '@/features/sign-in/ContinueWithHevy';
+import { errorMessages, readSignInError } from '@/features/sign-in/parseReturn';
 import { LOCALE, t } from '@/i18n/t';
 import { formatDate } from '@/lib/formatDate';
 import { gate } from '@/lib/gate';
@@ -12,9 +14,13 @@ import { gate } from '@/lib/gate';
 import { SignOut } from './SignOut';
 
 export function HomeScreen() {
+  const failure = readSignInError(useLocalSearchParams().sign_in_error);
   return (
     <Screen>
       <Heading>{t('home.heading')}</Heading>
+      {failure && (
+        <ErrorNote>{t('home.nothingChanged', { reason: t(errorMessages[failure]) })}</ErrorNote>
+      )}
       <SessionState />
       <SignOut />
       <TextLink href="/preview">{t('home.previewLink')}</TextLink>
