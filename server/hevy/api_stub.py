@@ -1,0 +1,27 @@
+"""One Hevy user's data, held in memory for tests and for a local run without Hevy."""
+
+from dataclasses import dataclass, field
+
+from pydantic import SecretStr
+
+from server.hevy.api import ExerciseTemplate, Routine, RoutineFolder, Workout
+
+
+@dataclass
+class HevyApiStub:
+    templates: list[ExerciseTemplate] = field(default_factory=list)
+    folders: list[RoutineFolder] = field(default_factory=list)
+    stored_routines: list[Routine] = field(default_factory=list)
+    workouts: list[Workout] = field(default_factory=list)
+
+    def exercise_templates(self, access: SecretStr) -> list[ExerciseTemplate]:
+        return list(self.templates)
+
+    def routine_folders(self, access: SecretStr) -> list[RoutineFolder]:
+        return list(self.folders)
+
+    def routines(self, access: SecretStr) -> list[Routine]:
+        return list(self.stored_routines)
+
+    def workout(self, access: SecretStr, workout_id: str) -> Workout | None:
+        return next((found for found in self.workouts if found.id == workout_id), None)

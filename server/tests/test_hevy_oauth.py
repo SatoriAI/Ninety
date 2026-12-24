@@ -12,7 +12,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from pydantic import SecretStr
 
-from server.hevy import oauth
+from server.hevy import transport
 from server.hevy.errors import HevyAccessRefused, HevyError, HevyUnavailable
 from server.hevy.oauth import (
     Grant,
@@ -73,7 +73,9 @@ def serve(monkeypatch: pytest.MonkeyPatch) -> Callable[..., Any]:
         members = {"status": status, "headers_sent": headers, "received": received}
         server = HTTPServer(("127.0.0.1", 0), type("Answer", (TokenEndpoint,), members))
         port = server.server_port
-        monkeypatch.setattr(oauth, "connect", lambda: HTTPConnection("127.0.0.1", port, timeout=5))
+        monkeypatch.setattr(
+            transport, "connect", lambda _: HTTPConnection("127.0.0.1", port, timeout=5)
+        )
         thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01})
         thread.start()
         try:
@@ -146,7 +148,7 @@ def test_a_silent_hevy_is_unavailable(monkeypatch: pytest.MonkeyPatch) -> None:
     with socket.create_server(("127.0.0.1", 0)) as listener:
         port = listener.getsockname()[1]
         impatient = HTTPConnection("127.0.0.1", port, timeout=0.05)
-        monkeypatch.setattr(oauth, "connect", lambda: impatient)
+        monkeypatch.setattr(transport, "connect", lambda _: impatient)
         with pytest.raises(HevyUnavailable, match="TimeoutError"):
             CLIENT.exchange("code-1")
     assert impatient.sock is None
@@ -171,7 +173,9 @@ def hevy_that_sends(
 
     with socket.create_server(("127.0.0.1", 0)) as listener:
         port = listener.getsockname()[1]
-        monkeypatch.setattr(oauth, "connect", lambda: HTTPConnection("127.0.0.1", port, timeout=5))
+        monkeypatch.setattr(
+            transport, "connect", lambda _: HTTPConnection("127.0.0.1", port, timeout=5)
+        )
         thread = threading.Thread(target=send_all)
         thread.start()
         yield
@@ -200,7 +204,7 @@ def test_an_answer_that_is_not_http_is_unavailable_and_not_quoted(
 def test_a_hevy_that_drips_is_given_up_at_the_deadline(
     monkeypatch: pytest.MonkeyPatch, head: bytes
 ) -> None:
-    monkeypatch.setattr(oauth, "DEADLINE_SECONDS", 0.2)
+    monkeypatch.setattr(transport, "DEADLINE_SECONDS", 0.2)
     before = time.monotonic()
     with (
         hevy_that_sends(monkeypatch, head, *[b" "] * 100, pause=0.05),
@@ -222,7 +226,7 @@ def test_no_more_than_64_kb_of_an_answer_is_read(monkeypatch: pytest.MonkeyPatch
 
 
 def test_hevy_is_asked_over_https_with_a_timeout() -> None:
-    connection = oauth.connect()
+    connection = transport.connect("hevy.com")
     assert isinstance(connection, HTTPSConnection)
     assert (connection.host, connection.timeout) == ("hevy.com", 10)
 
@@ -303,10 +307,11 @@ def test_tokens_are_kept_for_the_documented_hour_when_their_lifetime_is_unusable
     assert received.expires_in.total_seconds() == seconds
 
 
-@pytest.mark.parametrize("changes", [{"access_token": ""}, {"refresh_token": None}])
-def test_a_refresh_without_both_tokens_is_an_error(changes: dict[str, object]) -> None:
+@pytest.mark.parametrize("unusable", ["", None])
+@pytest.mark.parametrize("token", ["access_token", "refresh_token"])
+def test_a_refresh_without_both_tokens_is_an_error(token: str, unusable: str | None) -> None:
     with pytest.raises(HevyError, match="200") as failure:
-        read_refreshed(200, json.dumps(ANSWER | changes).encode())
+        read_refreshed(200, json.dumps(ANSWER | {token: unusable}).encode())
     assert_nothing_of_hevys(failure.value)
 
 
