@@ -33,7 +33,7 @@ FOLDERS_PER_PAGE = 10
 # that all accounts share.
 MAX_PAGES = 200
 # The documentation shows UUIDs. An ID becomes part of a path, so it can be nothing that means more.
-WORKOUT_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
+PATH_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 # Hevy documents no range for any number, so what it sends is bounded only in what it costs to hold
 # and to calculate with: this many digits, before and after the point.
 MOST_DIGITS = 50
@@ -67,6 +67,15 @@ def as_figure(value: object) -> int | Decimal:
     if not sane:
         raise ValueError("Too many digits")
     return value
+
+
+def as_folder_id(value: object) -> str:
+    """The one form in which an ID of a folder is kept and compared: its plain digits, however Hevy
+    wrote the number. Never cut or rounded, which would make it the ID of another folder."""
+    figure = as_figure(value)
+    if figure < 0 or figure != int(figure):
+        raise ValueError("Not an ID")
+    return str(int(figure))
 
 
 def usable(value: object, most: int) -> int | Decimal | NotUsable:
@@ -120,6 +129,7 @@ def count_of_pages(value: object) -> int:
 
 # As Hevy sent it: an `int` where it wrote one.
 Figure = Annotated[int | Decimal, BeforeValidator(as_figure)]
+FolderId = Annotated[str, BeforeValidator(as_folder_id)]
 Weight = Annotated[Decimal | NotUsable | None, BeforeValidator(usable_weight)]
 Reps = Annotated[int | NotUsable | None, BeforeValidator(usable_reps)]
 Index = Annotated[int | NotUsable | None, BeforeValidator(usable_index)]
@@ -144,7 +154,7 @@ class ExerciseTemplate(HevyRecord):
 
 
 class RoutineFolder(HevyRecord):
-    id: Figure
+    id: FolderId
     index: Figure
     title: str
     created_at: AwareDatetime
@@ -187,7 +197,7 @@ class Routine(HevyRecord):
 
     id: Identifier
     title: str
-    folder_id: Figure | None = None
+    folder_id: FolderId | None = None
     created_at: AwareDatetime
     updated_at: AwareDatetime
     exercises: tuple[RoutineExercise, ...]
@@ -255,6 +265,10 @@ class HevyApi(Protocol):
 
     def routine_folders(self, access: SecretStr) -> list[RoutineFolder]: ...
 
+    def routine_folder(self, access: SecretStr, folder_id: str) -> RoutineFolder | None:
+        """None when it is gone."""
+        ...
+
     def routines(self, access: SecretStr) -> list[Routine]: ...
 
     def workout(self, access: SecretStr, workout_id: str) -> Workout | None:
@@ -269,11 +283,17 @@ class HevyApiClient:
     def routine_folders(self, access: SecretStr) -> list[RoutineFolder]:
         return read_pages(FolderPage, access, "/v1/routine_folders", FOLDERS_PER_PAGE)
 
+    def routine_folder(self, access: SecretStr, folder_id: str) -> RoutineFolder | None:
+        status, body = get(access, f"/v1/routine_folders/{folder_id}")
+        if status == 404:
+            return None
+        return read_answer(exactly(RoutineFolder), "routine folder", status, body)
+
     def routines(self, access: SecretStr) -> list[Routine]:
         return read_pages(RoutinePage, access, "/v1/routines", ROUTINES_PER_PAGE)
 
     def workout(self, access: SecretStr, workout_id: str) -> Workout | None:
-        if WORKOUT_ID.fullmatch(workout_id) is None:
+        if PATH_ID.fullmatch(workout_id) is None:
             raise HevyError("This cannot be the ID of a workout")
         status, body = get(access, f"/v1/workouts/{workout_id}")
         return None if status == 404 else read_answer(exactly(Workout), "workout", status, body)
