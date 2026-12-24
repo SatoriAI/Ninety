@@ -7,6 +7,7 @@ from collections.abc import Mapping
 from datetime import datetime
 from decimal import Decimal
 
+from ninety_engine.explaining import refuse_unfit
 from ninety_engine.planning import plan_routines, refuse
 from ninety_engine.plans import Advance, Replan, RoutinePlan
 from ninety_engine.prefs import UserPrefs
@@ -98,12 +99,17 @@ def initial_state(
     `training_maxes` has one entry per track slug, from `training_max_from_1rm` or
     `direct_training_max`."""
     refuse(validate_program(program))
+    if not isinstance(training_maxes, Mapping):
+        raise ValueError("The training maxes are a mapping with one entry per track")
     slugs = [track.slug for track in program.tracks]
     if missing := [slug for slug in slugs if slug not in training_maxes]:
         raise ValueError(f"No training max for {', '.join(missing)}")
     if unknown := [slug for slug in training_maxes if slug not in slugs]:
-        raise ValueError(f"The program has no track {', '.join(unknown)}")
+        raise ValueError(f"The program has no track {', '.join(map(str, unknown))}")
     for slug, tm in training_maxes.items():
+        if not isinstance(tm, Explained):
+            raise ValueError(f"The training max of {slug} is an Explained, not {tm!r}")
+        refuse_unfit(slug, tm.explanation)
         # Without a grid a derived training max is the exact product, however long (D4).
         if program.training_max.grid and tm.weight.decimal_places > TM_PLACES:
             raise ValueError(

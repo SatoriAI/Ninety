@@ -1,8 +1,8 @@
 """Turning a definition, a state and preferences into routines (sections 2, 4 and 5)."""
 
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable
 
-from ninety_engine.explaining import explained_load, note
+from ninety_engine.explaining import explained_load, note, refuse_unprintable
 from ninety_engine.plans import ExercisePlan, RoutinePlan, SetPlan, SetRole
 from ninety_engine.prefs import UserPrefs
 from ninety_engine.program import Prescription, ProgramDefinition, Track, Week
@@ -40,18 +40,16 @@ def plan_routines(
 
 
 def _exercise(definition: Track, track: TrackState, prefs: UserPrefs) -> ExercisePlan:
+    # Outside week 1 the line is in no note, but the app shows it.
+    refuse_unprintable(track.track, track.training_max.explanation)
     week = definition.stages[track.stage - 1].weeks[track.week - 1]
-    sets = tuple(
-        SetPlan(
-            role,
-            explained_load(track.training_max.weight, prescribed.percent, prefs),
-            prescribed.percent,
-            prescribed.reps,
-            prescribed.amrap,
-        )
-        for role, prescribed in _prescribed(week, prefs)
-        for _ in range(prescribed.times)
-    )
+    loaded = {
+        role: [
+            (sets, explained_load(track.training_max.weight, sets.percent, prefs))
+            for sets in prescribed
+        ]
+        for role, prescribed in _prescribed(week, prefs).items()
+    }
     return ExercisePlan(
         track=track.track,
         lift=definition.lift,
@@ -59,15 +57,21 @@ def _exercise(definition: Track, track: TrackState, prefs: UserPrefs) -> Exercis
         stage=track.stage,
         week=track.week,
         training_max=track.training_max,
-        sets=sets,
-        note=note(track, sets),
+        sets=tuple(
+            SetPlan(role, load, sets.percent, sets.reps, sets.amrap)
+            for role, block in loaded.items()
+            for sets, load in block
+            for _ in range(sets.times)
+        ),
+        note=tuple(note(track, loaded[SetRole.MAIN], loaded[SetRole.SUPPLEMENTAL])),
     )
 
 
-def _prescribed(week: Week, prefs: UserPrefs) -> Iterator[tuple[SetRole, Prescription]]:
-    if prefs.warmup:
-        yield from ((SetRole.WARMUP, sets) for sets in week.warmup)
-    yield from ((SetRole.MAIN, sets) for sets in week.main)
-    for supplemental in week.supplemental:
-        if supplemental.variant == prefs.supplemental:
-            yield from ((SetRole.SUPPLEMENTAL, sets) for sets in supplemental.sets)
+def _prescribed(week: Week, prefs: UserPrefs) -> dict[SetRole, tuple[Prescription, ...]]:
+    """What a session holds, in the order it is trained."""
+    variants = {supplemental.variant: supplemental.sets for supplemental in week.supplemental}
+    return {
+        SetRole.WARMUP: week.warmup if prefs.warmup else (),
+        SetRole.MAIN: week.main,
+        SetRole.SUPPLEMENTAL: variants.get(prefs.supplemental, ()),
+    }
