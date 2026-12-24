@@ -62,9 +62,9 @@ Three functions move a track. Each returns an `Advance`: the state after it, one
 
 - `advance(program, state, prefs, result)` judges a finished workout. It finds the session the workout was started from and compares each of its tracks with `plan(program, state, prefs)`, set by set in kilograms. A track that is held says why in `Verdict.held`, and where no track moved the state is the one that was passed in.
 - `skip(program, state, prefs, track, at)` leaves a week without a workout.
-- `count_anyway(program, state, prefs, track, outcome, at)` leaves a week with the outcome the user chose. No logged set is stored.
+- `count_anyway(program, state, prefs, track, outcome, at)` leaves a week with the outcome the user chose. No logged set is stored. `at` is the start of the workout.
 
-A track counts only workouts that started after its `opened_at`, and a workout that moves it becomes its `opened_at`, so the same workout again changes nothing. No function moves `opened_at` back.
+A track counts only workouts that started after its `opened_at`, and a workout that moves it becomes its `opened_at`, so the same workout again changes nothing: `advance` holds it as `stale` and `count_anyway` refuses it. A skip is the user's own act and always moves the track; it keeps the later of `at` and `opened_at`.
 
 A track that leaves the last week of its stage gets the training max its `Progression` gives, with a line such as `AMRAP 3 reps at 95 kg; cycle complete: TM 100 -> 102.5 kg`. What counts as complete is data as well, in `CompletionRule`.
 

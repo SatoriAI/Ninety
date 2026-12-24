@@ -37,6 +37,7 @@ from ninety_engine.state import (
     WeekResult,
     WorkoutResult,
 )
+from ninety_engine.validating import validate_state
 from ninety_engine.weights import Unit, Weight
 
 # Copied from section 12 row by row.
@@ -240,6 +241,29 @@ def test_a_deload_is_complete_with_any_reps_and_leaves_no_result() -> None:
     assert (advanced.state.track(BENCH).cycle, bench_results(advanced)) == (2, ())
 
 
+@pytest.mark.parametrize(
+    ("reps", "result"),
+    [
+        (5, WeekResult(1, Outcome.COMPLETE)),
+        (4, WeekResult(1, Outcome.COMPLETE_MISSED, missed=quote(3, "80", 4, 5))),
+    ],
+)
+def test_a_judged_week_that_does_not_end_with_an_amrap_set_stores_none(
+    reps: int, result: WeekResult
+) -> None:
+    (cycle,) = FIVE_THREE_ONE.tracks[0].stages
+    first, *others = cycle.weeks
+    fixed = replace(first, main=tuple(replace(one, amrap=False) for one in first.main))
+    stages = (replace(cycle, weeks=(fixed, *others)),)
+    tracks = tuple(replace(track, stages=stages) for track in FIVE_THREE_ONE.tracks)
+    program = replace(FIVE_THREE_ONE, tracks=tracks)
+
+    advanced = judged(f"62.5x5, 70x5, 80x{reps}", program)
+
+    assert bench_results(advanced) == (result,)
+    assert validate_state(program, advanced.state) == ()
+
+
 # The other options of D17, D18 and D19.
 
 
@@ -263,6 +287,17 @@ def test_lighter_sets_can_advance_without_a_logged_set(lighter: Lighter, outcome
 
     assert bench_results(judged("62.5x5, 70x5, 77.5x9", program)) == (WeekResult(1, outcome),)
     assert judged("62.5x5, 70x5", program).reason is Held.PARTIAL
+
+
+def test_lighter_sets_that_are_a_miss_are_held_where_a_miss_repeats_the_session() -> None:
+    program = with_completion(lighter=Lighter.MISSED, missed_reps_advance=False)
+
+    advanced = judged("62.5x5, 70x5, 77.5x9", program)
+
+    assert [verdict.held for verdict in advanced.verdicts] == [Held.MISSED_REPS]
+    assert advanced.state is BENCH_AT_95
+    deload = judged("20x5, 20x5, 20x5", program, state=at(BENCH_AT_95, BENCH, 1, 4))
+    assert [verdict.outcome for verdict in deload.verdicts] == [Outcome.COMPLETE]
 
 
 def test_a_deload_lighter_than_prescribed_is_complete_where_lighter_sets_advance() -> None:

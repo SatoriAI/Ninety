@@ -41,12 +41,12 @@ def leave_week(
     opened_at = max(track.opened_at, opened_at, key=lambda moment: moment.astimezone(UTC))
     track = replace(track, opened_at=opened_at)
     missed = _first(track.results, Outcome.COMPLETE_MISSED) is not None
-    if at_once and missed and not missed_before:
-        track = _on(track, _next_training_max(program, definition, track, ratio))
     if track.week < len(stage.weeks):
+        if at_once and missed and not missed_before:
+            track = _on(track, _next_training_max(program, definition, track, ratio))
         return replace(track, week=track.week + 1)
     # A miss that changed the training max at once does not change it again.
-    settled = at_once and missed
+    settled = at_once and missed_before
     tm = track.training_max if settled else _next_training_max(program, definition, track, ratio)
     step, _ = _step(program, definition, track)
     to_stage = {

@@ -55,7 +55,7 @@ def skip(
     at: datetime,
 ) -> Advance:
     """Move one track to its next week without a workout, recorded as `skipped`; `at`
-    becomes its `opened_at` (section 8.5)."""
+    becomes its `opened_at`, unless that is already later (sections 8.5 and 8.6)."""
     return advance_by_hand(program, state, prefs, track, Outcome.SKIPPED, at)
 
 
@@ -68,7 +68,9 @@ def count_anyway(
     at: datetime,
 ) -> Advance:
     """Move one track with the outcome the user chose for a workout that was held: `complete`
-    or `complete_missed` (section 8.3). No logged set is stored. `at` is that workout's start."""
+    or `complete_missed` (section 8.3). No logged set is stored. `at` is that workout's
+    start and becomes the track's `opened_at`; a workout that did not start after `opened_at`
+    is stale and is refused with a `ValueError` (section 8.6)."""
     if outcome not in (Outcome.COMPLETE, Outcome.COMPLETE_MISSED):
         raise ValueError(f"A week is counted as complete or complete_missed, not {outcome!r}")
     return advance_by_hand(program, state, prefs, track, outcome, at)

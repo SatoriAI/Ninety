@@ -212,6 +212,62 @@ def test_a_re_estimate_falls_back_to_a_drop_where_it_is_undefined(
     assert tm == Explained(Weight(76, Unit.KG), f"{cause}; TM 95 x 80% = 76 kg")
 
 
+@pytest.mark.parametrize(
+    ("track", "unit", "tm", "one", "expected", "line"),
+    [
+        (
+            BENCH,
+            Unit.KG,
+            95,
+            quote(3, "84.998", 2, 5),
+            "81.5",
+            "Missed: 2 of 5 reps at 85 kg; e1RM 90.661 x 90% = 81.5949 -> TM 81.5 kg",
+        ),
+        (
+            SQUAT,
+            Unit.LB,
+            285,
+            quote(3, "108.862", 3, 5),
+            "237",
+            "Missed: 3 of 5 reps at 240 lb; e1RM 263.976 x 90% = 237.5784 -> TM 237 lb",
+        ),
+    ],
+    ids=["kg with three decimals", "lb"],
+)
+def test_a_re_estimate_is_made_from_the_weight_its_line_quotes(
+    track: TrackSlug, unit: Unit, tm: int, one: QuotedSet, expected: str, line: str
+) -> None:
+    program = with_progression(missed=Step(Reestimate(90)))
+    state = in_deload(missed(1, one), W2, W3, tm=tm, unit=unit, track=track)
+
+    after = after_deload(state, program, track).training_max
+
+    assert after == Explained(Weight(expected, unit), line)
+
+
+def test_a_re_estimate_uses_the_ratio_the_user_chose() -> None:
+    program = with_progression(missed=Step(Reestimate(90)))
+    prefs = replace(KG_PREFS, tm_ratio=85)
+    state = in_deload(W1, BENCH_MISS, W3)
+
+    for advanced in (
+        skip(program, state, prefs, BENCH, day(30)),
+        advance(program, state, prefs, workout("37.5x5, 47.5x5, 57.5x5", on=30)),
+    ):
+        assert advanced.state.track(BENCH).training_max == Explained(
+            Weight(77, Unit.KG),
+            "Missed: 2 of 3 reps at 85 kg; e1RM 90.661 x 85% = 77.06185 -> TM 77 kg",
+        )
+
+
+def test_a_cycle_can_add_more_than_one_increment() -> None:
+    program = with_progression(complete=Step(AddIncrements(2)))
+
+    assert after_deload(in_deload(W1, W2, W3), program).training_max == Explained(
+        Weight(100, Unit.KG), "AMRAP 3 reps at 90 kg; cycle complete: TM 95 -> 100 kg"
+    )
+
+
 def test_a_re_estimate_never_raises_the_training_max() -> None:
     program = with_progression(missed=Step(Reestimate(90)))
     heavy = missed(1, quote(3, "100", 4, 5))
@@ -406,15 +462,34 @@ def test_a_deload_counted_by_hand_cannot_be_missed() -> None:
     assert advanced.state.track(BENCH).training_max.weight == Weight("97.5", Unit.KG)
 
 
-def test_an_earlier_time_never_reopens_a_track_to_a_workout_that_was_counted() -> None:
+def test_a_skip_at_an_earlier_time_moves_the_track_and_does_not_open_it_earlier() -> None:
     done = workout("62.5x5, 70x5, 80x8", on=5)
     counted = advance(FIVE_THREE_ONE, BENCH_AT_95, KG_PREFS, done).state
 
-    for moved in (
-        skip(FIVE_THREE_ONE, counted, KG_PREFS, BENCH, day(2)),
-        count_anyway(FIVE_THREE_ONE, counted, KG_PREFS, BENCH, Outcome.COMPLETE, day(2)),
-    ):
-        assert moved.state.track(BENCH).opened_at == day(5)
+    bench = skip(FIVE_THREE_ONE, counted, KG_PREFS, BENCH, day(2)).state.track(BENCH)
+
+    assert (bench.week, bench.opened_at) == (3, day(5))
+
+
+def test_one_held_workout_is_counted_by_hand_once() -> None:
+    held = advance(FIVE_THREE_ONE, BENCH_AT_95, KG_PREFS, workout("62.5x5, 70x5"))
+    arguments = (KG_PREFS, BENCH, Outcome.COMPLETE, day(1))
+
+    counted = count_anyway(FIVE_THREE_ONE, held.state, *arguments).state
+
+    assert (counted.track(BENCH).week, counted.track(BENCH).opened_at) == (2, day(1))
+    for _ in range(3):
+        with pytest.raises(ValueError, match="is stale and cannot be counted: bench_press"):
+            count_anyway(FIVE_THREE_ONE, counted, *arguments)
+
+
+def test_a_workout_older_than_one_already_counted_is_not_counted_by_hand() -> None:
+    later = workout("62.5x5, 70x5, 80x8", on=3)
+    state = advance(FIVE_THREE_ONE, BENCH_AT_95, KG_PREFS, later).state
+
+    for outcome in (Outcome.COMPLETE, Outcome.COMPLETE_MISSED):
+        with pytest.raises(ValueError, match="is stale"):
+            count_anyway(FIVE_THREE_ONE, state, KG_PREFS, BENCH, outcome, day(1))
 
 
 @pytest.mark.parametrize("outcome", [Outcome.SKIPPED, "complete", None])
@@ -520,10 +595,15 @@ def test_a_return_to_the_first_stage_counts_from_the_training_max_last_held_ther
     )
 
 
-def test_a_weight_changed_on_the_way_out_of_the_first_stage_was_never_held_there() -> None:
+@pytest.mark.parametrize("at_once", [False, True], ids=["D11 a", "D11 b"])
+def test_a_weight_changed_on_the_way_out_of_the_first_stage_was_never_held_there(
+    at_once: bool,
+) -> None:
     squat = GZCLP.tracks[0]
     first: Stage = squat.stages[0]
-    lighter = replace(first.progression, missed=Step(ScaleTo(90), StageMove.NEXT))
+    lighter = replace(
+        first.progression, missed=Step(ScaleTo(90), StageMove.NEXT), missed_applies_at_once=at_once
+    )
     changed: Track = replace(squat, stages=(replace(first, progression=lighter), *squat.stages[1:]))
     program = replace(GZCLP, tracks=(changed, *GZCLP.tracks[1:]))
 

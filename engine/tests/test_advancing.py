@@ -96,6 +96,17 @@ AFTER = [
 ]
 
 
+# The last row, by section 9.3: the progression line is the second one.
+CYCLE_2_NOTE = """
+Cycle 2, week 1
+AMRAP 4 reps at 57.5 kg; cycle complete: TM 60 -> 62.5 kg
+TM 62.5 kg x 65% = 40.625 -> 40 kg
+TM 62.5 kg x 75% = 46.875 -> 47.5 kg
+TM 62.5 kg x 85% = 53.125 -> 52.5 kg
+Last main set 5+ (AMRAP)
+"""
+
+
 def test_the_ten_events_of_section_11_2_move_only_their_own_lift() -> None:
     state = new_state({PRESS: 60, DEADLIFT: 160, BENCH: 95, SQUAT: 125})
     for event, after in zip(EVENTS, AFTER, strict=True):
@@ -125,6 +136,8 @@ def test_the_ten_events_of_section_11_2_move_only_their_own_lift() -> None:
             assert str(routine.session) == lift
             loads = [s.load.weight.digits for s in routine.exercises[0].sets if s.role is MAIN]
             assert " / ".join(loads) == main
+            if positions.startswith("2.1"):
+                assert "\n".join(routine.exercises[0].note) == CYCLE_2_NOTE.strip()
         state = advanced.state
         now = {track.track: (track.cycle, track.week) for track in state.tracks}
         assert " ".join(f"{cycle}.{week}" for cycle, week in now.values()) == positions

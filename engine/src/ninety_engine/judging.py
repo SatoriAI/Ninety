@@ -16,7 +16,7 @@ from ninety_engine.state import (
     WeekResult,
     WorkoutResult,
 )
-from ninety_engine.validating import _type_problems
+from ninety_engine.validating import type_problems
 from ninety_engine.weights import Unit, Weight
 
 # A counted set: its weight in kilograms and its reps, both logged.
@@ -24,14 +24,21 @@ type Attempt = tuple[Weight, int]
 
 
 def refuse_moment(moment: datetime, name: str) -> None:
-    refuse(_type_problems(moment, datetime, name))
+    refuse(type_problems(moment, datetime, name))
     if moment.utcoffset() is None:
         raise ValueError(f"{name}: needs a timezone")
 
 
+def is_stale(started_at: datetime, track: TrackState) -> bool:
+    """Whether a workout started too early to count for the track (section 8.6). In UTC,
+    because two times in one zone compare by the clock on the wall, which can show the same
+    hour twice."""
+    return started_at.astimezone(UTC) <= track.opened_at.astimezone(UTC)
+
+
 def refuse_workout(workout: WorkoutResult) -> None:
     """Raises `ValueError` for a workout that cannot be compared with a plan."""
-    refuse(_type_problems(workout, WorkoutResult))
+    refuse(type_problems(workout, WorkoutResult))
     refuse_moment(workout.started_at, "started_at")
     for exercise in workout.exercises:
         for number, logged in enumerate(exercise.sets, start=1):
@@ -57,9 +64,7 @@ def judge(
     def held(reason: Held, line: str | None = None) -> Verdict:
         return Verdict(track.track, None, reason, line)
 
-    # In UTC, because two times in one zone compare by the clock on the wall, which can
-    # show the same hour twice.
-    if workout.started_at.astimezone(UTC) <= track.opened_at.astimezone(UTC):
+    if is_stale(workout.started_at, track):
         return held(Held.STALE)
     week = definition.stages[track.stage - 1].weeks[track.week - 1]
     main = [planned_set for planned_set in planned.sets if planned_set.role is SetRole.MAIN]
@@ -76,15 +81,16 @@ def judge(
     if matched is None:
         if rule.lighter is Lighter.HOLD:
             return held(Held.OFF_PLAN)
-        missed = week.judged and rule.lighter is Lighter.MISSED
-        return WeekResult(track.week, Outcome.COMPLETE_MISSED if missed else Outcome.COMPLETE)
-    if rule.supplemental_required:
+        missed = rule.lighter is Lighter.MISSED
+        result = WeekResult(track.week, Outcome.COMPLETE_MISSED if missed else Outcome.COMPLETE)
+    else:
         extra = [one for one in planned.sets if one.role is SetRole.SUPPLEMENTAL]
-        if _match(extra, attempts[matched[-1] + 1 :], rule.tolerance) is None:
+        after = attempts[matched[-1] + 1 :]
+        if rule.supplemental_required and _match(extra, after, rule.tolerance) is None:
             return held(Held.PARTIAL)
+        result = _result(track.week, main, [attempts[index] for index in matched])
     if not week.judged:
         return WeekResult(track.week, Outcome.COMPLETE)
-    result = _result(track.week, main, [attempts[index] for index in matched])
     if result.outcome is Outcome.COMPLETE_MISSED and not rule.missed_reps_advance:
         return held(Held.MISSED_REPS)
     return result

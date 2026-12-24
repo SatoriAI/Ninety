@@ -4,7 +4,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from datetime import datetime
 
-from ninety_engine.judging import judge, refuse_moment, refuse_workout
+from ninety_engine.judging import is_stale, judge, refuse_moment, refuse_workout
 from ninety_engine.planning import plan_routines
 from ninety_engine.plans import Advance, Verdict
 from ninety_engine.prefs import UserPrefs
@@ -51,6 +51,12 @@ def advance_by_hand(
     plan_routines(program, state, prefs)
     refuse_moment(at, "at")
     track = state.track(slug)
+    # `at` is the start of a workout, except for a skip, which is the user's own act.
+    if outcome is not Outcome.SKIPPED and is_stale(at, track):
+        raise ValueError(
+            f"A workout from {at.isoformat()} is stale and cannot be counted: "
+            f"{slug} is open since {track.opened_at.isoformat()}"
+        )
     definition = next(one for one in program.tracks if one.slug == slug)
     judged = definition.stages[track.stage - 1].weeks[track.week - 1].judged
     if outcome is Outcome.COMPLETE_MISSED and not judged:
