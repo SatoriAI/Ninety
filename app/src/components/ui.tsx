@@ -95,7 +95,14 @@ export function TextLink({ href, children }: WithChildren & { href: Href }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.ground },
-  column: { gap: spacing.row, padding: spacing.screen },
+  // Longer lines are hard to read, and two cards still stand side by side.
+  column: {
+    alignSelf: 'center',
+    gap: spacing.row,
+    maxWidth: 1008,
+    padding: spacing.screen,
+    width: '100%',
+  },
   heading: { color: colors.text, fontSize: fontSizes.heading, fontWeight: '700' },
   sectionHeading: {
     color: colors.text,

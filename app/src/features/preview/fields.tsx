@@ -9,12 +9,13 @@ type ChoiceProps<T> = {
   options: readonly { value: T; label: string }[];
   value: T;
   onChange: (value: T) => void;
+  locked?: boolean;
   problems?: string[];
 };
 
 /** One of a few, as a row of buttons of which one is pressed. */
 export function Choice<T extends string | number>(props: ChoiceProps<T>) {
-  const { label, options, value, onChange, problems } = props;
+  const { label, options, value, onChange, locked = false, problems } = props;
   const id = useId();
   return (
     <View
@@ -33,11 +34,17 @@ export function Choice<T extends string | number>(props: ChoiceProps<T>) {
             <Pressable
               key={option.value}
               role="button"
+              disabled={locked}
               aria-pressed={pressed}
               onPress={() => {
                 if (!pressed) onChange(option.value);
               }}
-              style={[styles.control, styles.option, pressed && styles.optionPressed]}
+              style={[
+                styles.control,
+                styles.option,
+                pressed && styles.optionPressed,
+                locked && styles.locked,
+              ]}
             >
               <Text style={[styles.text, pressed && styles.textPressed]}>{option.label}</Text>
             </Pressable>
@@ -57,11 +64,12 @@ type NumberFieldProps = {
   value: string;
   onChange: (typed: string) => void;
   onSubmit: () => void;
+  locked: boolean;
   problems?: string[];
 };
 
 export function NumberField(props: NumberFieldProps) {
-  const { label, of, inputMode, value, onChange, onSubmit, problems } = props;
+  const { label, of, inputMode, value, onChange, onSubmit, locked, problems } = props;
   const id = useId();
   return (
     <View style={styles.field}>
@@ -73,11 +81,17 @@ export function NumberField(props: NumberFieldProps) {
         aria-describedby={id}
         aria-invalid={problems !== undefined}
         autoComplete="off"
+        editable={!locked}
         inputMode={inputMode}
         value={value}
         onChangeText={onChange}
         onSubmitEditing={onSubmit}
-        style={[styles.control, styles.text, problems && styles.controlWrong]}
+        style={[
+          styles.control,
+          styles.text,
+          problems && styles.controlWrong,
+          locked && styles.locked,
+        ]}
       />
       <ProblemNotes id={id} problems={problems} />
     </View>
@@ -108,6 +122,7 @@ const styles = StyleSheet.create({
     padding: spacing.row,
   },
   controlWrong: { borderColor: colors.danger, borderWidth: 2 },
+  locked: { opacity: 0.5 },
   option: { alignItems: 'center', justifyContent: 'center' },
   optionPressed: { backgroundColor: colors.text },
   textPressed: { color: colors.ground, fontWeight: '700' },
