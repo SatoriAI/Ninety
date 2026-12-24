@@ -121,7 +121,7 @@ export const en = {
   'proposal.reject': 'Reject',
   'proposal.rejectConfirm': 'Reject for good',
   'proposal.replaces':
-    "Accepting replaces the whole routine in Hevy, so rest times, supersets and the routine's own notes that were set there may be lost.",
+    "Accepting replaces the whole routine in Hevy: what you changed there in its title, exercises, sets and pinned notes comes back only by undoing. Rest times, supersets and the routine's own notes may be lost for good.",
   'proposal.tryAgain': 'Try again',
   'proposalKind.count_anyway': 'Count a workout by hand',
   'proposalKind.preferences': 'New settings',
@@ -144,7 +144,8 @@ export const en = {
   'proposals.filter': 'Show',
   'proposals.heading': 'Proposals',
   'proposals.homeLink': 'Go to the home page',
-  'proposals.link': '{kind}: {status}, {when}',
+  'proposals.kindOfLifts': '{kind}, {lifts}',
+  'proposals.link': '{name}: {status}, {when}',
   'proposals.loading': 'Loading proposals',
   'proposals.more': 'Show older proposals',
   'proposals.none': 'There are no proposals yet.',
@@ -165,6 +166,7 @@ export const en = {
   'setUp.homeLink': 'Go to the home page',
   'setUp.intro':
     'Enter your numbers, then read the whole proposal. Nothing is written into Hevy before you accept it.',
+  'setUp.preparing': 'Preparing your proposal. This takes a moment.',
   'setUp.submit': 'Prepare the proposal',
   'signIn.continue': 'Continue with Hevy',
   'signIn.heading': 'Sign in to Ninety',
@@ -190,6 +192,7 @@ export const en = {
   'track.overhead_press': 'Overhead press',
   'track.squat': 'Squat',
   'verdict.held': '{lift} stays where it is: {reason}',
+  'verdict.skipped': '{lift}: this week is skipped, without a workout',
   'verdict.moved': '{lift}: week {outcome}',
   weight: '{amount} {unit}',
 

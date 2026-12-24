@@ -51,7 +51,7 @@ function ProposalState({ id }: { id: string }) {
 }
 
 function ProposalView({ proposal }: { proposal: components['schemas']['Proposal'] }) {
-  const { id, kind, origin, created_at, decided_at, status, effect } = proposal;
+  const { id, kind, origin, created_at, decided_at, status, workout_id, effect } = proposal;
   return (
     <>
       <Heading>{slugName('proposalKind', kind)}</Heading>
@@ -67,7 +67,7 @@ function ProposalView({ proposal }: { proposal: components['schemas']['Proposal'
       {decided_at && (
         <Body>{t('proposal.decided', { when: formatMoment(decided_at, LOCALE) })}</Body>
       )}
-      <EffectView effect={effect} />
+      <EffectView effect={effect} judged={workout_id !== null} />
       {status === 'pending' && (
         <>
           {replacesRoutines(effect) && <Callout>{t('proposal.replaces')}</Callout>}

@@ -4,12 +4,14 @@ import { slugName } from '@/i18n/slugName';
 import { LOCALE, t } from '@/i18n/t';
 import { formatMoment } from '@/lib/formatDate';
 
+import { nameProposal } from './describeEffect';
+
 export function ProposalLink({ proposal }: { proposal: components['schemas']['Proposal'] }) {
-  const { id, kind, status, created_at } = proposal;
+  const { id, status, created_at } = proposal;
   return (
     <TextLink href={{ pathname: '/proposals/[id]', params: { id } }}>
       {t('proposals.link', {
-        kind: slugName('proposalKind', kind),
+        name: nameProposal(proposal),
         status: slugName('proposalStatus', status),
         when: formatMoment(created_at, LOCALE),
       })}

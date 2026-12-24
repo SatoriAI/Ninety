@@ -31,6 +31,8 @@ type ProgramFormProps = {
   /** Why there is no answer, shown beside what asked. */
   refusal: { by: Asker; error: Error | null };
   busy: boolean;
+  /** While something is made of the numbers, they stay as they were sent. */
+  locked?: boolean;
   /** A preview is of one week; a program starts in the first. */
   weeks: boolean;
   submitLabel: string;
@@ -44,7 +46,7 @@ type ProgramFormProps = {
 
 /** The numbers of a program, for the preview and for setting one up. */
 export function ProgramForm(props: ProgramFormProps) {
-  const { offer, draft, problems, busy, onChange, onChoose, onSubmit } = props;
+  const { offer, draft, problems, busy, locked = false, onChange, onChoose, onSubmit } = props;
   const preferences = preferencesOf(offer, draft.unit);
   const refusal = <Refusal problems={problems} error={props.refusal.error} />;
   const asker = props.refusal.by;
@@ -60,6 +62,7 @@ export function ProgramForm(props: ProgramFormProps) {
         options={offer.defaults.map(({ bar }) => ({ value: bar.unit, label: bar.unit }))}
         value={draft.unit}
         onChange={(unit) => onChoose({ ...draft, unit }, FIELD.unit)}
+        locked={locked}
         problems={problems[FIELD.unit]}
       />
       <Body>{t('preview.unitHint')}</Body>
@@ -95,6 +98,7 @@ export function ProgramForm(props: ProgramFormProps) {
               onChange(withLift(draft, track, typed), liftField(track), repsField(track))
             }
             onSubmit={onSubmit}
+            locked={locked}
             weightProblems={problems[liftField(track)]}
             repsProblems={problems[repsField(track)]}
           />
@@ -116,12 +120,13 @@ type LiftProps = {
   typed: TypedLift;
   onChange: (change: Partial<TypedLift>) => void;
   onSubmit: () => void;
+  locked: boolean;
   weightProblems?: string[];
   repsProblems?: string[];
 };
 
 function Lift(props: LiftProps) {
-  const { name, unit, typed, onChange, onSubmit, weightProblems, repsProblems } = props;
+  const { name, unit, typed, onChange, onSubmit, locked, weightProblems, repsProblems } = props;
   return (
     <View style={styles.lift}>
       <Choice
@@ -129,6 +134,7 @@ function Lift(props: LiftProps) {
         options={METHODS.map((method) => ({ value: method, label: t(`preview.method.${method}`) }))}
         value={typed.method}
         onChange={(method) => onChange({ method })}
+        locked={locked}
       />
       <NumberField
         label={t(`preview.weight.${typed.method}`, { unit })}
@@ -137,6 +143,7 @@ function Lift(props: LiftProps) {
         value={typed.weight}
         onChange={(weight) => onChange({ weight })}
         onSubmit={onSubmit}
+        locked={locked}
         problems={weightProblems}
       />
       {typed.method === 'estimated_1rm' && (
@@ -147,6 +154,7 @@ function Lift(props: LiftProps) {
           value={typed.reps}
           onChange={(reps) => onChange({ reps })}
           onSubmit={onSubmit}
+          locked={locked}
           problems={repsProblems}
         />
       )}

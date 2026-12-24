@@ -12,6 +12,7 @@ export const keys = {
   programs: ['programs'],
   session: ['session'],
   program: ['program'],
+  proposals: ['proposals'],
   proposalList: (status: ProposalStatus | null) => ['proposals', 'list', status],
   proposal: (id: string) => ['proposals', 'one', id],
 } as const;

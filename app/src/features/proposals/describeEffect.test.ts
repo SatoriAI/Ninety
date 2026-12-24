@@ -6,6 +6,7 @@ import {
   describePreferences,
   describeResults,
   describeVerdict,
+  nameProposal,
   replacesRoutines,
 } from './describeEffect';
 import { readStatus } from './readStatus';
@@ -17,6 +18,37 @@ test('a lift that moved is named with what became of its week', () => {
   const verdict = { track: 'squat', outcome: 'complete_missed', held: null, explanation: null };
   expect(describeVerdict({ ...verdict, outcome: 'complete_missed' })).toBe(
     'Squat: week completed with missed reps',
+  );
+});
+
+test('a skip is named as one, because no workout is behind it', () => {
+  const verdict = { track: 'squat', outcome: 'skipped', held: null, explanation: null } as const;
+  expect(describeVerdict(verdict)).toBe('Squat: this week is skipped, without a workout');
+});
+
+test('a proposal is named with its lifts, unless it is about the whole program', () => {
+  const position = {
+    track: 'squat',
+    lift: 'squat',
+    training_max: { weight: lb('285'), explanation: '' },
+    cycle: 1,
+    stage: 1,
+    week: 1,
+    results: [],
+  };
+  const tracks = ['Bench press', 'Squat'].map((name) => ({
+    track: name,
+    before: null,
+    after: { ...position, name },
+  }));
+  const effect = { verdicts: [], tracks, preferences: null, routines: [] };
+  expect(nameProposal({ kind: 'training_max', effect })).toBe(
+    'New training max, Bench press, Squat',
+  );
+  expect(nameProposal({ kind: 'program', effect })).toBe('New program');
+  expect(nameProposal({ kind: 'preferences', effect })).toBe('New settings');
+  expect(nameProposal({ kind: 'workout', effect: { ...effect, tracks: [] } })).toBe(
+    'After a workout',
   );
 });
 

@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Page, type Route } from '@playwright/test';
 
 import type { components } from '@/api/schema';
 import { t } from '@/i18n/t';
@@ -120,18 +120,72 @@ test('samples looked at in the preview are not carried over', async ({ page }) =
   await expect(trainingMax(page, 'Squat')).toHaveValue('');
 });
 
-test('signing out forgets the numbers, and a session that ended keeps them', async ({ page }) => {
-  await open(page, 'forgets');
+test('a session that ended by itself keeps the numbers', async ({ page }) => {
+  await open(page, 'keeps');
   await enter(page, '95');
   const headers = { Authorization: `Bearer ${await token(page)}` };
   expect((await page.request.delete('/api/v1/session', { headers })).status()).toBe(204);
   await submit(page);
   await expect(page).toHaveURL('/sign-in');
-  await open(page, 'forgets');
+  await open(page, 'keeps');
   await expect(trainingMax(page, 'Squat')).toHaveValue('95');
+});
+
+const lost = (route: Route) => route.abort();
+const everywhere = ['home.signOutEverywhere', 'home.signOutEverywhereConfirm'] as const;
+for (const [how, path, answer, buttons] of [
+  ['here', null, null, ['home.signOut']],
+  ['here without a connection', '/api/v1/session', lost, ['home.signOut']],
+  ['everywhere', null, null, everywhere],
+  [
+    'everywhere with a session that is over',
+    '/api/v1/sessions',
+    async (route: Route) => {
+      await route.fetch();
+      await route.continue();
+    },
+    everywhere,
+  ],
+  [
+    'everywhere with the answer lost',
+    '/api/v1/sessions',
+    async (route: Route) => {
+      await route.fetch();
+      await route.abort();
+    },
+    everywhere,
+  ],
+] as const) {
+  test(`signing out ${how} forgets the numbers`, async ({ page }) => {
+    await open(page, `signs-out-${how.replaceAll(' ', '-')}`);
+    await enter(page, '95');
+    expect(await kept(page)).toContain('95');
+    await page.getByRole('link', { name: t('setUp.homeLink') }).tap();
+    await expect(page.getByText(t('home.noPending'))).toBeVisible();
+    if (path) {
+      await page.route(path, (route) =>
+        route.request().method() === 'DELETE' ? answer(route) : route.continue(),
+      );
+    }
+    for (const label of buttons) await button(page, t(label)).tap();
+    await expect(page).toHaveURL('/sign-in');
+    await expect.poll(() => kept(page)).toBeNull();
+  });
+}
+
+test('signing out everywhere that did not work keeps the numbers only when that is certain', async ({
+  page,
+}) => {
+  await open(page, 'stays-signed-in');
+  await enter(page, '95');
   await page.getByRole('link', { name: t('setUp.homeLink') }).tap();
-  await button(page, t('home.signOut')).tap();
-  await expect(page).toHaveURL('/sign-in');
+  await page.route('/api/v1/sessions', lost);
+  for (const label of everywhere) await button(page, t(label)).tap();
+  await expect(page.getByRole('alert')).toContainText('you are still signed in');
+  expect(await kept(page)).toContain('95');
+  await page.route('/api/v1/session', lost);
+  await button(page, t(everywhere[1])).tap();
+  await expect(page.getByRole('alert')).toContainText('could not check');
   expect(await kept(page)).toBeNull();
 });
 
@@ -148,9 +202,15 @@ test('refusals stand beside their fields, and nothing typed is lost', async ({ p
   await expect(trainingMax(page, 'Squat')).toHaveAccessibleDescription(sentence);
   await expect(page.getByRole('alert')).toHaveText([sentence, t('preview.refused')]);
   await trainingMax(page, 'Squat').fill('95');
-  await page.route(PROGRAM, (route) => route.abort());
+  let asked = 0;
+  await page.route(PROGRAM, async (route) => {
+    asked += 1;
+    await route.abort();
+  });
   await submit(page);
   await expect(page.getByRole('alert')).toHaveText([t('error.unreachable')]);
+  // It makes something, so it is never asked for again unasked.
+  expect(asked).toBe(1);
   await expect(trainingMax(page, 'Squat')).toHaveValue('95');
   await page.unroute(PROGRAM);
   await submit(page);
@@ -164,10 +224,22 @@ test('a proposal that waits already is named and linked, and what was typed stay
   const { id } = await proposeSamples(page);
   await enter(page, '95');
   await submit(page);
-  await expect(page.getByRole('alert')).toHaveText([
-    'Another proposal for this lift waits for a decision. Accept or reject it first.',
-  ]);
+  const conflict =
+    'Another proposal for this lift waits for a decision. Accept or reject it first.';
+  await expect(page.getByRole('alert')).toHaveText([conflict]);
   await expect(trainingMax(page, 'Squat')).toHaveValue('95');
+
+  // An answer is about what was asked: it goes with the next change, and with the next question.
+  await trainingMax(page, 'Squat').fill('96');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await submit(page);
+  await expect(page.getByRole('alert')).toHaveText([conflict]);
+  await page.route('/api/v1/preview', (route) => route.abort());
+  await button(page, t('preview.useSamples')).tap();
+  await expect(page.getByRole('alert')).toHaveText([t('error.unreachable')]);
+  await expect(page.getByRole('link', { name: /^New program/ })).toHaveCount(0);
+  await submit(page);
+  await expect(page.getByRole('alert')).toHaveText([conflict]);
   await page.getByRole('link', { name: /^New program: Waiting/ }).tap();
   await expect(page).toHaveURL(`/proposals/${id}`);
 });
@@ -185,25 +257,104 @@ test("an assistant's proposal is not among those that hold a lift", async ({ pag
   await expect(page.getByRole('link', { name: /^Skip a week/ })).toHaveCount(0);
 });
 
-test('while a proposal is prepared, nothing asks for another', async ({ page }) => {
-  await open(page, 'waits');
+/** Holds back the answers to requests for a proposal, and counts the requests. */
+async function holdProposal(page: Page) {
   const { promise: held, resolve: release } = Promise.withResolvers<void>();
-  let asked = 0;
+  const asked: unknown[] = [];
   await page.route(PROGRAM, async (route) => {
     if (route.request().method() !== 'POST') return route.continue();
-    asked += 1;
+    asked.push(route.request().postDataJSON());
+    const answer = await route.fetch();
     await held;
-    return route.continue();
+    return route.fulfill({ response: answer });
   });
+  return { asked, release };
+}
+
+async function proposals(page: Page): Promise<components['schemas']['Proposal'][]> {
+  const { items } = await (await askAsAccount(page, 'GET', '/proposals')).json();
+  return items;
+}
+
+test('while a proposal is prepared the form cannot change, and the person is taken to it', async ({
+  page,
+}) => {
+  await open(page, 'waits');
   await enter(page, '95');
+  await choose(page, 'Bench press', t('preview.method.estimated_1rm'));
+  await field(page, 'Bench press', t('preview.repsLabel')).fill('5');
+  const { asked, release } = await holdProposal(page);
   await submit(page);
+  await expect(page.getByRole('status')).toHaveText(t('setUp.preparing'));
+  for (const box of await page.getByRole('textbox').all()) await expect(box).not.toBeEditable();
+  const chosen = page.getByRole('group').getByRole('button');
+  await expect(chosen).toHaveCount(14);
+  for (const one of await chosen.all()) await expect(one).toBeDisabled();
   await expect(button(page, t('setUp.submit'))).toBeDisabled();
   await expect(button(page, t('preview.useSamples'))).toBeDisabled();
-  await trainingMax(page, 'Squat').press('Enter');
+  await trainingMax(page, 'Squat').focus();
+  await page.keyboard.type('110');
+  await page.keyboard.press('Enter');
+  await expect(trainingMax(page, 'Squat')).toHaveValue('95');
   release();
   await expect(page).toHaveURL(/\/proposals\//);
-  expect(asked).toBe(1);
-  const answer = await askAsAccount(page, 'GET', '/proposals');
-  const list: components['schemas']['ProposalPage'] = await answer.json();
-  expect(list.items).toHaveLength(1);
+  await expect(page.getByText('TM 95 kg, entered directly').first()).toBeVisible();
+  expect(asked).toHaveLength(1);
+  const [only, ...others] = await proposals(page);
+  expect(others).toEqual([]);
+  await expect(page).toHaveURL(`/proposals/${only?.id}`);
+});
+
+test('a refusal after the wait gives the form back as it was sent', async ({ page }) => {
+  await open(page, 'waits-for-a-refusal');
+  await enter(page, '95,125');
+  const { release } = await holdProposal(page);
+  await submit(page);
+  await expect(page.getByRole('status')).toHaveText(t('setUp.preparing'));
+  release();
+  await expect(trainingMax(page, 'Squat')).toBeEditable();
+  await expect(trainingMax(page, 'Squat')).toHaveValue('95,125');
+  await expect(page.getByRole('status')).toHaveText('');
+});
+
+test('a proposal made after the person left the form is on the home page, and its numbers go', async ({
+  page,
+}) => {
+  await open(page, 'leaves');
+  await enter(page, '95');
+  const { release } = await holdProposal(page);
+  await submit(page);
+  await expect(page.getByRole('status')).toHaveText(t('setUp.preparing'));
+  await page.route('/api/v1/proposals?**', (route) =>
+    route.fulfill({ json: { items: [], next_cursor: null } }),
+  );
+  await page.getByRole('link', { name: t('setUp.homeLink') }).tap();
+  await expect(page.getByText(t('home.noPending'))).toBeVisible();
+  await page.unroute('/api/v1/proposals?**');
+  release();
+  await expect(page.getByRole('link', { name: /^New program: Waiting/ })).toBeVisible();
+  await expect(page).toHaveURL('/');
+  expect(await kept(page)).toBeNull();
+});
+
+test('while the samples are on their way nothing is sent, and typing wins over them', async ({
+  page,
+}) => {
+  await open(page, 'types-over-samples');
+  await enter(page, '95');
+  const { promise: held, resolve: release } = Promise.withResolvers<void>();
+  await page.route('/api/v1/preview', async (route) => {
+    const answer = await route.fetch();
+    await held;
+    await route.fulfill({ response: answer });
+  });
+  await button(page, t('preview.useSamples')).tap();
+  await expect(button(page, t('setUp.submit'))).toBeDisabled();
+  await trainingMax(page, 'Squat').fill('96');
+  await expect(button(page, t('setUp.submit'))).toBeEnabled();
+  const answered = page.waitForResponse('**/api/v1/preview');
+  release();
+  await (await answered).finished();
+  await expect(page.getByText(t('setUp.demo'))).toHaveCount(0);
+  await expect(trainingMax(page, 'Squat')).toHaveValue('96');
 });

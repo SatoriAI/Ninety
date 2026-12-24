@@ -135,6 +135,7 @@ test("a workout's proposal shows its verdicts, both sides, and weights no arithm
   );
   await open(page, proposal.id);
   await expect(page.getByText(/^Prepared from a workout, /)).toBeVisible();
+  await expect(page.getByRole('heading', { name: t('effect.verdicts') })).toBeVisible();
   await expect(page.getByText('Overhead press: week completed with missed reps')).toBeVisible();
   const held = page.getByText(/^Squat stays where it is/);
   await expect(held).toHaveJSProperty(
@@ -145,6 +146,55 @@ test("a workout's proposal shows its verdicts, both sides, and weights no arithm
   const warning = await page.getByText(t('proposal.replaces')).boundingBox();
   const reject = await button(page, t('proposal.reject')).boundingBox();
   expect(warning?.y).toBeLessThan(reject?.y ?? 0);
+});
+
+test('a skip is shown as a skip, and says nothing of a workout', async ({ page }) => {
+  await signIn(page, 'reads-a-skip');
+  const real = await proposeSamples(page);
+  const verdicts = [{ track: 'squat', outcome: 'skipped', held: null, explanation: null }];
+  await page.route(`/api/v1/proposals/${real.id}`, (route) =>
+    route.fulfill({ json: { ...real, kind: 'skip', effect: { ...real.effect, verdicts } } }),
+  );
+  await open(page, real.id);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Skip a week');
+  await expect(page.getByText('Squat: this week is skipped, without a workout')).toBeVisible();
+  await expect(page.getByRole('heading', { name: t('effect.verdicts') })).toHaveCount(0);
+});
+
+test('two proposals of one kind are told apart by their lifts', async ({ page }) => {
+  await signIn(page, 'has-two-of-a-kind');
+  const real = await proposeSamples(page);
+  const items = real.effect.tracks.slice(0, 2).map((track, id) => ({
+    ...real,
+    id: String(id),
+    kind: 'training_max',
+    effect: { ...real.effect, tracks: [track] },
+  }));
+  await page.route('/api/v1/proposals*', (route) =>
+    route.fulfill({ json: { items, next_cursor: null } }),
+  );
+  await page.goto('/proposals');
+  await expect(page.getByRole('link', { name: /^New training max, / })).toHaveText([
+    /^New training max, Overhead press: Waiting, /,
+    /^New training max, Deadlift: Waiting, /,
+  ]);
+});
+
+test('while a rejection is on its way, nothing asks again', async ({ page }) => {
+  await signIn(page, 'rejects-slowly');
+  const { id } = await proposeSamples(page);
+  await open(page, id);
+  const { promise: held, resolve: release } = Promise.withResolvers<void>();
+  await page.route('**/reject', async (route) => {
+    await held;
+    await route.continue();
+  });
+  await button(page, t('proposal.reject')).tap();
+  await button(page, t('proposal.rejectConfirm')).tap();
+  await expect(button(page, t('proposal.rejectConfirm'))).toBeDisabled();
+  await expect(button(page, t('proposal.keep'))).toBeDisabled();
+  release();
+  await expect(page.getByRole('status')).toHaveText(t('proposalState.rejected'));
 });
 
 test('a change of settings shows both sides, and says when no routine changes', async ({
@@ -286,7 +336,14 @@ test('the list is newest first, goes on page by page, and is filtered by status'
   await expect(page.getByRole('alert')).toHaveText(t('error.unexpected'));
   await expect(rows(page)).toHaveCount(20);
   await page.unroute('/api/v1/proposals?*cursor=*');
+  const { promise: held, resolve: release } = Promise.withResolvers<void>();
+  await page.route('/api/v1/proposals?*cursor=*', async (route) => {
+    await held;
+    await route.continue();
+  });
   await button(page, t('proposals.more')).tap();
+  await expect(button(page, t('proposals.more'))).toBeDisabled();
+  release();
   await expect(rows(page)).toHaveCount(22);
   expect(await shown()).toEqual(links);
   await expect(button(page, t('proposals.more'))).toHaveCount(0);
@@ -304,7 +361,7 @@ test('the list is newest first, goes on page by page, and is filtered by status'
   await expect(page).toHaveURL('/proposals');
 });
 
-for (const width of [390, 1280]) {
+for (const width of [390, 1280, 1920]) {
   test(`the new screens fit ${width} pixels, with controls that can be hit`, async ({ page }) => {
     await signIn(page, `measures-${width}`);
     await page.setViewportSize({ width, height: 844 });
@@ -326,6 +383,9 @@ for (const width of [390, 1280]) {
     const sides = await page
       .getByRole('article')
       .evaluateAll((all) => all.slice(0, 2).map((e) => e.getBoundingClientRect().top));
-    expect(sides[0] === sides[1]).toBe(width === 1280);
+    expect(sides[0] === sides[1]).toBe(width > 390);
+    // Lines do not grow with the screen.
+    const main = await page.getByRole('main').boundingBox();
+    expect(main?.width).toBe(Math.min(width, 1008));
   });
 }

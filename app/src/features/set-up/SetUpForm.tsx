@@ -1,8 +1,9 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
+import { View } from 'react-native';
 
 import { hasCode } from '@/api/errors';
-import { Callout } from '@/components/ui';
+import { Body, Callout } from '@/components/ui';
 import {
   readDraft,
   sampleRequest,
@@ -10,7 +11,7 @@ import {
   type Draft,
   type Offer,
 } from '@/features/preview/draft';
-import { forgetDraft, useKeptDraft } from '@/features/preview/keptDraft';
+import { useKeptDraft } from '@/features/preview/keptDraft';
 import { problemsOf, withoutProblemsOf, type Problems } from '@/features/preview/problems';
 import { ProgramForm, type Asker } from '@/features/preview/ProgramForm';
 import { usePreview } from '@/features/preview/usePreview';
@@ -65,10 +66,7 @@ export function SetUpForm({ offer }: { offer: Offer }) {
     if ('problems' in read) return setProblems(read.problems);
     setProblems({});
     propose.mutate(read.request, {
-      onSuccess: ({ id }) => {
-        forgetDraft();
-        router.replace({ pathname: '/proposals/[id]', params: { id } });
-      },
+      onSuccess: ({ id }) => router.replace({ pathname: '/proposals/[id]', params: { id } }),
       onError,
     });
   }
@@ -80,6 +78,7 @@ export function SetUpForm({ offer }: { offer: Offer }) {
         draft={draft}
         problems={problems}
         refusal={{ by: asker, error: samples.error ?? propose.error }}
+        locked={propose.isPending}
         busy={samples.isPending || propose.isPending}
         weeks={false}
         submitLabel={t('setUp.submit')}
@@ -89,6 +88,7 @@ export function SetUpForm({ offer }: { offer: Offer }) {
         onSamples={() => fillWithSamples(draft, 'samples')}
         onSubmit={submit}
       />
+      <View role="status">{propose.isPending && <Body>{t('setUp.preparing')}</Body>}</View>
       {hasCode(propose.error, 'proposal_pending') && <HoldingProposals />}
     </>
   );

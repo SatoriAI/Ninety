@@ -7,14 +7,20 @@ import { describePreferences, describeResults, describeVerdict } from './describ
 
 type Schemas = components['schemas'];
 
+type EffectViewProps = {
+  effect: Schemas['Effect'];
+  /** Whether a workout is behind it. A skip has a verdict too, and no workout. */
+  judged: boolean;
+};
+
 /** What a change does, as the API gives it: nothing here is worked out by the app. */
-export function EffectView({ effect }: { effect: Schemas['Effect'] }) {
+export function EffectView({ effect, judged }: EffectViewProps) {
   const { verdicts, tracks, preferences, routines } = effect;
   return (
     <>
       {verdicts.length > 0 && (
         <>
-          <SectionHeading>{t('effect.verdicts')}</SectionHeading>
+          {judged && <SectionHeading>{t('effect.verdicts')}</SectionHeading>}
           <BulletList items={verdicts.map(describeVerdict)} />
         </>
       )}

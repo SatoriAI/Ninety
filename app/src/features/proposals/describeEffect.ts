@@ -13,9 +13,21 @@ export function replacesRoutines({ routines }: Schemas['Effect']): boolean {
 /** What became of a lift, with the line of the API where it gives one. */
 export function describeVerdict({ track, outcome, held, explanation }: Schemas['Verdict']): string {
   const lift = slugName('track', track);
+  if (outcome === 'skipped') return t('verdict.skipped', { lift });
   if (outcome !== null) return t('verdict.moved', { lift, outcome: slugName('outcome', outcome) });
   const reason = explanation ?? slugName('held', held ?? '');
   return t('verdict.held', { lift, reason });
+}
+
+/** What a proposal would do. One that is not about the whole program names its lifts. */
+export function nameProposal({
+  kind,
+  effect,
+}: Pick<Schemas['Proposal'], 'kind' | 'effect'>): string {
+  const name = slugName('proposalKind', kind);
+  const lifts = effect.tracks.map(({ after }) => after.name).join(', ');
+  if (kind === 'program' || kind === 'preferences' || lifts === '') return name;
+  return t('proposals.kindOfLifts', { kind: name, lifts });
 }
 
 /** The judged weeks a lift has left in its cycle, one line for each week and each quoted set. */
