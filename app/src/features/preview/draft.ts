@@ -23,6 +23,8 @@ export type Draft = {
   samples: boolean;
 };
 
+export const EMPTY_DRAFT: Draft = { unit: 'kg', week: 1, lifts: {}, samples: false };
+
 const NOTHING_TYPED: TypedLift = { method: 'direct', weight: '', reps: '' };
 
 export function typedLift(draft: Draft, track: string): TypedLift {

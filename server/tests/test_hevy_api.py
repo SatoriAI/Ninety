@@ -98,6 +98,7 @@ READS: dict[str, Callable[[], object]] = {
     "routine_folder": lambda: CLIENT.routine_folder(ACCESS, "42"),
     "routines": lambda: CLIENT.routines(ACCESS),
     "workout": lambda: CLIENT.workout(ACCESS, "workout-1"),
+    "newest_workouts": lambda: CLIENT.newest_workouts(ACCESS),
 }
 
 
@@ -112,6 +113,7 @@ def test_every_method_of_the_client_sends_only_gets(hevy: Hevy) -> None:
         ("GET", "/v1/routine_folders/42"),
         ("GET", "/v1/routines"),
         ("GET", "/v1/workouts/workout-1"),
+        ("GET", "/v1/workouts"),
     ]
 
 
@@ -229,6 +231,15 @@ def test_what_cannot_be_the_id_of_a_workout_is_not_put_in_a_path(
         CLIENT.workout(ACCESS, workout_id)
     assert_nothing_of_hevys(failure.value)
     assert hevy.asked == []
+
+
+def test_the_newest_workouts_are_one_page_of_ten(hevy: Hevy) -> None:
+    older = WORKOUT | {"id": "workout-0"}
+    hevy.lists("workouts", [WORKOUT, older], [WORKOUT])
+    assert [one.id for one in CLIENT.newest_workouts(ACCESS)] == ["workout-1", "workout-0"]
+    assert [path for _, path, _ in hevy.asked] == ["/v1/workouts?page=1&pageSize=10"]
+    hevy.answer = lambda *_: (200, {"page": 1, "page_count": 0, "workouts": []})
+    assert CLIENT.newest_workouts(ACCESS) == []
 
 
 def test_a_uuid_is_the_id_of_a_workout(hevy: Hevy) -> None:

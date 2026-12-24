@@ -3,21 +3,10 @@ import { expect, type Page, type Route } from '@playwright/test';
 import { SIGN_OUT_TIMEOUT_MS } from '@/api/deleteSession';
 import { t } from '@/i18n/t';
 
+import { signIn, token } from '../../../browser-tests/signIn';
 import { test } from '../../../browser-tests/test';
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
-const token = (page: Page) => page.evaluate(() => sessionStorage.getItem('ninety.session'));
-
-/** A session of its own for each page; `user` is whom the stand-in for Hevy says it is. */
-async function signIn(page: Page, user: string) {
-  await page.bringToFront();
-  await page.goto('/sign-in');
-  await button(page, t('signIn.continue')).tap();
-  const approve = page.getByRole('link', { name: 'Approve' });
-  const address = await approve.getAttribute('href');
-  await page.goto(`${address}&user=${user}`);
-  await expect(page.getByText(t('home.connected'))).toBeVisible();
-}
 
 async function statusOf(page: Page, bearer: string | null): Promise<number> {
   const headers = { Authorization: `Bearer ${bearer}` };
@@ -193,4 +182,63 @@ test('a lost Hevy connection shows the day of deletion and a way to connect agai
   await expect(page.getByText(t('home.reconnect'))).toBeVisible();
   await expect(page.getByText(t('home.deletion', { date: '23 January 2027' }))).toBeVisible();
   await expect(button(page, t('signIn.continue'))).toBeEnabled();
+});
+
+const TRACK = {
+  track: 'squat',
+  lift: 'squat',
+  name: 'Squat',
+  training_max: {
+    weight: { amount: '12345678901234567890.10', unit: 'kg' },
+    explanation: 'TM 12345678901234567890.10 kg  as the API says',
+  },
+  cycle: 2,
+  stage: 1,
+  week: 3,
+  results: [],
+  pending_proposal_id: null,
+};
+
+test('without a program, home offers to set one up and says that nothing waits', async ({
+  page,
+}) => {
+  await signIn(page, 'without-a-program');
+  await expect(page.getByText(t('home.noPending'))).toBeVisible();
+  await page.getByRole('button', { name: t('home.setUp') }).tap();
+  await expect(page).toHaveURL('/set-up');
+});
+
+test('with a program, home shows where each lift stands and which one is held', async ({
+  page,
+}) => {
+  await signIn(page, 'with-a-program');
+  const held = { ...TRACK, track: 'deadlift', name: 'Deadlift', week: 1, pending_proposal_id: '7' };
+  // No product path makes a program before a proposal can be accepted.
+  await page.route('/api/v1/program', (route) =>
+    route.fulfill({
+      json: { program: '531', revision: 1, demo: true, tracks: [TRACK, held], routines: [] },
+    }),
+  );
+  await page.reload();
+  const squat = page.getByRole('article', { name: 'Squat' });
+  await expect(squat).toContainText('Cycle 2, week 3');
+  await expect(squat).toContainText('Training max: 12345678901234567890.10 kg');
+  const line = squat.getByText(/as the API says/);
+  await expect(line).toHaveJSProperty('textContent', TRACK.training_max.explanation);
+  await expect(squat.getByRole('link')).toHaveCount(0);
+  await expect(page.getByText(t('home.demo'))).toBeVisible();
+  await expect(page.getByRole('button', { name: t('home.setUp') })).toHaveCount(0);
+  const deadlift = page.getByRole('article', { name: 'Deadlift' });
+  await deadlift.getByRole('link', { name: t('home.held', { lift: 'Deadlift' }) }).tap();
+  await expect(page).toHaveURL('/proposals/7');
+});
+
+test('a program that cannot be read is an error and not a missing one', async ({ page }) => {
+  await signIn(page, 'unreadable-program');
+  await page.route('/api/v1/program', (route) =>
+    route.fulfill({ status: 404, json: { detail: 'Lost.', codes: ['not_found'], fields: {} } }),
+  );
+  await page.reload();
+  await expect(page.getByRole('alert')).toHaveText('Lost.');
+  await expect(page.getByRole('button', { name: t('home.setUp') })).toHaveCount(0);
 });

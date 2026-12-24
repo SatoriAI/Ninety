@@ -29,6 +29,7 @@ MAX_ANSWER_BYTES = 8 * 1024 * 1024
 TEMPLATES_PER_PAGE = 100
 ROUTINES_PER_PAGE = 10
 FOLDERS_PER_PAGE = 10
+WORKOUTS_PER_PAGE = 10
 # Hevy says how many pages there are. Following it further than this would use up the rate limit
 # that all accounts share.
 MAX_PAGES = 200
@@ -257,6 +258,10 @@ class RoutinePage(Page[Routine]):
     items: tuple[Routine, ...] = Field(alias="routines")
 
 
+class WorkoutPage(Page[Workout]):
+    items: tuple[Workout, ...] = Field(alias="workouts")
+
+
 class HevyApi(Protocol):
     """Every method raises only `HevyError` and `HevyUnavailable`, and neither carries a value.
     `HevyAccessRefused` means the access token."""
@@ -273,6 +278,10 @@ class HevyApi(Protocol):
 
     def workout(self, access: SecretStr, workout_id: str) -> Workout | None:
         """None when there is no such workout, for one that its user has deleted since."""
+        ...
+
+    def newest_workouts(self, access: SecretStr) -> list[Workout]:
+        """The first page of the list, 10 at most."""
         ...
 
 
@@ -297,6 +306,11 @@ class HevyApiClient:
             raise HevyError("This cannot be the ID of a workout")
         status, body = get(access, f"/v1/workouts/{workout_id}")
         return None if status == 404 else read_answer(exactly(Workout), "workout", status, body)
+
+    def newest_workouts(self, access: SecretStr) -> list[Workout]:
+        query = urlencode({"page": 1, "pageSize": WORKOUTS_PER_PAGE})
+        status, body = get(access, f"/v1/workouts?{query}")
+        return list(read_answer(exactly(WorkoutPage), "workouts", status, body).items)
 
 
 def read_pages[Item](
