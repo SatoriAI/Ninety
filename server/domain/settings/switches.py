@@ -3,6 +3,7 @@ from dataclasses import asdict, dataclass
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from server.domain.accounts.locking import lock_account
 from server.domain.settings.models import AccountSettings
 
 
@@ -24,7 +25,8 @@ def read_switches(session: Session, account_id: int) -> Switches:
 
 def replace_switches(session: Session, account_id: int, switches: Switches) -> None:
     values = asdict(switches)
-    # One statement, because two requests can both find no row.
+    # An account removed at the same moment is found gone, not missing a row to refer to.
+    lock_account(session, account_id)
     session.execute(
         insert(AccountSettings)
         .values(account_id=account_id, **values)

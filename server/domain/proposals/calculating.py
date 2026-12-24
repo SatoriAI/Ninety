@@ -138,19 +138,28 @@ def _replanned(current: CurrentProgram, prefs: UserPrefs) -> Replan:
 def _blamed_preferences(
     current: CurrentProgram, prefs: UserPrefs, sentence: str
 ) -> dict[str, list[str]]:
-    """The engine refuses a plan as a whole. The bar or the plates are to blame when they are
-    refused with a gym's equipment for the other; when only the two together are, both are."""
+    """The engine refuses a plan as a whole and names no field. A field is to blame when it is
+    refused on its own too, with what the user has now for the rest. The engine's `sentence` is
+    kept only by a field that gives the same one alone."""
     gym = default_prefs(current.definition, prefs.unit)
-    alone = {
-        "bar": replace(prefs, plates=gym.plates),
-        "plates": replace(prefs, bar=gym.bar),
+    usual = current.prefs
+    if prefs.unit is not usual.unit:
+        usual = replace(usual, bar=gym.bar, plates=gym.plates)
+    # Only a change of unit is refused as such, and the unit is the bar's.
+    if _refusal(partial(_replanned, current, usual)):
+        return {"bar": [sentence]}
+    asked = {
+        name: getattr(prefs, name)
+        for name in ("bar", "plates", "supplemental", "warmup", "rounding")
+        if getattr(prefs, name) != getattr(usual, name)
     }
     fields = {
-        field: [sentence if refusal == sentence else UNPLANNABLE]
-        for field, tried in alone.items()
-        if (refusal := _refusal(partial(_replanned, current, tried)))
+        name: [sentence if refusal == sentence else UNPLANNABLE]
+        for name, value in asked.items()
+        if (refusal := _refusal(partial(_replanned, current, replace(usual, **{name: value}))))
     }
-    return fields or {field: [sentence] for field in alone}
+    # Only together are they refused.
+    return fields or {name: [sentence] for name in asked}
 
 
 def _new_training_max(current: CurrentProgram, asked: NewTrainingMax) -> Calculated | Refused:

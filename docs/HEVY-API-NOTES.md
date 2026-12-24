@@ -44,6 +44,17 @@ From the authentication page of developers.hevy.com. Not yet exercised against t
 - **Refresh:** the same address with `grant_type=refresh_token`. Each refresh token works once, and a refresh does not return the user fields.
 - **Not documented:** the status and body of a refused exchange, the lifetime of a refresh token, and a revocation endpoint. Deleting a Ninety account therefore does not end the grant at Hevy, and webhook deliveries for that user may continue.
 
+## Refreshing tokens, read on 24 December 2026
+
+From the authentication and rate limit pages of developers.hevy.com. Not yet exercised against the live service.
+
+- **Request:** `POST https://hevy.com/api/token` with `grant_type=refresh_token`, `refresh_token`, `client_id` and `client_secret`, form-encoded like the exchange. No scope and no `redirect_uri`.
+- **Rotation:** "Each refresh token works once: the response has a new one and the old one stops working, so save it before you use the new access token. Don't refresh the same token from two places at once."
+- **Answer:** the same as for the exchange without `user_id`, `username` and `profile_pic`. The documentation prints no example of it, so that `expires_in` is there is an assumption. Because the old token is spent by then, an answer with both tokens is always stored: when `expires_in` is missing, not a whole number of seconds, below 1 or above a year (31,536,000), the documented hour counts. The exchange follows the same rule.
+- **A refused refresh token:** the status and the body are not documented. Only a 400 or a 401 whose JSON body has `error` equal to `invalid_grant`, the answer RFC 6749 gives, marks the connection lost and clears its tokens. The list is deliberately this narrow until a real refusal has been observed: clearing tokens cannot be undone, and a wrong client secret must not disconnect every user. Until then, if Hevy refuses in other words, an operator sees an account that keeps failing with `Refreshing a Hevy token: The token endpoint answered <status>` in the log, and nothing is lost. To check on staging: what Hevy answers, status and body, to a spent refresh token and to a wrong client secret, and whether the answer to a refresh has `expires_in`.
+- **Not documented:** whether a refresh ends the previous access token before its hour is over, and whether a second use of a spent refresh token also ends the tokens that came after it.
+- **Rate limits:** each limit is a fixed window that starts with the first request. The page names only API endpoints, so whether the token endpoint counts is not documented.
+
 ## Open questions
 
 Answer each one with a test before writing code that depends on it. Record the answer, the date and how it was tested.

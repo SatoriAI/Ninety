@@ -5,7 +5,8 @@ from ninety_engine.codec import to_json
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
-from server.domain.accounts.models import Account, SessionKind
+from server.domain.accounts.locking import lock_account
+from server.domain.accounts.models import SessionKind
 from server.domain.programs.models import Program, ProgramRoutine
 from server.domain.programs.previewing import Refused
 from server.domain.programs.reading import read_current_program
@@ -82,11 +83,8 @@ def mark_stale(session: Session, account_id: int, now: datetime) -> None:
     """End what can no longer be accepted: what has expired, and what was calculated from a
     program that has moved. Everything that reads or decides a proposal calls it first.
 
-    It lets one transaction at a time go on for an account, so that two proposals made at once
-    see each other."""
-    lock = select(Account.id).where(Account.id == account_id)
-    # Not the stronger lock, which would hold up a sign-in that adds a session to the account.
-    session.execute(lock.with_for_update(key_share=True))
+    It locks the account first, so that two proposals made at once see each other."""
+    lock_account(session, account_id)
     version = (
         select(func.coalesce(func.max(Program.version), 0))
         .where(Program.account_id == account_id)

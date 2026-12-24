@@ -1,15 +1,17 @@
 """The switches of an account over HTTP."""
 
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 
 import httpx2
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, delete
+from sqlalchemy import Engine, NullPool, create_engine, delete
 from sqlalchemy.orm import Session
 
 from server.domain.accounts.models import Account, SessionKind
-from server.tests.accounts import add_account, add_token
+from server.domain.accounts.removing import remove_account
+from server.tests.accounts import add_account, add_token, wait_for_a_blocked_query
 
 PATH = "/api/v1/settings"
 OFF = {"automatic": False, "mcp_writes": False, "paused": False}
@@ -95,3 +97,21 @@ def test_the_switches_are_sent_whole(client: TestClient, database: Engine) -> No
 def test_a_body_over_the_limit_is_refused(client: TestClient, database: Engine) -> None:
     refused = client.put(PATH, json=ON | {"more": "x" * 9000}, headers=signed_in(database))
     assert refused.status_code == 413
+
+
+def test_a_change_that_waited_for_the_removal_of_its_account_is_signed_out(
+    client: TestClient, database: Engine
+) -> None:
+    headers = signed_in(database)
+    # Not the shared engine, whose pool would keep the second connection.
+    engine = create_engine(database.url, poolclass=NullPool)
+    with ThreadPoolExecutor(1) as pool, Session(engine) as removing:
+        remove_account(removing, "user-1")
+        waiting = pool.submit(client.put, PATH, json=ON, headers=headers)
+        try:
+            wait_for_a_blocked_query(engine)
+        finally:
+            removing.commit()
+        answer = waiting.result(timeout=10)
+    assert refusal(answer) == (401, ["unauthorized"], [])
+    assert answer.headers["www-authenticate"] == "Bearer"
