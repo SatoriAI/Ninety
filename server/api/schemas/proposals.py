@@ -74,7 +74,10 @@ class PreferencesChange(BaseModel):
 class RoutineChange(BaseModel):
     """A routine before and after. `before` is the plan Ninety last wrote to Hevy, as Ninety
     stored it, not the routine read back: Hevy copies a finished workout's values into its
-    routine."""
+    routine. Writing `after` replaces the whole routine in Hevy, with what the user changed
+    in it there. Undoing the change brings back its title, exercises, sets and pinned notes
+    as they were just before the write; its own notes, rest times and supersets may be lost
+    for good, as `RoutineWrite` says."""
 
     session: str
     name: str
@@ -101,8 +104,12 @@ class Proposal(BaseModel):
     status: Annotated[
         ProposalStatus,
         Field(
-            description="`stale` when the program moved under it, or when an assistant's proposal "
-            "was displaced: it can no longer be accepted."
+            description="`stale` when a change that touches one of its tracks was accepted or "
+            "undone, when an assistant's proposal was displaced, when it was calculated from a "
+            "workout that started between the acceptance of a change and the write of its routine, "
+            "which opens the track once more, or 30 days after it was made when nobody accepted or "
+            "rejected it, whatever its origin: it can no longer be accepted. A change to other "
+            "tracks leaves it `pending` with a new effect."
         ),
     ]
     kind: Annotated[ProposalKind, Field(description="What it would do.")]

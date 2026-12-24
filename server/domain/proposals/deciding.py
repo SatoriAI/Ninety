@@ -6,6 +6,7 @@ from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from server.domain.accounts.models import SessionKind
+from server.domain.proposals.ending import follow_the_end
 from server.domain.proposals.models import Proposal
 from server.domain.proposals.proposing import mark_stale
 
@@ -23,7 +24,8 @@ def decide(
 
     The account stays locked until the transaction ends, and what is still pending under that lock
     was calculated from the program as it stands. Whoever applies a proposal therefore writes the
-    program in this same transaction."""
+    program in this same transaction. The workouts behind it and those that waited for its tracks
+    have followed when this returns."""
     mark_stale(session, proposal.account_id, now)
     decided = session.scalar(
         update(Proposal)
@@ -33,6 +35,8 @@ def decide(
     )
     # It was read before the lock, so another decision can have been made since.
     session.refresh(proposal)
+    if decided is not None:
+        follow_the_end(session, proposal.account_id, [decided], decision, now)
     return decided is not None
 
 

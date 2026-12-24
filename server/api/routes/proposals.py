@@ -158,6 +158,10 @@ def accept_proposal(
     accepting again after a routine is removed in Hevy creates only the missing ones. An
     applied proposal cannot be rejected.
 
+    Accepting makes `stale` every other pending proposal that touches the same tracks.
+    Pending proposals for other tracks are recalculated in the same transaction and stay
+    pending: the same ID, the same origin, a new effect.
+
     An assistant may accept any proposal that exists, whatever its origin, when `mcp_writes`
     is on, and none when it is off.
 

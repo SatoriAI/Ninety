@@ -1,20 +1,36 @@
 import { useQuery } from '@tanstack/react-query';
+import { useLocalSearchParams, useNavigation } from 'expo-router';
+import { useEffect, useState } from 'react';
 
 import { errText } from '@/api/errors';
 import { sessionQuery } from '@/api/queries';
 import type { components } from '@/api/schema';
 import { Body, Callout, ErrorNote, Heading, Screen, TextLink } from '@/components/ui';
 import { ContinueWithHevy } from '@/features/sign-in/ContinueWithHevy';
+import { errorMessages, readSignInError } from '@/features/sign-in/parseReturn';
 import { LOCALE, t } from '@/i18n/t';
 import { formatDate } from '@/lib/formatDate';
 import { gate } from '@/lib/gate';
 
 import { SignOut } from './SignOut';
 
+type HomeNavigation = { setParams(params: { sign_in_error: undefined }): void };
+
 export function HomeScreen() {
+  // This screen's own: the router refuses to change an address that is still being opened.
+  const navigation = useNavigation<HomeNavigation>();
+  const { sign_in_error } = useLocalSearchParams();
+  const [failure] = useState(() => readSignInError(sign_in_error));
+  // It is said once. In the address, a reload or a bookmark would say it again.
+  useEffect(() => {
+    if (sign_in_error !== undefined) navigation.setParams({ sign_in_error: undefined });
+  }, [navigation, sign_in_error]);
   return (
     <Screen>
       <Heading>{t('home.heading')}</Heading>
+      {failure && (
+        <ErrorNote>{t('home.nothingChanged', { reason: t(errorMessages[failure]) })}</ErrorNote>
+      )}
       <SessionState />
       <SignOut />
       <TextLink href="/preview">{t('home.previewLink')}</TextLink>

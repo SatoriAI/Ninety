@@ -34,7 +34,10 @@ class RoutineWrite(BaseModel):
     first routine, refused it, or created the folder. From then on the proposal is `applied`
     (or the undo is made), the program has moved, and every routine of the change ends as
     `written`, `pending` or `failed`. A refusal of the first or the only routine therefore
-    gives a change with a `failed` routine, never an error with nothing recorded. Only when
+    gives a change with a `failed` routine, never an error with nothing recorded. A routine
+    that Ninety itself declines to write counts as refused by Hevy: when Hevy has no single
+    built-in exercise for one of its lifts, or a routine or folder is in a state Ninety will
+    not touch, the change stands with that routine `failed` and `hevy_refused`. Only when
     Hevy could not be reached before anything was attempted does the operation answer 503
     `hevy_unavailable` with nothing changed. Nothing is ever in Hevy that no change names.
 
@@ -50,6 +53,16 @@ class RoutineWrite(BaseModel):
     to finish a change, and it works whatever has been accepted or undone since for other
     routines.
 
+    What it replaces. An update replaces the whole routine in Hevy. The change record keeps
+    what Ninety can read and write of the routine as it was just before the write: its
+    title, its exercises, their sets and their pinned notes. Undoing the change writes that
+    back. What Ninety cannot read or does not write is neither recorded nor restored: the
+    routine's own notes, which Hevy does not return, rest times and supersets. Do not expect
+    those to stay on a Ninety routine, after a change or after an undo. So what the user
+    changed in Hevy in the title, exercises, sets or pinned notes of a Ninety routine is
+    gone from Hevy after an update and comes back only by undoing that change; the rest may
+    be lost for good.
+
     What is gone. A routine Ninety owns that is no longer in Hevy is created again in
     Ninety's folder, and the folder too when it is gone. It is still a routine Ninety
     created, so ownership is unchanged, and the change says `created`.
@@ -64,7 +77,8 @@ class RoutineWrite(BaseModel):
     hevy: Annotated[
         HevyWrite,
         Field(
-            description="`written`: Hevy holds this plan. `pending`: Hevy did not answer and the "
+            description="`written`: Hevy holds this plan or, after an undo, what the record of the "
+            "undone change kept of the routine. `pending`: Hevy did not answer and the "
             "server is still writing; it stops after 24 hours. `failed`: the write "
             "ended without Hevy holding the plan, and `failure` says why."
         ),
@@ -75,10 +89,13 @@ class RoutineWrite(BaseModel):
             description="Why the write failed; `null` unless `hevy` is `failed`. "
             "`hevy_routine_limit`: the routine had to be created and a free Hevy "
             "account holds four; remove one in Hevy. `hevy_not_connected`: Hevy no "
-            "longer accepts the stored tokens; sign in again. `hevy_refused`: Hevy "
-            "refused the write for a reason Ninety cannot mend. `hevy_unavailable`: "
-            "Hevy did not answer for 24 hours. The change that owes the routine is "
-            "finished by sending its operation again, as `RoutineWrite` says."
+            "longer accepts the stored tokens; sign in again. `hevy_refused`: the write"
+            " could not be made for a reason Ninety cannot mend. Hevy refused it, Hevy "
+            "has no single built-in exercise for one of the lifts, or a routine or "
+            "folder in Hevy is in a state Ninety will not touch, as when it cannot tell"
+            " which one is its own. `hevy_unavailable`: Hevy did not answer for 24 "
+            "hours. The change that owes the routine is finished by sending its "
+            "operation again, as `RoutineWrite` says."
         ),
     ]
     written_at: datetime | None
@@ -93,9 +110,11 @@ class RoutineWrite(BaseModel):
     differed: Annotated[
         bool | None,
         Field(
-            description="True when the routine in Hevy no longer held what Ninety had written (Hevy"
-            " copies a finished workout's values into it, and a user can edit it). An "
-            "undo restores what it held. `null` until it is written."
+            description="True when the routine in Hevy, read just before the write, no longer held "
+            "what Ninety had written (Hevy copies a finished workout's values into it, "
+            "and a user can edit it). The change record keeps its title, exercises, "
+            "sets and pinned notes as they were, and undoing the change writes those "
+            "back and nothing else, as `RoutineWrite` says. `null` until it is written."
         ),
     ]
 

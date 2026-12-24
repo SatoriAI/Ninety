@@ -17,6 +17,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from server.domain.accounts.models import OwnedByAccount
 from server.domain.base import Base
+from server.domain.workouts.models import Workout
 
 type ProposalKind = Literal[
     "workout", "count_anyway", "skip", "training_max", "preferences", "program"
@@ -59,7 +60,22 @@ class Proposal(OwnedByAccount, Base):
         ),
         # What the tracks of a proposal reference, to follow its status.
         UniqueConstraint("id", "account_id", "status"),
+        # The account beside the ID, so that a proposal can only name a workout of its own.
+        ForeignKeyConstraint(
+            ["workout_id", "account_id"],
+            [Workout.id, Workout.account_id],
+            name="workout_of_the_account",
+            ondelete="CASCADE",
+        ),
         Index("ix_proposals_newest", "account_id", "id"),
+        # The worker looks for the ones that have expired every few seconds.
+        Index("ix_proposals_pending", "expires_at", postgresql_where="status = 'pending'"),
+        Index(
+            "one_pending_proposal_per_workout",
+            "workout_id",
+            unique=True,
+            postgresql_where="status = 'pending' AND origin <> 'assistant'",
+        ),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
@@ -70,7 +86,7 @@ class Proposal(OwnedByAccount, Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    # Ninety's own ID of a workout. The table of workouts brings the foreign key.
+    # Ninety's own ID of the workout it was calculated from.
     workout_id: Mapped[int | None] = mapped_column(BigInteger)
     # `Program.version` it was calculated from; 0 when the account had no program. It can be
     # accepted only while the two are equal.

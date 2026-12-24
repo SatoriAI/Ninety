@@ -8,6 +8,7 @@ export const en = {
   'home.deletion':
     'Without a new connection, your Ninety account and everything stored about you will be deleted on {date}.',
   'home.heading': 'You are signed in',
+  'home.nothingChanged': 'Nothing changed, and you are still signed in. {reason}',
   'home.loading': 'Checking your session',
   'home.previewLink': 'Preview a program',
   'home.privacyLink': 'Privacy',
@@ -17,6 +18,8 @@ export const en = {
   'home.signOutEverywhereConfirm': 'End every session, AI assistants included',
   'home.signOutEverywhereFailed':
     'Signing out everywhere did not work, and you are still signed in. {reason}',
+  'home.signOutEverywhereUnknown':
+    'Signing out everywhere may not have worked, and Ninety could not check. {reason}',
   'home.staySignedIn': 'Stay signed in',
   'notFound.body': 'The address may be mistyped, or the page may have moved.',
   'notFound.heading': 'Page not found',
@@ -32,7 +35,7 @@ export const en = {
     'See the routines Ninety would write into Hevy, with every weight calculated. You need no account, and nothing you enter is stored.',
   'preview.liftsHeading': 'Your lifts',
   'preview.liftsHint':
-    'Or enter your own. For each lift, that is a training max, a one-rep max you have tested, or a set to estimate it from.',
+    'For each lift, enter a training max, a one-rep max you have tested, or a set to estimate it from.',
   'preview.loading': 'Loading the program',
   'preview.method.direct': 'Training max',
   'preview.method.estimated_1rm': 'Weight and reps',
@@ -50,7 +53,7 @@ export const en = {
   'preview.planned':
     'Select a set to see how its weight is calculated. AMRAP means as many reps as possible.',
   'preview.planning': 'Calculating your week',
-  'preview.refused': 'Nothing was calculated. Correct what is marked above.',
+  'preview.refused': 'Nothing was calculated. Correct what is marked.',
   'preview.reps': '{reps} reps',
   'preview.repsLabel': 'Reps',
   'preview.samplesHint': 'No numbers at hand? See the week with sample ones first.',
