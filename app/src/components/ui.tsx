@@ -1,6 +1,6 @@
 import { Link, type Href } from 'expo-router';
 import type { ReactNode } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { bodyLineHeight, colors, controlHeight, fontSizes, spacing } from './tokens';
@@ -70,6 +70,21 @@ export function ErrorNote({ children }: WithChildren) {
   );
 }
 
+type ButtonProps = { children: string; disabled?: boolean; onPress: () => void };
+
+export function Button({ children, disabled = false, onPress }: ButtonProps) {
+  return (
+    <Pressable
+      role="button"
+      disabled={disabled}
+      onPress={onPress}
+      style={[styles.button, disabled && styles.buttonDisabled]}
+    >
+      <Text style={[styles.body, styles.buttonText]}>{children}</Text>
+    </Pressable>
+  );
+}
+
 export function TextLink({ href, children }: WithChildren & { href: Href }) {
   return (
     <Link href={href} style={[styles.body, styles.link]}>
@@ -100,6 +115,16 @@ const styles = StyleSheet.create({
   },
   calloutText: { fontWeight: '700' },
   error: { color: colors.danger },
+  button: {
+    alignItems: 'center',
+    borderColor: colors.text,
+    borderWidth: 2,
+    justifyContent: 'center',
+    minHeight: controlHeight,
+    padding: spacing.row,
+  },
+  buttonDisabled: { opacity: 0.5 },
+  buttonText: { fontWeight: '700', textAlign: 'center' },
   link: {
     alignSelf: 'flex-start',
     lineHeight: controlHeight,

@@ -60,7 +60,7 @@ Run from the repository root. `make check` is the whole gate; it needs `make ins
 | `make secrets`, `make contract-check`, `make migrations-check` | The other gate steps; the migrations check needs Postgres and never touches the development database |
 | `make client` | Regenerates `app/src/api/schema.d.ts` from `server/openapi.yaml` |
 | `make build-web` | Exports the web app to `app/dist` against `EXPO_PUBLIC_API_URL` |
-| `make test-app` | App logic tests, the web build, then browser tests on that build. Needs Chromium: run `npx playwright install chromium` in `app/` once, or set `PLAYWRIGHT_CHROMIUM_PATH` to a browser that is already installed. Each checkout has its own port, from 20000 to 29999; `APP_TEST_PORT` overrides it |
+| `make test-app` | App logic tests, the web build, then browser tests on that build served by the real API. Needs Postgres (it uses a database of its own) and Chromium: run `npx playwright install chromium` in `app/` once, or set `PLAYWRIGHT_CHROMIUM_PATH` to a browser that is already installed. Each checkout has its own port, from 20000 to 29999; `APP_TEST_PORT` overrides it |
 | `make docker-build` | Builds the deployable image, `ninety`: the API serving the exported web app. Not part of `make check`; CI builds it |
 | `make worker` | Placeholder until the worker exists |
 

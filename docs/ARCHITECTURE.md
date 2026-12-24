@@ -42,10 +42,28 @@ def advance(program: ProgramDefinition, state: ProgramState, prefs: UserPrefs, r
 - **Queue and worker:** the simplest thing that works, preferably on Postgres, with no extra infrastructure.
 - **Change log and undo:** every write to Hevy has a record with the routine and program state before and after. Undo restores both from the record.
 - **Ownership:** IDs of the folder and routines created by Ninety are stored; every write checks them first.
+- **Program state and proposals:** see [Tables of a program](#tables-of-a-program).
 - **Dry-run mode:** recalculate from a past workout or a recorded webhook request and return the proposal without writing to Hevy. Used for testing and for "recalculate now" previews.
 - **Demo mode:** a user with no history gets sample training maxes and can walk the whole path.
 - **Preview without login:** program, training max and a generated week with the calculation, with no Hevy account involved.
 - **Disconnect and account deletion** are one operation. It removes everything stored about the user: tokens, program state, the change log, prepared proposals, the Hevy user ID and workout IDs, recorded webhook requests, sessions and push tokens. Routines already written stay in the user's Hevy account; the API has no delete.
+
+### Tables of a program
+
+Every table hangs off `accounts` through foreign keys that cascade, so deleting the account deletes them. Engine values are stored in the engine's own JSON form (`engine/README.md`).
+
+| Table | One row per | Holds |
+| --- | --- | --- |
+| `account_settings` | account that changed a switch | `automatic`, `mcp_writes`, `paused`. No row means all off. |
+| `programs` | account | The state, the preferences, whether it is a demo, and `version`, which every write of the state or the preferences raises. The program slug and the definition revision are generated from the state. |
+| `program_routines` | routine of the program | The change that owes it, how its last write ended, and the plan Hevy last took. |
+| `proposals` | proposal | Kind, origin, status and expiry; what was asked; the program before; and the whole program after, with the routines to write and the verdicts. |
+| `proposal_tracks` | track a proposal touches | A copy of the proposal's status, which the database keeps equal. A unique index allows one pending proposal per track. |
+
+- **A proposal is calculated from one `programs.version`** and keeps it; 0 means there was no program. Whatever writes the state or the preferences raises the version, also when it only moves an `opened_at` or migrates a state to a new revision. Such a migration also marks pending proposals of version 0 `stale`, because they have no program to raise the version of.
+- **A proposal becomes `stale`** when the version has moved, when it is 30 days old, or when it was an assistant's and a newer one took one of its tracks. `mark_stale` locks the account's row and marks those that no longer hold. Whatever reads or decides proposals calls it first, so two requests at once see what the other did.
+- **Accepting is one transaction in three steps**: lock the account, require the proposal to be `pending` and its version to be the program's, write the program. `decide` does the first two: `mark_stale` takes the lock and retires every proposal of another version, and the status then changes in an `UPDATE ... WHERE status = 'pending'`. When it answers false, the proposal was decided, displaced or outdated in the meantime and nothing is written. The version alone is not enough: a rejected proposal can have the current one. Rejecting goes through `decide` too, so of an accept and a rejection at once one wins.
+- **A pending proposal can follow the program** when a proposal for other tracks is accepted. Its own tracks have not moved, because it holds them: they are taken from its `result`, the others from the new state, and the routines are planned again. This works for a workout's proposal too, whose logged sets are not stored. `asked` holds what a person asked for, to calculate the others from the start.
 
 ## App (`app/`)
 
