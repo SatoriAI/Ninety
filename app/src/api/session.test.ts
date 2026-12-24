@@ -1,0 +1,43 @@
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+
+let stored: Map<string, string>;
+
+beforeEach(() => {
+  stored = new Map();
+  vi.resetModules();
+  vi.stubGlobal('sessionStorage', {
+    getItem: (key: string) => stored.get(key) ?? null,
+    setItem: (key: string, value: string) => void stored.set(key, value),
+    removeItem: (key: string) => void stored.delete(key),
+  });
+});
+
+afterEach(() => void vi.unstubAllGlobals());
+
+test('a session survives a page load and ends for good', async () => {
+  (await import('./session')).startSession('token');
+  vi.resetModules();
+  const reloaded = await import('./session');
+  expect(reloaded.sessionToken()).toBe('token');
+  reloaded.endSession();
+  expect(reloaded.isSignedIn()).toBe(false);
+  expect(stored.size).toBe(0);
+});
+
+test('without storage the session lasts as long as the page', async () => {
+  vi.stubGlobal('sessionStorage', undefined);
+  const session = await import('./session');
+  session.startSession('token');
+  expect(session.sessionToken()).toBe('token');
+});
+
+test('a listener hears of a session that starts or ends until it stops listening', async () => {
+  const session = await import('./session');
+  const listener = vi.fn<() => void>();
+  const stop = session.onSessionChange(listener);
+  session.startSession('token');
+  session.endSession();
+  stop();
+  session.startSession('another');
+  expect(listener).toHaveBeenCalledTimes(2);
+});

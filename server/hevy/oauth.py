@@ -24,10 +24,9 @@ CONSENT_URL = f"https://{HOST}/oauth/authorize"
 TOKEN_PATH = "/api/token"
 # A documented answer is under 1 kB.
 MAX_ANSWER_BYTES = 64 * 1024
-# What Hevy documents, for an answer whose `expires_in` cannot be used.
+# What Hevy documents. It is also the most we count on: how long ago a token was given is told from
+# the time it has left, and a longer lifetime would make an old one look new.
 DOCUMENTED_LIFETIME_SECONDS = 60 * 60
-# A lifetime is added to a date.
-LONGEST_LIFETIME_SECONDS = 365 * 24 * 60 * 60
 
 
 @dataclass(frozen=True)
@@ -71,11 +70,11 @@ class RefreshAnswer(BaseModel):
 
     access_token: SecretStr = Field(min_length=1)
     refresh_token: SecretStr = Field(min_length=1)
-    expires_in: int = Field(DOCUMENTED_LIFETIME_SECONDS, gt=0, le=LONGEST_LIFETIME_SECONDS)
+    expires_in: int = Field(DOCUMENTED_LIFETIME_SECONDS, gt=0, le=DOCUMENTED_LIFETIME_SECONDS)
 
     @field_validator("expires_in", mode="wrap")
     @classmethod
-    def as_documented_if_unusable(cls, value: object, check: ValidatorFunctionWrapHandler) -> int:
+    def at_most_the_documented_hour(cls, value: object, check: ValidatorFunctionWrapHandler) -> int:
         # Hevy has spent the old refresh token by now, so new ones are never dropped over this.
         try:
             lifetime: int = check(value)

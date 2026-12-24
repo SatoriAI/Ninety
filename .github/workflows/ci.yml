@@ -76,8 +76,15 @@ jobs:
   app:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env: {POSTGRES_USER: ninety, POSTGRES_PASSWORD: ninety, POSTGRES_DB: ninety}
+        ports: ["5445:5432"]
+        options: --health-cmd "pg_isready -h 127.0.0.1 -U ninety" --health-interval 2s --health-retries 15
     steps:
       - *checkout
+      - *uv
       - *node
       - run: make app/node_modules/.installed
       - run: npx playwright install --with-deps --only-shell chromium

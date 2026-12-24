@@ -151,6 +151,15 @@ def test_a_token_that_was_replaced_while_hevy_refused_the_old_one_is_not_refresh
     assert hevy.sent == ["marker-refresh-old"]
 
 
+def test_a_refused_token_that_a_sign_in_has_just_replaced_gives_way_to_the_new_one(
+    sessions: sessionmaker[Session], account_id: int
+) -> None:
+    hevy = ScriptedHevy()
+    question = Question("marker-access-old", meanwhile=lambda: sign_in(sessions, "new", NOW + HOUR))
+    assert ask_hevy(sessions, hevy, SEALER, account_id, NOW, question) == "marker-access-new"
+    assert hevy.sent == []
+
+
 def test_of_two_callers_with_the_same_refused_token_one_refreshes(
     sessions: sessionmaker[Session], account_id: int
 ) -> None:

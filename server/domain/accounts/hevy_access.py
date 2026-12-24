@@ -77,11 +77,12 @@ def usable_access_token(
     Like signing in, it commits by itself: no transaction is open while Hevy answers."""
     with sessions.begin() as session:
         seen = read_tokens(session, sealer, account_id)
-    if seen.are_fresh(now) and seen.tokens.access != refused:
-        return seen.tokens.access
-    if seen.tokens.access == refused and seen.expires_at - now > JUST_ISSUED:
-        # Whatever the reason is, each read would spend a refresh token on it.
-        raise HevyError("Hevy refused an access token that it gave moments ago")
+    if seen.are_fresh(now):
+        if seen.tokens.access != refused:
+            return seen.tokens.access
+        if seen.expires_at - now > JUST_ISSUED:
+            # Whatever the reason is, each read would spend a refresh token on it.
+            raise HevyError("Hevy refused an access token that it gave moments ago")
     with refreshing_alone(sessions, account_id) as turn:
         with sessions.begin() as session:
             # Again, because another caller may have refreshed them. With a lock, because a sign-in
