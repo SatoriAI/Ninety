@@ -7,11 +7,18 @@ from enum import Enum
 from functools import partial
 
 from ninety_engine.codec import JsonValue, to_json
-from ninety_engine.core import change_unit, plan, set_training_max, skip, training_max_from_1rm
+from ninety_engine.core import (
+    change_unit,
+    count_anyway,
+    plan,
+    set_training_max,
+    skip,
+    training_max_from_1rm,
+)
 from ninety_engine.plans import Advance, Replan, RoutinePlan
 from ninety_engine.prefs import UserPrefs, default_prefs
 from ninety_engine.program import TrackSlug
-from ninety_engine.state import ProgramState
+from ninety_engine.state import Outcome, ProgramState
 from ninety_engine.validating import validate_prefs
 from ninety_engine.weights import Weight
 
@@ -60,7 +67,17 @@ class JudgedWorkout:
     result: Advance
 
 
-type Asked = NewProgram | NewPreferences | NewTrainingMax | Skip | JudgedWorkout
+@dataclass(frozen=True)
+class CountAnyway:
+    """A held workout that is counted by hand, with the outcome that was chosen and no set."""
+
+    workout_id: int
+    track: TrackSlug
+    outcome: Outcome
+    started_at: datetime
+
+
+type Asked = NewProgram | NewPreferences | NewTrainingMax | Skip | JudgedWorkout | CountAnyway
 
 
 class Missing(Enum):
@@ -94,6 +111,8 @@ def calculate(
         named: JsonValue = {"workout_id": str(asked.workout_id)}
         calculated = _calculated(current, "workout", named, moved, asked.result)
         return replace(calculated, workout_id=asked.workout_id)
+    if isinstance(asked, CountAnyway):
+        return _counted(current, asked)
     if asked.track not in _tracks(current.state):
         return Missing.TRACK
     if isinstance(asked, NewTrainingMax):
@@ -103,6 +122,19 @@ def calculate(
     except ValueError as error:
         return Refused({"track": [str(error)]})
     return _calculated(current, "skip", {"track": asked.track}, {asked.track}, result)
+
+
+def _counted(current: CurrentProgram, asked: CountAnyway) -> Calculated | Refused:
+    definition, state, prefs = current.definition, current.state, current.prefs
+    try:
+        result = count_anyway(
+            definition, state, prefs, asked.track, asked.outcome, asked.started_at
+        )
+    except ValueError as error:
+        return Refused({"track": [str(error)]})
+    written: JsonValue = {"track": asked.track, "outcome": asked.outcome.value}
+    calculated = _calculated(current, "count_anyway", written, {asked.track}, result)
+    return replace(calculated, workout_id=asked.workout_id)
 
 
 def _new_program(

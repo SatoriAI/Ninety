@@ -16,6 +16,9 @@ from pydantic import (
     ConfigDict,
     Field,
     SecretStr,
+    ValidationError,
+    ValidatorFunctionWrapHandler,
+    WrapValidator,
 )
 
 from server.hevy.errors import HevyAccessRefused, HevyError
@@ -258,8 +261,19 @@ class RoutinePage(Page[Routine]):
     items: tuple[Routine, ...] = Field(alias="routines")
 
 
-class WorkoutPage(Page[Workout]):
-    items: tuple[Workout, ...] = Field(alias="workouts")
+def readable(value: object, read: ValidatorFunctionWrapHandler) -> Workout | NotUsable:
+    """One workout of a list that has another shape says nothing about the others."""
+    try:
+        workout: Workout = read(value)
+    except ValidationError:
+        return NotUsable.NOT_USABLE
+    return workout
+
+
+class WorkoutPage(Page[Workout | NotUsable]):
+    items: tuple[Annotated[Workout | NotUsable, WrapValidator(readable)], ...] = Field(
+        alias="workouts"
+    )
 
 
 class HevyApi(Protocol):
@@ -281,7 +295,7 @@ class HevyApi(Protocol):
         ...
 
     def newest_workouts(self, access: SecretStr) -> list[Workout]:
-        """The first page of the list, 10 at most."""
+        """The first page of the list, 10 at most, without those in a shape we cannot use."""
         ...
 
 
@@ -310,7 +324,8 @@ class HevyApiClient:
     def newest_workouts(self, access: SecretStr) -> list[Workout]:
         query = urlencode({"page": 1, "pageSize": WORKOUTS_PER_PAGE})
         status, body = get(access, f"/v1/workouts?{query}")
-        return list(read_answer(exactly(WorkoutPage), "workouts", status, body).items)
+        page = read_answer(exactly(WorkoutPage), "workouts", status, body)
+        return [one for one in page.items if isinstance(one, Workout)]
 
 
 def read_pages[Item](

@@ -1,28 +1,43 @@
 """The workout operations over HTTP. How a workout is judged is in `test_judging_workouts.py`."""
 
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import pytest
 from fastapi import FastAPI
+from ninety_engine.codec import from_json
+from ninety_engine.five_three_one import FIVE_THREE_ONE
+from ninety_engine.plans import Advance
+from ninety_engine.prefs import default_prefs
 from ninety_engine.program import TrackSlug
+from ninety_engine.weights import Unit
 from pydantic import SecretStr
-from sqlalchemy import Engine, delete, text, update
+from sqlalchemy import Engine, delete, func, select, text, update
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
 from server.api.routes.programs import MAX_BODY_BYTES
 from server.domain.accounts.removing import remove_account
 from server.domain.base import Base
 from server.domain.hevy_routines.connected import HevyAccount
-from server.domain.proposals.calculating import Skip
+from server.domain.programs.reading import read_current_program
+from server.domain.proposals import calculating
+from server.domain.proposals.calculating import NewProgram, Skip
 from server.domain.proposals.models import Proposal
+from server.domain.proposals.proposing import propose
 from server.domain.webhooks.models import WebhookRecording
+from server.domain.workouts import counting, judging, recalculating, simulating
+from server.domain.workouts.forgetting import delete_records_of_other_workouts
 from server.domain.workouts.models import Workout
+from server.domain.workouts.queueing import add_record
+from server.domain.workouts.viewing import can_recalculate
 from server.hevy.api import Workout as HevyWorkout
 from server.hevy.errors import HevyError, HevyUnavailable
 from server.tests import workouts
-from server.tests.accounts import NOW
+from server.tests.accounts import NOW, adopt, wait_for_a_blocked_query
 from server.tests.test_draining_workouts import ScriptedReads
 from server.tests.test_hevy_access import REFUSED, ScriptedHevy
 from server.tests.test_judging_workouts import (
@@ -32,28 +47,35 @@ from server.tests.test_judging_workouts import (
     table,
     turn_down,
 )
-from server.tests.test_program_routes import Json, preferences
+from server.tests.test_program_routes import LIFTS, Json, preferences
 from server.tests.test_proposal_routes import (
+    FORBIDDEN,
     NO_PROGRAM,
     NOT_FOUND,
+    PENDING,
     Caller,
     Refusal,
     refusal,
 )
 from server.tests.workouts import (
+    KG,
     accept,
     connect,
     day,
     hevy_workout,
+    program_state,
     proposals_of,
     record,
     start_program,
 )
 
 WORKOUTS = "/api/v1/workouts"
+RECALCULATIONS = "/api/v1/recalculations"
 DRY_RUNS = "/api/v1/dry-runs"
+SIMULATIONS = "/api/v1/demo/workouts"
 AS_PLANNED = "62.5x5, 70x5, 80x8"
 BENCH, SQUAT = TrackSlug("bench_press"), TrackSlug("squat")
+CLOSED: Refusal = (409, ["workout_closed"], [])
 NO_WORKOUT: Refusal = (404, ["no_workout"], [])
 UNAVAILABLE: Refusal = (503, ["hevy_unavailable"], [])
 NOT_CONNECTED: Refusal = (403, ["hevy_not_connected"], [])
@@ -107,6 +129,19 @@ def deliver(account: HevyAccount, workout: HevyWorkout) -> Workout:
 
 def path(workout: Workout) -> str:
     return f"{WORKOUTS}/{workout.id}"
+
+
+def count(
+    user: Caller, workout: Workout, track: str = "bench_press", outcome: str = "complete"
+) -> Any:
+    return user.post(f"{path(workout)}/count", {"track": track, "outcome": outcome})
+
+
+def recalculated(user: Caller, workout: Workout | None = None) -> list[Json]:
+    response = user.post(RECALCULATIONS, {"workout_id": workout and str(workout.id)})
+    assert response.status_code == 200, response.text
+    workouts: list[Json] = response.json()["workouts"]
+    return workouts
 
 
 def can(user: Caller, workout: Workout) -> tuple[bool, bool]:
@@ -204,21 +239,44 @@ def test_nobody_reaches_the_workouts_of_somebody_else(
     assert stranger.read(WORKOUTS)["items"] == []
     for workout_id in (str(workout.id), str(workout.id + 1), "x", "-1", "9" * 30):
         asked = {"workout_id": workout_id}
+        counted = {"track": "bench_press", "outcome": "complete"}
         for response in (
             stranger.get(f"{WORKOUTS}/{workout_id}"),
+            stranger.post(f"{WORKOUTS}/{workout_id}/count", counted),
+            stranger.post(RECALCULATIONS, asked),
             stranger.post(DRY_RUNS, asked),
         ):
             assert refusal(response) == NOT_FOUND
     assert user.read(path(workout))["status"] == "held"
 
 
-def test_without_a_program_nothing_is_judged(
+@pytest.mark.parametrize(
+    ("operation", "body"),
+    [
+        (RECALCULATIONS, {"workout_id": None}),
+        (SIMULATIONS, {"track": "squat", "result": "partial"}),
+    ],
+)
+def test_an_assistant_neither_recalculates_nor_simulates(
+    user: Caller, hevy: Reads, operation: str, body: Json
+) -> None:
+    assert refusal(user.assistant().post(operation, body)) == FORBIDDEN
+    assert hevy.asked == []
+
+
+def test_without_a_program_nothing_is_counted_judged_or_simulated(
     app: FastAPI, database: Engine, user: Caller, account: HevyAccount, hevy: Reads
 ) -> None:
     other = connect(account.sessions, account.reads, "user-2")
     nobody = Caller(app, database, other.account_id, "user")
-    for workout_id in (None, "1"):
-        assert refusal(nobody.post(DRY_RUNS, {"workout_id": workout_id})) == NO_PROGRAM
+    for operation, body in (
+        (f"{WORKOUTS}/1/count", {"track": "squat", "outcome": "complete"}),
+        (RECALCULATIONS, {"workout_id": None}),
+        (RECALCULATIONS, {"workout_id": "1"}),
+        (DRY_RUNS, {"workout_id": None}),
+        (SIMULATIONS, {"track": "squat", "result": "partial"}),
+    ):
+        assert refusal(nobody.post(operation, body)) == NO_PROGRAM
     assert hevy.asked == []
 
 
@@ -247,6 +305,7 @@ def test_what_can_be_done_with_a_workout_follows_its_state(
         (False, False),
         (False, False),
     ]
+    assert refusal(count(user, waits)) == refusal(count(user, partial)) == PENDING
     [proposal] = proposals_of(account, waiting)
     assert user.read(path(waiting))["proposal_id"] == str(proposal.id)
     assert accept(account, proposal, day(4))
@@ -283,6 +342,11 @@ def test_every_other_state_of_a_workout(
     with account.sessions.begin() as session:
         session.execute(update(Workout).values(**change))
     assert can(user, workout) == answer
+    if not answer[0]:
+        waits = change.get("status") == "proposed"
+        assert refusal(count(user, workout)) == (PENDING if waits else CLOSED)
+    if not answer[1]:
+        assert refusal(user.post(RECALCULATIONS, {"workout_id": str(workout.id)})) == CLOSED
 
 
 def test_while_the_account_is_paused_no_workout_can_be_judged_again(
@@ -393,44 +457,435 @@ def test_no_answer_about_a_workout_is_kept_by_a_cache(user: Caller, account: Hev
         assert (answer.status_code, answer.headers["cache-control"]) == (200, "no-store")
 
 
-# Dry run
+# Counting by hand
 
 
+@pytest.mark.parametrize("outcome", ["complete", "complete_missed"])
+def test_a_user_counts_a_held_workout_by_hand(
+    user: Caller, account: HevyAccount, outcome: str
+) -> None:
+    workout = deliver(account, bench("w", 1, "61.25x5, 70x5"))
+    response = count(user, workout, outcome=outcome)
+    assert response.status_code == 201
+    proposal = response.json()
+    assert (proposal["kind"], proposal["origin"], proposal["workout_id"]) == (
+        "count_anyway",
+        "user",
+        str(workout.id),
+    )
+    [change] = proposal["effect"]["tracks"]
+    assert change["after"]["results"] == [
+        {"week": 1, "outcome": outcome, "amrap": None, "missed": None}
+    ]
+    read = user.read(path(workout))
+    assert (read["status"], read["held"], read["proposal_id"], read["can_count"]) == (
+        "proposed",
+        "partial",
+        proposal["id"],
+        False,
+    )
+    [stored] = proposals_of(account, workout)
+    assert stored.asked == {"track": "bench_press", "outcome": outcome}
+    assert "61.25" not in str(everything(user.database))
+    assert refusal(count(user, workout)) == PENDING
+    assert accept(account, stored, day(2))
+    assert user.read(path(workout))["status"] == "counted"
+    assert refusal(count(user, workout)) == CLOSED
+
+
+def test_a_count_by_hand_is_made_for_the_start_of_the_workout(
+    user: Caller, account: HevyAccount
+) -> None:
+    """The time from which the track is open again, and not the time of the request."""
+    workout = deliver(account, bench("w", 1, "62.5x5"))
+    assert count(user, workout).status_code == 201
+    [proposal] = proposals_of(account, workout)
+    before, after = program_state(account), from_json(Advance, proposal.result).state
+    assert after.track(BENCH).opened_at == workout.started_at == day(1)
+    assert after.track(SQUAT) == before.track(SQUAT)
+
+
+def test_an_assistants_count_leaves_the_workout_held_and_countable_by_the_user(
+    user: Caller, account: HevyAccount
+) -> None:
+    workout = deliver(account, bench("w", 1, "62.5x5"))
+    before = user.read(path(workout))
+    assistants = count(user.assistant(), workout).json()
+    assert (assistants["origin"], assistants["status"]) == ("assistant", "pending")
+    assert user.read(path(workout)) == before
+    assert count(user, workout).status_code == 201
+    assert user.read(f"/api/v1/proposals/{assistants['id']}")["status"] == "stale"
+
+
+def test_a_workout_from_elsewhere_counts_for_any_free_lift_and_only_once(
+    user: Caller, account: HevyAccount
+) -> None:
+    workout = deliver(account, bench("w", 1, routine=None))
+    skipped = proposed(account, Skip(BENCH), now=datetime.now(UTC))
+    assert refusal(count(user, workout, "bench_press")) == PENDING
+    assert count(user, workout, "squat").status_code == 201
+    assert not can(user, workout)[0]
+    turn_down(account, skipped, day(2))
+    # Now for a lift that nothing holds, but its own proposal still waits.
+    assert not can(user, workout)[0]
+    assert refusal(count(user, workout, "bench_press")) == PENDING
+
+
+@pytest.mark.parametrize(
+    ("body", "fields"),
+    [
+        ({"track": "squat", "outcome": "complete"}, ["track"]),
+        ({"track": "curl", "outcome": "complete"}, ["track"]),
+        ({"track": "bench_press", "outcome": "skipped"}, ["outcome"]),
+        ({}, ["outcome", "track"]),
+    ],
+)
+def test_a_count_names_a_lift_of_the_routine_and_an_outcome(
+    user: Caller, account: HevyAccount, body: Json, fields: list[str]
+) -> None:
+    workout = deliver(account, bench("w", 1, "62.5x5"))
+    response = user.post(f"{path(workout)}/count", body)
+    assert refusal(response) == (422, ["invalid_request"], fields)
+
+
+def test_a_lift_that_was_opened_after_the_workout_started_is_closed_and_another_is_not(
+    user: Caller, account: HevyAccount
+) -> None:
+    workout = deliver(account, bench("w", 1, routine=None))
+    assert accept(account, proposed(account, Skip(BENCH), now=day(2)), day(2))
+    assert refusal(count(user, workout, "bench_press")) == CLOSED
+    assert can(user, workout)[0]
+    assert count(user, workout, "squat").status_code == 201
+
+
+def test_of_two_counts_at_once_the_second_sees_the_first(
+    user: Caller, account: HevyAccount
+) -> None:
+    """Both were told that it can be counted."""
+    workout = deliver(account, bench("w", 1, routine=None))
+    assert can(user, workout)[0]
+    with ThreadPoolExecutor(2) as pool:
+        lifts = ("squat", "bench_press")
+        answers = list(pool.map(lambda lift: count(user, workout, lift).status_code, lifts))
+    assert sorted(answers) == [201, 409]
+    assert len(proposals_of(account, workout)) == 1
+
+
+def test_the_clean_up_leaves_a_workout_that_is_being_counted(
+    user: Caller, account: HevyAccount, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Not even the assistant's proposal, which changes nothing about the record, is lost."""
+    workout = deliver(account, bench("w", 1, routine=None))
+    with account.sessions.begin() as session:
+        session.execute(delete(WebhookRecording))
+    later = datetime.now(UTC) + timedelta(days=100)
+
+    def clean_up_first(*arguments: Any) -> Any:
+        with account.sessions.begin() as session:
+            # It has to go on without it, and not wait.
+            session.execute(text("SET LOCAL lock_timeout = '1s'"))
+            delete_records_of_other_workouts(session, later)
+        return propose(*arguments)
+
+    monkeypatch.setattr(counting, "propose", clean_up_first)
+    assert count(user.assistant(), workout).status_code == 201
+    with account.sessions.begin() as session:
+        delete_records_of_other_workouts(session, later)
+    [proposal] = proposals_of(account, workout)
+    assert (proposal.origin, proposal.status) == ("assistant", "pending")
+
+
+def test_a_count_by_hand_goes_on_when_another_lift_moves_and_counts_when_accepted(
+    user: Caller, account: HevyAccount
+) -> None:
+    workout = deliver(account, bench("w", 1, "62.5x5"))
+    proposal_id = count(user, workout).json()["id"]
+    accept_over_http(user, user.propose("/api/v1/program/tracks/squat/skip")["id"])
+    read = user.read(path(workout))
+    assert (read["status"], read["held"], read["proposal_id"]) == (
+        "proposed",
+        "partial",
+        proposal_id,
+    )
+    accept_over_http(user, proposal_id)
+    read = user.read(path(workout))
+    assert (read["status"], read["proposal_id"], read["can_count"]) == (
+        "counted",
+        proposal_id,
+        False,
+    )
+
+
+def test_a_count_that_expired_leaves_the_workout_countable_again(
+    user: Caller, account: HevyAccount
+) -> None:
+    workout = deliver(account, bench("w", 1, "62.5x5"))
+    for _ in range(2):
+        assert count(user, workout).status_code == 201
+        with account.sessions.begin() as session:
+            session.execute(update(Proposal).values(expires_at=NOW))
+
+
+# Recalculating
+
+
+def test_a_rejected_workout_is_judged_again_when_the_user_asks(
+    user: Caller, account: HevyAccount
+) -> None:
+    workout = deliver(account, bench("w", 1))
+    [first] = proposals_of(account, workout)
+    turn_down(account, first, day(2))
+    assert user.read(path(workout))["proposal_id"] is None
+    [again] = recalculated(user, workout)
+    assert again == user.read(path(workout))
+    assert (again["status"], again["proposal_id"] != str(first.id)) == ("proposed", True)
+
+
+@pytest.mark.parametrize("gone", [None, HevyError("status 400")])
+def test_a_workout_hevy_does_not_give_any_more_failed(
+    user: Caller, account: HevyAccount, hevy: Reads, gone: HevyError | None
+) -> None:
+    workout = deliver(account, bench("w", 1, "62.5x5"))
+    hevy.workouts.clear()
+    if gone:
+        hevy.failures["w"] = gone
+    [read] = recalculated(user, workout)
+    assert (read["status"], read["held"], read["verdicts"]) == ("failed", None, [])
+    hevy.failures.clear()
+    hevy.workouts.append(bench("w", 1))
+    assert recalculated(user, workout)[0]["status"] == "proposed"
+
+
+@pytest.mark.parametrize("operation", [RECALCULATIONS, DRY_RUNS])
 @pytest.mark.parametrize("named", [True, False])
 def test_while_hevy_cannot_be_asked_nothing_changes(
     app: FastAPI,
     user: Caller,
     account: HevyAccount,
     hevy: Reads,
+    operation: str,
     named: bool,
 ) -> None:
     workout = deliver(account, bench("w", 1, "62.5x5"))
     asked = {"workout_id": str(workout.id) if named else None}
     hevy.listing = hevy.failures["w"] = HevyUnavailable("status 503")
     before = everything(user.database)
-    assert refusal(user.post(DRY_RUNS, asked)) == UNAVAILABLE
+    assert refusal(user.post(operation, asked)) == UNAVAILABLE
     assert everything(user.database) == before
     app.state.hevy_door = replace(app.state.hevy_door, oauth=ScriptedHevy(REFUSED))
     with account.sessions.begin() as session:
         session.execute(text("UPDATE hevy_connections SET access_expires_at = '2026-01-01'"))
-    assert refusal(user.post(DRY_RUNS, asked)) == NOT_CONNECTED
+    assert refusal(user.post(operation, asked)) == NOT_CONNECTED
     assert record(account, "w").held == "partial"
 
 
+@pytest.mark.parametrize("operation", [RECALCULATIONS, DRY_RUNS])
 @pytest.mark.parametrize("named", [True, False])
 def test_no_connection_is_held_while_hevy_answers(
     app: FastAPI,
     user: Caller,
     account: HevyAccount,
     hevy: Reads,
+    operation: str,
     named: bool,
 ) -> None:
     workout = deliver(account, bench("w", 1, "62.5x5"))
     taken: list[int] = []
     hevy.meanwhile = lambda: taken.append(app.state.sessions.kw["bind"].pool.checkedout())
     asked = {"workout_id": str(workout.id) if named else None}
-    assert user.post(DRY_RUNS, asked).status_code == 200
+    assert user.post(operation, asked).status_code == 200
     assert taken == [0]
+
+
+def test_a_workout_that_somebody_else_settled_while_hevy_answered_stays_so(
+    user: Caller, account: HevyAccount, hevy: Reads
+) -> None:
+    workout = deliver(account, bench("w", 1, "62.5x5"))
+
+    def settle() -> None:
+        with account.sessions.begin() as session:
+            session.execute(update(Workout).values(status="counted", held=None))
+
+    for gone in (False, True):
+        hevy.meanwhile = settle
+        if gone:
+            hevy.workouts.clear()
+            with account.sessions.begin() as session:
+                session.execute(update(Workout).values(status="failed"))
+        [read] = recalculated(user, workout)
+        assert read["status"] == "counted"
+
+
+def test_a_record_deleted_while_hevy_answered_is_not_found(
+    user: Caller, account: HevyAccount, hevy: Reads
+) -> None:
+    workout = deliver(account, bench("w", 1, "62.5x5"))
+
+    def forget() -> None:
+        with account.sessions.begin() as session:
+            session.execute(delete(Workout))
+
+    hevy.meanwhile = forget
+    response = user.post(RECALCULATIONS, {"workout_id": str(workout.id)})
+    assert refusal(response) == NOT_FOUND
+
+
+def test_an_account_removed_while_the_newest_are_listed_is_signed_out(
+    user: Caller, account: HevyAccount, hevy: Reads
+) -> None:
+    def remove() -> None:
+        with account.sessions.begin() as session:
+            remove_account(session, "user-1")
+
+    hevy.meanwhile = remove
+    answer = user.post(RECALCULATIONS, {"workout_id": None})
+    assert refusal(answer) == (401, ["unauthorized"], [])
+
+
+def test_the_clean_up_waits_for_a_workout_that_is_judged_again(
+    user: Caller, account: HevyAccount, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """It takes no lock of the account, so the record itself is held once Hevy has answered."""
+    workout = deliver(account, bench("w", 1, "62.5x5"))
+    waited = []
+
+    def forget_meanwhile(*arguments: Any) -> Any:
+        with account.sessions() as session:
+            session.execute(text("SET LOCAL lock_timeout = '100ms'"))
+            try:
+                session.execute(delete(Workout))
+                waited.append(False)
+            except OperationalError:
+                waited.append(True)
+        return can_recalculate(*arguments)
+
+    monkeypatch.setattr(recalculating, "can_recalculate", forget_meanwhile)
+    recalculated(user, workout)
+    # Before Hevy is asked, nothing is held.
+    assert waited == [False, True]
+    with account.sessions.begin() as session:
+        session.execute(update(Workout).values(status="failed", held=None))
+    assert [one["held"] for one in recalculated(user)] == ["partial"]
+    assert waited == [False, True, True]
+
+
+def test_a_record_deleted_while_the_newest_are_judged_stops_no_other(
+    user: Caller, hevy: Reads, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def add_and_forget(session: Session, account_id: int, hevy_id: str, now: datetime) -> None:
+        add_record(session, account_id, hevy_id, now)
+        if hevy_id == "vanishes":
+            session.execute(delete(Workout))
+
+    monkeypatch.setattr(recalculating, "add_record", add_and_forget)
+    hevy.workouts += [bench("vanishes", 1), bench("w", 2)]
+    assert [one["status"] for one in recalculated(user)] == ["proposed"]
+
+
+def test_a_workout_the_worker_has_just_claimed_is_judged_once(
+    user: Caller, account: HevyAccount, hevy: Reads
+) -> None:
+    def ask_too() -> None:
+        hevy.meanwhile = lambda: None
+        assert [one["status"] for one in recalculated(user)] == ["proposed"]
+
+    hevy.workouts.append(bench("w", 1))
+    workouts.announce(account.sessions, "w")
+    hevy.meanwhile = ask_too
+    workouts.drain_for(account, datetime.now(UTC))
+    workout = record(account, "w")
+    assert (workout.status, workout.queued_at) == ("proposed", None)
+    assert len(proposals_of(account, workout)) == 1
+
+
+def test_without_a_workout_the_unjudged_ones_since_the_program_are_judged_the_oldest_first(
+    user: Caller, account: HevyAccount, hevy: Reads
+) -> None:
+    judged = deliver(account, bench("judged", 1, "62.5x5"))
+    hevy.asked.clear()
+    hevy.workouts += [
+        bench("before", -1),
+        bench("at", 0),
+        bench("later", 3),
+        bench("earlier", 2),
+        replace_id(bench("x", 4), "no id/of ours"),
+    ]
+    first, second = recalculated(user)
+    assert [first["started_at"], second["started_at"]] == [
+        "2026-03-04T18:00:00Z",
+        "2026-03-05T18:00:00Z",
+    ]
+    assert (first["status"], second["held"]) == ("proposed", "awaiting_decision")
+    assert hevy.asked == ["the newest"]
+    with account.sessions() as session:
+        names = set(session.scalars(select(Workout.hevy_id)))
+    assert names == {"judged", "earlier", "later"}
+    assert user.read(path(judged))["held"] == "partial"
+    assert recalculated(user) == []
+
+
+def replace_id(workout: HevyWorkout, name: str) -> HevyWorkout:
+    return workout.model_copy(update={"id": name})
+
+
+def test_of_a_long_history_only_the_ten_newest_are_asked_for(
+    user: Caller, account: HevyAccount, hevy: Reads
+) -> None:
+    hevy.workouts += [bench(f"w{on}", on, "62.5x5") for on in range(1, 13)]
+    assert len(recalculated(user)) == 10
+    with account.sessions() as session:
+        assert session.scalar(select(func.min(Workout.started_at))) == day(3)
+
+
+@pytest.mark.parametrize(
+    "never",
+    [
+        {"status": "failed", "held": None},
+        {"held": "paused"},
+        {"held": "no_program"},
+        {"status": "queued", "held": None, "queued_at": NOW},
+    ],
+)
+def test_what_was_recorded_and_never_judged_is_judged_too(
+    user: Caller, account: HevyAccount, never: Json
+) -> None:
+    deliver(account, bench("w", 1, "62.5x5"))
+    with account.sessions.begin() as session:
+        session.execute(update(Workout).values(**never))
+    [read] = recalculated(user)
+    assert (read["status"], read["held"]) == ("held", "partial")
+
+
+def test_while_the_account_is_paused_new_workouts_are_recorded_and_none_is_judged(
+    user: Caller, account: HevyAccount, hevy: Reads
+) -> None:
+    old = deliver(account, bench("old", 1, "62.5x5"))
+    switch(account, paused=True)
+    assert refusal(user.post(RECALCULATIONS, {"workout_id": str(old.id)})) == CLOSED
+    hevy.workouts.append(bench("new", 2))
+    [read] = recalculated(user)
+    assert (read["held"], read["can_recalculate"]) == ("paused", False)
+    assert recalculated(user) == []
+    switch(account, paused=False)
+    assert [one["status"] for one in recalculated(user)] == ["proposed"]
+
+
+def test_a_workout_the_engine_refuses_waits_for_the_worker_and_stops_no_other(
+    user: Caller, account: HevyAccount, hevy: Reads, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(*arguments: Any) -> Any:
+        if arguments[-1].started_at == day(1):
+            raise ValueError("80 kg x 5")
+        return original(*arguments)
+
+    original = vars(judging)["advance"]
+    monkeypatch.setattr(judging, "advance", refuse)
+    hevy.workouts += [bench("bad", 1), bench("good", 2)]
+    assert [one["status"] for one in recalculated(user)] == ["queued", "proposed"]
+    assert record(account, "bad").queued_at is not None
+
+
+# Dry run
 
 
 @pytest.mark.parametrize("row", table("## 12."), ids=lambda row: row[1])
@@ -491,7 +946,8 @@ def test_a_dry_run_of_what_hevy_does_not_have_has_no_workout(
 
 def test_what_hevy_answers_in_another_shape_is_no_answer(user: Caller, hevy: Reads) -> None:
     hevy.listing = HevyError("status 400")
-    assert refusal(user.post(DRY_RUNS, {"workout_id": None})) == UNAVAILABLE
+    for operation in (RECALCULATIONS, DRY_RUNS):
+        assert refusal(user.post(operation, {"workout_id": None})) == UNAVAILABLE
 
 
 def test_a_dry_run_reads_no_large_body(user: Caller, hevy: Reads) -> None:
@@ -511,3 +967,126 @@ def test_an_account_removed_during_a_dry_run_is_signed_out(
     hevy.meanwhile = remove
     answer = user.post(DRY_RUNS, {"workout_id": None})
     assert refusal(answer) == (401, ["unauthorized"], [])
+
+
+# Demo
+
+
+@pytest.fixture
+def demo(account: HevyAccount) -> HevyAccount:
+    with account.sessions.begin() as session:
+        asked = NewProgram("531", KG, None)
+        proposal = propose(session, account.account_id, "user", asked, NOW)
+        assert isinstance(proposal, Proposal)
+        assert adopt(session, proposal)
+    return account
+
+
+@pytest.mark.parametrize("track", LIFTS)
+@pytest.mark.parametrize(
+    ("result", "status", "outcome", "held"),
+    [
+        ("as_planned", "proposed", "complete", None),
+        ("missed_reps", "proposed", "complete_missed", None),
+        ("partial", "held", None, "partial"),
+    ],
+)
+@pytest.mark.usefixtures("demo")
+def test_a_simulated_workout_goes_the_way_of_a_real_one(
+    user: Caller,
+    hevy: Reads,
+    track: str,
+    result: str,
+    status: str,
+    outcome: str | None,
+    held: str | None,
+) -> None:
+    response = user.post(SIMULATIONS, {"track": track, "result": result})
+    assert response.status_code == 201
+    workout = response.json()
+    assert (workout["source"], workout["status"], workout["held"]) == ("demo", status, held)
+    [verdict] = workout["verdicts"]
+    assert (verdict["track"], verdict["outcome"], verdict["held"]) == (track, outcome, held)
+    assert workout["can_recalculate"] is False
+    assert workout["can_count"] is (held == "partial")
+    assert workout == user.read(f"{WORKOUTS}/{workout['id']}")
+    assert hevy.asked == []
+    if status == "proposed":
+        proposal = user.read(f"/api/v1/proposals/{workout['proposal_id']}")
+        assert (proposal["origin"], proposal["workout_id"]) == ("workout", workout["id"])
+
+
+def test_a_simulated_workout_in_pounds_has_the_kilograms_hevy_would_have(
+    user: Caller, account: HevyAccount
+) -> None:
+    with account.sessions.begin() as session:
+        asked = NewProgram("531", default_prefs(FIVE_THREE_ONE, Unit.LB), None)
+        proposal = propose(session, account.account_id, "user", asked, NOW)
+        assert isinstance(proposal, Proposal)
+        assert adopt(session, proposal)
+    workout = user.post(SIMULATIONS, {"track": "squat", "result": "as_planned"}).json()
+    with account.sessions() as session:
+        stored = session.get_one(Proposal, int(workout["proposal_id"]))
+        quoted = from_json(Advance, stored.result).state.track(SQUAT).results[0].amrap
+    # 205 lb is exactly 92.98643585 kg, and Hevy takes three decimals.
+    assert quoted is not None and str(quoted.weight) == "92.986 kg"
+
+
+def test_a_partial_simulation_leaves_out_the_last_set(demo: HevyAccount) -> None:
+    with demo.sessions() as session:
+        program = read_current_program(session, demo.account_id)
+    assert program is not None
+    whole, partial = (
+        simulating.simulated_workout(program, SQUAT, result, NOW).exercises[0].sets
+        for result in (simulating.SimulatedResult.AS_PLANNED, simulating.SimulatedResult.PARTIAL)
+    )
+    assert partial == whole[:2]
+
+
+def test_a_simulation_that_waits_for_a_change_is_made_from_the_plan_after_it(
+    user: Caller, demo: HevyAccount
+) -> None:
+    skip = proposed(demo, Skip(SQUAT), now=datetime.now(UTC))
+    with ThreadPoolExecutor(1) as pool:
+        with demo.sessions.begin() as session:
+            assert adopt(session, session.get_one(Proposal, skip.id), datetime.now(UTC))
+            asked = {"track": "squat", "result": "as_planned"}
+            answer = pool.submit(user.post, SIMULATIONS, asked)
+            wait_for_a_blocked_query(user.database)
+        workout = answer.result(timeout=10).json()
+    # The sets of the week before are too light for this one.
+    assert workout["status"] == "proposed"
+
+
+def test_only_a_demo_program_takes_a_simulated_workout(user: Caller, account: HevyAccount) -> None:
+    asked = {"track": "squat", "result": "as_planned"}
+    assert refusal(user.post(SIMULATIONS, asked)) == (409, ["not_demo"], [])
+    assert user.read(WORKOUTS)["items"] == []
+
+
+@pytest.mark.usefixtures("demo")
+def test_a_simulated_workout_is_of_a_lift_of_the_program(user: Caller) -> None:
+    assert refusal(user.post(SIMULATIONS, {"track": "curl", "result": "partial"})) == NOT_FOUND
+    refused = user.post(SIMULATIONS, {"track": "squat", "result": "great"})
+    assert refusal(refused) == (422, ["invalid_request"], ["result"])
+
+
+def test_nothing_kept_of_a_simulated_workout_but_what_the_program_quotes(
+    user: Caller, demo: HevyAccount
+) -> None:
+    before = everything(user.database)
+    user.post(SIMULATIONS, {"track": "squat", "result": "partial"})
+    after = everything(user.database)
+    assert {name for name in after if after[name] != before[name]} == {"workouts"}
+
+
+def test_the_engines_refusal_to_count_is_not_an_error(
+    user: Caller, account: HevyAccount, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(*_: Any) -> Any:
+        raise ValueError("too long a line")
+
+    workout = deliver(account, bench("w", 1, "62.5x5"))
+    monkeypatch.setattr(calculating, "count_anyway", refuse)
+    assert refusal(count(user, workout)) == (422, ["invalid_request"], ["track"])
+    assert user.read(path(workout))["status"] == "held"
