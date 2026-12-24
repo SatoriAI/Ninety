@@ -1,6 +1,6 @@
 # STATUS
 
-Ostatnia aktualizacja: 24.12.2026 (sesja 1 trwa). Scalone PR-y: #1-#5, #7-#20 (21, w tym #21 i #22). Otwarte: #35. Scalone 33 PR-y (#1-#5, #7-#34). Następna migracja: 0005. Na `Ninety-API` ustawione też `PUBLIC_URL` i `BEHIND_PROXY=true`.
+Ostatnia aktualizacja: 24.12.2026 (sesja 1 trwa). Scalone PR-y: #1-#5, #7-#20 (21, w tym #21 i #22). Otwarte: #35, #36, #37. Scalone 33 PR-y (#1-#5, #7-#34). Następna migracja: 0005. Na `Ninety-API` ustawione też `PUBLIC_URL` i `BEHIND_PROXY=true`.
 
 ## Stan względem bramki
 
@@ -60,7 +60,7 @@ Uzupełniona 23.12 z odpowiedzi Dawida: testu technicznego nie było; Hevy Pro j
 | 028 | Porządki aplikacji po review #23 i #29 | D | Opus | **scalone** 24.12, PR #32, `Review 2/3: APPROVED` (critical-reviewer), CI zielone na 831793e. Do przeglądu tekstów i drobiazgów: „Start again.” na stronie głównej; cyfry starej jednostki pod nową etykietą, gdy żądanie próbek zawiedzie; plan poza ekranem po zmianie tygodnia na telefonie |
 | 029 | Po treningu: rekord treningu, mapowanie na silnik, ocena i propozycja (migracja 0006); sześć operacji | B/C | Opus | (a) **scalone** 24.12, PR #33, `Review 2/3: APPROVED` (critical-reviewer), CI zielone na 9cd1ea3. (b) sześć operacji: w toku (autor części (a)). Uwagi do (b) i wdrożenia jak wyżej; migracja 0007 (PR #35) musi teraz iść po 0006 |
 | 030 | Zmiana kontraktu (opisy i jedna nullowalność) | C | Opus | **scalone** 24.12, PR #34, `Review 3/3: APPROVED` (reviewer, trzy rundy), CI zielone na dc8afb4. Do następnej zmiany kontraktu: ostrzeżenie w `Effect`; `hevy_refused` miesza przyczyny; kody dla 413/400 i `rate_limited` na operacjach; limity talerzy i treści; sortowanie list treningów; pusty skutek przy identycznym programie |
-| 031 | Aplikacja: konfiguracja programu, ekran propozycji, odrzucenie, lista propozycji (bez przyjęcia) | D | Opus | w toku (`briefs/031-app-program-setup.md`) |
+| 031 | Aplikacja: konfiguracja programu, ekran propozycji, odrzucenie, lista propozycji (bez przyjęcia) | D | Opus | PR #36 (head 9e74a02), CI zielone; ok. 1200 linii źródeł (przyjęte: ok. 300 to przeniesienie formularza i kart); `Review 1/3` u reviewer (Opus) w toku. Do następnej zmiany kontraktu: `Proposal` nie mówi, że tworzy program demo; `Verdict` ma tylko slug boju; 409 `proposal_pending` nie wskazuje czekającej propozycji. Do rozstrzygnięcia w review: wpisane liczby zostają w karcie po samoistnym końcu sesji |
 | 022 | `set_training_max`, `change_unit` w silniku | A | Opus | **scalone** 24.12, PR #24, `Review 1/3: APPROVED` (critical-reviewer), CI zielone na 5048427. Silnik kompletny dla 5/3/1. Dla serwera (`accept_proposal`): przesunąć `opened_at` przy zapisie; ocenić oczekujące treningi przed zastosowaniem zmiany; test na oba. Do decyzji Dawida: ostrzeżenie przy zmianie jednostki (tam i z powrotem zawsze zabiera 0,5 kg albo 1-2 lb). Porządki: README silnika (round trip nigdy nie jest tożsamością), linia >80 pod D11 (b), jedna funkcja na powtórzone kontrole |
 | 023 | Stan programu, ustawienia i propozycje w bazie (migracja 0004), dziesięć operacji bez zapisu do Hevy | C | Opus | **scalone** 24.12: (a) PR #25, (b) PR #28 (`Review 2/3: APPROVED`, reviewer, CI zielone na 7e79c70). Seria żądań: zadanie 027, warunek wdrożenia |
 | 016 | Tekst strony prywatności wg kontraktu + własny port testów przeglądarkowych | D/G | Opus | **scalone** 23.12, PR #17, `Review 2/3: APPROVED`, CI zielone na 28d97a6. Do sprawdzenia przez Dawida w aplikacji Hevy: ekran połączonych aplikacji. Sugestie na później: "can never change your settings" a preferencje przez propozycję; czas życia tokenu asystenta |
@@ -91,7 +91,7 @@ Brak.
 
 ## Licznik Fable
 
-Zadania zlecone: 67 (z review). Na Fable: 19 (projekt typów, review typów, review webhooka, review arytmetyki, projekt kontraktu, review `plan`, review 017a, review 017b, review `advance`, review odświeżania tokenów, review logowania w aplikacji, review zmiany TM i jednostki, review klienta odczytów, review poprawek klienta, review klienta zapisu, review dopuszczania żądań, review porządków aplikacji, review treningów, review przyjęcia propozycji). To 29%: zgłoszone Dawidowi 23.12.
+Zadania zlecone: 68 (z review). Na Fable: 19 (projekt typów, review typów, review webhooka, review arytmetyki, projekt kontraktu, review `plan`, review 017a, review 017b, review `advance`, review odświeżania tokenów, review logowania w aplikacji, review zmiany TM i jednostki, review klienta odczytów, review poprawek klienta, review klienta zapisu, review dopuszczania żądań, review porządków aplikacji, review treningów, review przyjęcia propozycji). To 29%: zgłoszone Dawidowi 23.12.
 
 ## Odpowiedzi Dawida 23.12 (wieczór)
 
