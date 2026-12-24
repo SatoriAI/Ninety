@@ -16,7 +16,7 @@ from ninety_engine.state import (
     WeekResult,
     WorkoutResult,
 )
-from ninety_engine.validating import Problem, _type_problems, validate_state
+from ninety_engine.validating import Problem, type_problems, validate_state
 from ninety_engine.weights import Explained, Unit, Weight
 
 
@@ -232,4 +232,4 @@ def test_the_types_of_a_slug_that_may_be_none_are_checked(
 ) -> None:
     workout = WorkoutResult(session, PRESS.opened_at, ())  # type: ignore[arg-type]
 
-    assert [problem.where for problem in _type_problems(workout, WorkoutResult)] == wrong
+    assert [problem.where for problem in type_problems(workout, WorkoutResult)] == wrong

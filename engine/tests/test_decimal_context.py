@@ -7,15 +7,19 @@ from decimal import ROUND_FLOOR, ROUND_UP, Context, localcontext
 from itertools import product
 
 from ninety_engine.core import (
+    advance,
     direct_training_max,
     initial_state,
     plan,
+    skip,
     to_hevy_kg,
     training_max_from_1rm,
 )
 from ninety_engine.five_three_one import FIVE_THREE_ONE
-from ninety_engine.prefs import Rounding, default_prefs
+from ninety_engine.plans import Advance
+from ninety_engine.prefs import Rounding, UserPrefs, default_prefs
 from ninety_engine.rounding import converted_training_max, quoted, round_load
+from ninety_engine.state import LoggedExercise, LoggedSet, ProgramState, WorkoutResult
 from ninety_engine.validating import validate_prefs
 from ninety_engine.weights import Unit, Weight
 
@@ -30,6 +34,19 @@ def contexts() -> Iterator[Context]:
         yield Context(prec, rounding, emin, emax, traps=traps)
 
 
+def a_missed_cycle(state: ProgramState, prefs: UserPrefs) -> list[Advance]:
+    """The first week trained with a miss, the others skipped: a judgement and a drop."""
+    first = plan(FIVE_THREE_ONE, state, prefs)[0]
+    (exercise,) = first.exercises
+    sets = tuple(LoggedSet(one.load.weight.in_kg(), 1) for one in exercise.sets)
+    started = datetime(2026, 3, 3, tzinfo=UTC)
+    done = WorkoutResult(first.session, started, (LoggedExercise(exercise.lift, sets),))
+    results = [advance(FIVE_THREE_ONE, state, prefs, done)]
+    for _ in range(3):
+        results.append(skip(FIVE_THREE_ONE, results[-1].state, prefs, exercise.track, started))
+    return results
+
+
 def every_result() -> list[object]:
     """Each public function once per unit, down to the exponent of its amount."""
     results: list[object] = []
@@ -40,6 +57,7 @@ def every_result() -> list[object]:
         state = initial_state(FIVE_THREE_ONE, maxes, datetime(2026, 3, 2, tzinfo=UTC))
         results += [
             plan(FIVE_THREE_ONE, state, prefs),
+            *a_missed_cycle(state, prefs),
             weight + weight,
             weight - Weight("0.05", unit),
             weight < Weight("142.56", unit),
