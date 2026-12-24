@@ -3,10 +3,10 @@
 from collections.abc import Sequence
 
 from ninety_engine.prefs import UserPrefs
-from ninety_engine.program import Prescription, TrackSlug
-from ninety_engine.rounding import round_load
-from ninety_engine.state import TrackState
-from ninety_engine.weights import Explained, Weight
+from ninety_engine.program import Lighter, Prescription, TrackSlug
+from ninety_engine.rounding import quoted, round_load
+from ninety_engine.state import TrackState, WeekResult
+from ninety_engine.weights import Explained, Unit, Weight
 
 # Longer lines wrap badly on a phone (section 9.3).
 MOST_LINE_LENGTH = 80
@@ -54,3 +54,32 @@ def note(track: TrackState, main: Sequence[Loaded], supplemental: Sequence[Loade
     for line in lines:
         refuse_unfit(track.track, line)
     return lines
+
+
+def not_advanced(track: TrackState, name: str, logged: int, prescribed: int) -> str:
+    """Why a workout with too few sets moved nothing (section 9.1)."""
+    line = f"{logged} of {prescribed} main sets logged: {name.lower()} stays in week {track.week}"
+    refuse_unprintable(track.track, line)
+    return line
+
+
+# The beginnings of a training max line (section 9.2); the change of the number follows.
+
+
+def complete_cause(last: WeekResult, unit: Unit) -> str:
+    if last.amrap is None:
+        return "Cycle complete: "
+    return f"AMRAP {last.amrap.reps} reps at {quoted(last.amrap.weight, unit)}; cycle complete: "
+
+
+def missed_cause(first: WeekResult, unit: Unit, lighter: Lighter) -> str:
+    if (missed := first.missed) is None:
+        # The state does not tell these two apart (D18 option b).
+        how = "too light or by hand" if lighter is Lighter.MISSED else "counted by hand"
+        return f"Missed in week {first.week} ({how}); "
+    weight = quoted(missed.weight, unit)
+    return f"Missed: {missed.reps} of {missed.prescribed_reps} reps at {weight}; "
+
+
+def skipped_cause(first: WeekResult) -> str:
+    return f"Week {first.week} skipped: "

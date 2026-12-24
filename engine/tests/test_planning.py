@@ -228,6 +228,14 @@ TM 95 kg x 90% = 85.5 -> 85 kg
 Last main set 3+ (AMRAP)
 Then 1 x 5+ (AMRAP): TM 95 kg x 70% = 66.5 -> 67.5 kg
 """,
+    # Section 9.3 has no week 3; this one is section 10.2 written by its rules.
+    ("none", 3): """
+Cycle 1, week 3
+TM 95 kg x 75% = 71.25 -> 70 kg
+TM 95 kg x 85% = 80.75 -> 80 kg
+TM 95 kg x 95% = 90.25 -> 90 kg
+Last main set 1+ (AMRAP)
+""",
     ("any", 4): """
 Cycle 1, week 4
 TM 95 kg x 40% = 38 -> 37.5 kg
