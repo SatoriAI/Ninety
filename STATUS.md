@@ -1,6 +1,6 @@
 # STATUS
 
-Ostatnia aktualizacja: 24.12.2026 (sesja 1 trwa). Scalone PR-y: #1-#5, #7-#19 (18). Otwarte: #20.
+Ostatnia aktualizacja: 24.12.2026 (sesja 1 trwa). Scalone PR-y: #1-#5, #7-#19 (18). Otwarte: #20. Na `Ninety-API` ustawione też `PUBLIC_URL` i `BEHIND_PROXY=true`.
 
 ## Stan względem bramki
 
@@ -49,7 +49,7 @@ Uzupełniona 23.12 z odpowiedzi Dawida: testu technicznego nie było; Hevy Pro j
 | 013 | Kodek JSON silnika | A | Opus | **scalone** 23.12, PR #14, `Review 2/3: APPROVED`, CI zielone na e2c4a76 |
 | 014 | Pierwsza pełna wersja `server/openapi.yaml` (30 operacji) + kontrola kontraktu na czas budowy | C | **Fable** | **scalone** 23.12, PR #15, `Review 3/3: APPROVED` (trzy rundy, limit wykorzystany, bez otwartych uwag), CI zielone na 52da578. Kontrakt ZAMROŻONY (wpis w `docs/DECISIONS.md`). CTO przeczytał `docs/API.md` w całości i zarys kontraktu (operacje, zabezpieczenia, schematy), nie każdą linię 2342-liniowego YAML-a |
 | 015 | `plan` i `initial_state` w silniku | A | Opus | **scalone** 24.12, PR #16, `Review 2/3: APPROVED` (critical-reviewer), CI zielone na 4feb9db. Do następnego zadania silnika: test notatki tygodnia 3 (znacznik `1+`), jedna funkcja `refuse` |
-| 018 | `advance`, `skip`, `count_anyway` w silniku | A | Opus | PR #20 (źródło +432, testy +1345), CI zielone na c419ad6; `Review 1/3` u critical-reviewer (Fable) w toku |
+| 018 | `advance`, `skip`, `count_anyway` w silniku | A | Opus | PR #20, `Review 1/3: CHANGES REQUESTED` (critical-reviewer): ręczne zaliczenie nie jest idempotentne i zalicza przeterminowany trening; pięć zachowań bez testu. Żadna liczba ani linia nie różni się od reguł (36 929 powtórek, 200 przebiegów). Autor poprawia; decyzje CTO S1, S3, B1 zapisane w `RULES-531` 8.7 |
 | 016 | Tekst strony prywatności wg kontraktu + własny port testów przeglądarkowych | D/G | Opus | **scalone** 23.12, PR #17, `Review 2/3: APPROVED`, CI zielone na 28d97a6. Do sprawdzenia przez Dawida w aplikacji Hevy: ekran połączonych aplikacji. Sugestie na później: "can never change your settings" a preferencje przez propozycję; czas życia tokenu asystenta |
 | 017a | Konta, tokeny Hevy szyfrowane (AES-256-GCM), klient OAuth Hevy (prawdziwy + zastępczy), migracja 0003 | B/C | Opus | **scalone** 24.12, PR #18, `Review 2/3: APPROVED` (critical-reviewer), CI zielone na 59202f3 |
 | 017b | Sześć operacji sesji, zależność uwierzytelniająca, limit zapytań, webhook bez konta, przejście lokalne | C | Opus | **scalone** 24.12, PR #19, `Review 3/3: APPROVED` (critical-reviewer, trzy rundy), CI zielone na 5e6cab4. Do zadania porządkowego: odrzucić `%00` w użytkowniku i haśle `DATABASE_URL`; powtórzony klucz parametru; uwierzytelnianie bez trzymania transakcji przez całą trasę; bogatsze `AccountRows` |
