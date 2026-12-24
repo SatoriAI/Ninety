@@ -204,7 +204,7 @@ class EstimatedOneRepMax(BaseModel):
     reps: Annotated[int, Field(ge=1, description="At most the program's `estimate_max_reps`.")]
 
 
-class PreviewRequest(BaseModel):
+class ProgramRequest(BaseModel):
     program: str
     preferences: Preferences
     training_maxes: Annotated[
@@ -222,6 +222,9 @@ class PreviewRequest(BaseModel):
         ),
         at_most(max(len(program.tracks) for program in PROGRAMS.values()), "tracks"),
     ]
+
+
+class PreviewRequest(ProgramRequest):
     week: Annotated[
         int,
         Field(
