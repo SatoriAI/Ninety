@@ -394,20 +394,26 @@ def test_two_workers_that_read_the_same_workout_make_one_proposal(account: HevyA
 # What a proposal that decided nothing leaves behind
 
 
-def test_a_workout_is_judged_again_when_the_program_moved_under_its_proposal(
-    account: HevyAccount,
+def test_what_a_workout_moves_goes_on_when_a_change_to_another_lift_is_accepted(
+    account: HevyAccount, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     workout = deliver(account, hevy_workout("w", day(1), AS_PLANNED))
-    lighter = proposed(account, Skip(SQUAT), now=day(2))
-    assert accept(account, lighter, day(2))
-    look(account, day(2))
-    waits = record(account, "w")
-    assert (held(waits), waits.verdicts, waits.queued_at) == (("queued", None), [], day(2))
-    drain_for(account, day(2))
-    assert record(account, "w").status == "proposed"
-    old, new = proposals_of(account, workout)
-    assert (old.status, new.status) == ("stale", "pending")
-    assert from_json(Advance, new.result).state.track(SQUAT).week == 2
+    waiting = deliver(account, hevy_workout("w2", day(2), AS_PLANNED))
+    [old] = proposals_of(account, workout)
+    another = proposed(account, Skip(SQUAT), now=day(2))
+    assert accept(account, another, day(2))
+    monkeypatch.setattr(HevyApiStub, "workout", lambda *_, **__: pytest.fail("Hevy was read"))
+    for _ in range(3):
+        drain_for(account, day(2))
+    [new] = proposals_of(account, workout)
+    assert (new.id, new.origin, new.status) == (old.id, "workout", "pending")
+    assert held(record(account, "w")) == ("proposed", None)
+    assert held(record(account, "w2")) == held(waiting) == ("held", "awaiting_decision")
+    before, after = from_json(Advance, old.result), from_json(Advance, new.result)
+    assert (after.plans, after.verdicts) == (before.plans, before.verdicts)
+    assert after.state.track(SQUAT) == program_state(account).track(SQUAT)
+    assert accept(account, new, day(3))
+    assert [program_state(account).track(lift).week for lift in (BENCH, SQUAT)] == [2, 2]
 
 
 def test_a_workout_is_judged_again_against_what_the_program_has_become(
@@ -461,7 +467,7 @@ def end(account: HevyAccount, proposal: Proposal, ending: str, now: datetime) ->
         ("rejected", ("rejected", None), ("proposed", None), (1, 1)),
         ("applied", ("counted", None), ("held", "stale"), (1, 0)),
         ("expired", ("proposed", None), ("held", "awaiting_decision"), (2, 0)),
-        ("moved", ("proposed", None), ("held", "awaiting_decision"), (2, 0)),
+        ("moved", ("proposed", None), ("held", "awaiting_decision"), (1, 0)),
     ],
 )
 def test_a_workout_that_waited_follows_the_proposal_it_waited_for(
@@ -476,7 +482,7 @@ def test_a_workout_that_waited_follows_the_proposal_it_waited_for(
     assert held(two) == ("held", "awaiting_decision")
     now = end(account, proposals_of(account, one)[0], ending, day(3))
     for _ in range(3):
-        # Nobody opens the app: the worker finds what expired or was overtaken.
+        # Nobody opens the app: the worker finds what expired.
         drain_for(account, now)
         assert (held(record(account, "w1")), held(record(account, "w2"))) == (first, second)
         made = len(proposals_of(account, one)), len(proposals_of(account, two))
@@ -503,6 +509,9 @@ def test_a_workout_is_stale_only_when_the_accepted_change_plans_its_routine_anew
     for _ in range(3):
         drain_for(account, day(2))
     assert held(record(account, "w")) == waited
+    # The record and the engine say the same.
+    [bench] = [one for one in program_state(account).tracks if one.track == BENCH]
+    assert (day(1) <= bench.opened_at) == (waited[1] == "stale")
     assert len(proposals_of(account, workout)) == (waited[0] == "proposed")
 
 
@@ -544,11 +553,9 @@ def test_a_backlog_is_worked_off_one_decision_at_a_time_and_nothing_is_left_behi
     [first_squat] = proposals_of(account, record(account, f"user-1-{SQUAT}-1"))
     decide_on(3, "applied")
     assert all_of(account, "user-1", BENCH) == ["rejected", "rejected", "counted", "stale"]
-    # The program moved under it, so it was proposed again.
     assert all_of(account, "user-1", SQUAT) == untouched
-    again = proposals_of(account, record(account, f"user-1-{SQUAT}-1"))
-    assert [one.status for one in again] == ["stale", "pending"]
-    assert again[0].id == first_squat.id
+    [still] = proposals_of(account, record(account, f"user-1-{SQUAT}-1"))
+    assert (still.id, still.status) == (first_squat.id, "pending")
     for lift in (BENCH, SQUAT):
         assert all_of(other, "user-2", lift) == untouched
     with account.sessions() as session:
@@ -654,7 +661,8 @@ def test_a_workout_counted_by_hand_follows_its_proposal(
 def test_an_assistants_proposal_to_count_a_workout_waits_beside_the_users(
     account: HevyAccount,
 ) -> None:
-    """For another lift, which only a workout from no routine of Ninety can be counted for."""
+    """For another lift, which only a workout from no routine of Ninety can be counted for. It ends
+    with the user's, because a workout moves one lift."""
     workout = deliver(account, hevy_workout("w", day(1), AS_PLANNED, routine=None))
     count_by_hand(account, workout, "assistant", SQUAT)
     users = count_by_hand(account, workout, "user", BENCH)
@@ -821,14 +829,14 @@ def test_the_table_can_be_taken_away_from_under_its_rows_and_come_back(
 ) -> None:
     with empty_database(development_url, f"{database.url.database}_workouts") as url:
         monkeypatch.setenv("DATABASE_URL", url.render_as_string(hide_password=False))
-        command.upgrade(Config(ALEMBIC_INI), "0006")
+        command.upgrade(Config(ALEMBIC_INI), "head")
         engine = create_engine(url)
         account = connect(sessionmaker(engine))
         start_program(account)
         deliver(account, hevy_workout("w", day(1), AS_PLANNED))
         proposed(account, Skip(SQUAT))
         command.downgrade(Config(ALEMBIC_INI), "0005")
-        command.upgrade(Config(ALEMBIC_INI), "0006")
+        command.upgrade(Config(ALEMBIC_INI), "head")
         with account.sessions() as session:
             assert session.scalars(select(Proposal.kind).order_by(Proposal.id)).all() == [
                 "program",
