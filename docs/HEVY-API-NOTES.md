@@ -86,6 +86,33 @@ From `openapi.json`, the authentication page and the rate limit page of develope
 - **429:** "Wait for the window to pass before retrying." When the window began is not said, so Ninety waits a whole one, 5 minutes.
 - **Not documented:** the answers to an expired, revoked or under-scoped access token. Ninety takes a 401 as a reason to refresh and ask once more; a 401 on the new token, or on one given less than 5 minutes ago, is an error and disconnects nobody, because only a refused refresh token does. Also not documented: what a list answers when it is empty, and the answer to a page past the last one. To check on staging.
 
+## Writing, read on 24 December 2026
+
+From `openapi.json` and the rate limit page of developers.hevy.com. The live API was not called.
+
+- **Create a folder:** `POST /v1/routine_folders` with `{routine_folder: {title}}`. 201 answers the folder itself, 400 a refused body. It is put at index 0 and the others move down.
+- **Create a routine:** `POST /v1/routines` with `{routine: {title, folder_id, notes, exercises}}`. 201 answers `{routine}`, 400 a refused body, 403 `routine-limit-exceeded` when a free account already holds 4. Routines inside programs do not count.
+- **Update a routine:** `PUT /v1/routines/{routineId}` with the same body. 200 answers `{routine}`, 400 a refused body, 404 when it "doesn't exist or doesn't belong to the user". It takes `folder_id` too, and Ninety always sends it.
+- **An exercise** takes `exercise_template_id`, `superset_id`, `rest_seconds`, `pinned_notes` and `sets`; a set takes `type` (`warmup`, `normal`, `failure`, `dropset`), `weight_kg` (a number), `reps` (a whole number), `rep_range` and the fields for distance, duration and a custom metric.
+- **A folder that is gone:** `GET /v1/routine_folders/{folderId}` answers 404. Ninety asks before each write.
+- **Deleting:** there is no operation that deletes a routine or a folder.
+- **Limits per 5 minutes and account:** 40 routines created, 20 updated, 20 folders created. A new routine takes one of each of the first two.
+- **Nothing identifies a creation whose answer was lost:** no idempotency key, no ID of the caller's, and the routine's own `notes` are not in what `GET` documents. Ninety therefore creates a routine with a one-time code in its title and takes it out afterwards (`docs/ARCHITECTURE.md`, "Writing to Hevy").
+- **Exercises:** the documentation has no list of titles or IDs. It shows `Bench Press (Barbell)`, with three different example IDs. The titles Ninety looks for are in `server/hevy/lifts.py`; the other three are the names on hevyapp.com.
+- **IDs:** a folder's `id` and a routine's `folder_id` are documented as `number`, a routine's `id` as text. Ninety keeps a folder ID as its plain digits however the number is written (`7`, `7.0`, `7e0`), and refuses an answer in which it is not a whole number from 0 up.
+- **To confirm on staging before the first real write,** each with what Ninety does until then:
+  - that the IDs of folders are whole numbers (anything else refuses the whole list, and nothing is written);
+  - whether a new routine and a new folder are listed at once (after a lost answer Ninety waits 10 minutes before it creates another);
+  - whether a title keeps the code as it was sent, and whether two routines or folders may share a title (a title that is not exactly the one sent counts as ambiguous, and nothing is written);
+  - how far Hevy's clock is from ours (a lost folder whose `created_at` is before our attempt is not taken over, and the write is `failed` until the user removes the folder);
+  - what a creation answers when its folder is gone, or its body is refused in another way (any 4xx other than 401, 403, 408 and 429 ends the write as `hevy_refused`);
+  - whether 403 has another meaning when a routine is created (Ninety takes it as the limit, as the contract says);
+  - whether the answers have the documented shape (a creation without a usable ID counts as not answered, and the routine is found by its code);
+  - what an update without `notes`, `rest_seconds` or `superset_id` does to them (Ninety sends none of them, and knows of no rule for the rest);
+  - whether the four titles of `server/hevy/lifts.py` exist, once each, and whether the API ever gives a title in the user's language (otherwise the lift is not found, and nothing is written);
+  - whether 3 decimals of `weight_kg` are kept, and what the app shows for 135, 185 and 270 lb;
+  - whether a free account has a limit on folders.
+
 ## Open questions
 
 Answer each one with a test before writing code that depends on it. Record the answer, the date and how it was tested.

@@ -24,8 +24,8 @@ def ask_hevy[Answer](
     question: Callable[[SecretStr], Answer],
 ) -> Answer:
     """Call `question` with a usable access token, and once more with a new one if Hevy refuses it.
-    So only for questions that change nothing. Raises like `usable_access_token`, and what the
-    question raises.
+    So only for questions that Hevy has not carried out when it answers 401. Raises like
+    `usable_access_token`, and what the question raises.
 
     A refused access token never disconnects the account: Hevy does not document what it refuses one
     for. Asking for a new one settles it, because only a refused refresh token does disconnect."""

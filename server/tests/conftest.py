@@ -16,6 +16,7 @@ from server.api.app import create_app
 from server.config.settings import REPOSITORY_ROOT, Settings
 from server.domain.accounts.models import Account, SignIn
 from server.domain.database import session_factory
+from server.tests.hevy_server import hevy as hevy
 
 ALEMBIC_INI = Path(__file__).parents[1] / "alembic.ini"
 

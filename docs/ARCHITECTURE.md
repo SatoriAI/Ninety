@@ -41,7 +41,7 @@ def advance(program: ProgramDefinition, state: ProgramState, prefs: UserPrefs, r
 - **Webhook:** verify the signature on the raw body, answer 200 in under 5 seconds, enqueue. Idempotent on the workout ID because Hevy retries delivery. Raw requests are recorded for replay and removed after 14 days.
 - **Queue and worker:** the simplest thing that works, preferably on Postgres, with no extra infrastructure.
 - **Change log and undo:** every write to Hevy has a record with the routine and program state before and after. Undo restores both from the record.
-- **Ownership:** IDs of the folder and routines created by Ninety are stored; every write checks them first.
+- **Ownership:** IDs of the folder and routines created by Ninety are stored; every write checks them first. See [Writing to Hevy](#writing-to-hevy).
 - **Program state and proposals:** see [Tables of a program](#tables-of-a-program).
 - **Dry-run mode:** recalculate from a past workout or a recorded webhook request and return the proposal without writing to Hevy. Used for testing and for "recalculate now" previews.
 - **Demo mode:** a user with no history gets sample training maxes and can walk the whole path.
@@ -80,6 +80,27 @@ Every table hangs off `accounts` through foreign keys that cascade, so deleting 
 - **A proposal becomes `stale`** when the version has moved, when it is 30 days old, or when it was an assistant's and a newer one took one of its tracks. `mark_stale` locks the account's row and marks those that no longer hold. Whatever reads or decides proposals calls it first, so two requests at once see what the other did.
 - **Accepting is one transaction in three steps**: lock the account, require the proposal to be `pending` and its version to be the program's, write the program. `decide` does the first two: `mark_stale` takes the lock and retires every proposal of another version, and the status then changes in an `UPDATE ... WHERE status = 'pending'`. When it answers false, the proposal was decided, displaced or outdated in the meantime and nothing is written. The version alone is not enough: a rejected proposal can have the current one. Rejecting goes through `decide` too, so of an accept and a rejection at once one wins.
 - **A pending proposal can follow the program** when a proposal for other tracks is accepted. Its own tracks have not moved, because it holds them: they are taken from its `result`, the others from the new state, and the routines are planned again. This works for a workout's proposal too, whose logged sets are not stored. `asked` holds what a person asked for, to calculate the others from the start.
+
+### Writing to Hevy
+
+`write_routine` in `server/domain/hevy_routines/` brings one planned routine into Hevy. Every request that changes something goes through `WriteGate` in `gate.py`, the only file that may use the write methods of the adapter. `server/tests/test_what_hevy_can_be_sent.py` holds that in the source, and the transport refuses any address that is not on its list.
+
+| Table | One row per | Holds |
+| --- | --- | --- |
+| `hevy_before` | account | The IDs of the routines and folders the user had before the first write. Kept as long as the account, and read only to tell the user's from Ninety's. |
+| `hevy_copies` | account | The same routines and folders in full, for the user to have back if something goes wrong. Taken once, never changed, deleted after 30 days by the daily clean-up. Nothing in the product reads it yet. |
+| `hevy_folders` | account | The ID of Ninety's folder, or when creating it was attempted. |
+| `hevy_routines` | session of the program | The ID of the routine, its one-time code, when creating it was attempted, and when it first got its own name. |
+| `hevy_exercises` | lift | The ID of the exercise in Hevy, found by its title. |
+
+- **A routine is Ninety's only because `hevy_routines` names it.** The gate refuses, before anything is sent, a routine or folder ID that is not recorded for that account, one the user had before, and any write when it is not known what the user had. IDs are compared as text in one form: a folder ID, which Hevy documents as a number, is its plain digits, and an answer with anything else in its place is refused.
+- **Creating is recorded before Hevy is asked.** The attempt is stored, the routine is created with a code in its title, for example `Squat (Ninety 4f7k2q9x)`, its ID is stored, and an update gives it its own name. A crash between any two of these steps is finished by the next call.
+- **When the answer to a creation is lost,** the next call looks for the code. Exactly one routine with exactly that title is ours. None: no other is created until 10 minutes have passed since the attempt, and the routine stays `pending`. Anything else is ambiguous: the write is `failed` and nothing is picked. A routine is never recognised by its content.
+- **A folder cannot carry a code,** because Hevy has no way to rename one. After a lost answer it is ours when exactly one folder is called `Ninety`, is not one the user had before and was created after the attempt began. Ownership of routines does not depend on it.
+- **Limits.** A creation that Hevy finishes more than 10 minutes after the attempt, or lists later than that, is created twice; the first of the two keeps the code in its title and is recorded nowhere. Clocks that disagree can make a lost folder look older than its attempt, which ends as `failed`. An account that is deleted and signs in again starts anew: its old Ninety routines are then the user's own, and on a free account they take the four places.
+- **What an update replaces.** The whole routine: its title, its folder, its exercises, their sets and their pinned notes. A name, an exercise, a set or a note the user added to a Ninety routine is gone after the next write. Ninety sends no rest time, no superset and no routine note, so what the user set there may be gone too: Hevy does not document what it does with what is left out. The user has to be told before accepting.
+- **Migration 0005 is not downgraded once anything was written.** Without `hevy_before` and `hevy_routines` Ninety would take its own routines for the user's, and create new ones.
+- **What was replaced is not recorded yet.** The table of changes comes with accepting a proposal, which reads and stores what a routine holds before it calls `write_routine`.
 
 ## App (`app/`)
 
