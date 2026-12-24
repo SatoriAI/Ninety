@@ -35,12 +35,12 @@ def let_go(session: Session, workout_id: int, now: datetime) -> None:
 def queue_waiting(
     session: Session, account_id: int, sessions: Collection[str], now: datetime
 ) -> None:
-    """The proposal they waited for decided nothing about their tracks, so they are as new."""
+    """The proposal they waited for left their tracks as they were, so they are as new."""
     _judge_again(session, _waiting(account_id, sessions), now)
 
 
 def outdate_waiting(session: Session, account_id: int, sessions: Collection[str]) -> None:
-    """The proposal they waited for was applied, which opens its tracks later than they started."""
+    """The proposal they waited for was applied and opened these anew, after they had started."""
     session.execute(_waiting(account_id, sessions).values(held="stale"))
 
 

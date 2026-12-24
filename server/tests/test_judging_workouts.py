@@ -483,6 +483,29 @@ def test_a_workout_that_waited_follows_the_proposal_it_waited_for(
         assert made == proposals
 
 
+@pytest.mark.parametrize(
+    ("asked", "planned", "waited"),
+    [
+        (Skip(BENCH), 1, ("held", "stale")),
+        (NewPreferences(replace(KG, warmup=False)), 4, ("held", "stale")),
+        # It holds every track, and none of its routines becomes another.
+        (NewPreferences(replace(KG, tm_ratio=85)), 0, ("proposed", None)),
+    ],
+)
+def test_a_workout_is_stale_only_when_the_accepted_change_plans_its_routine_anew(
+    account: HevyAccount, asked: Asked, planned: int, waited: tuple[str, str | None]
+) -> None:
+    change = proposed(account, asked)
+    assert len(change.result["plans"]) == planned
+    workout = deliver(account, hevy_workout("w", day(1), AS_PLANNED))
+    assert held(workout) == ("held", "awaiting_decision")
+    assert accept(account, change, day(2))
+    for _ in range(3):
+        drain_for(account, day(2))
+    assert held(record(account, "w")) == waited
+    assert len(proposals_of(account, workout)) == (waited[0] == "proposed")
+
+
 def test_a_backlog_is_worked_off_one_decision_at_a_time_and_nothing_is_left_behind(
     account: HevyAccount,
 ) -> None:

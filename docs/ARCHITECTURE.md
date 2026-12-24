@@ -125,7 +125,7 @@ Every table hangs off `accounts` through foreign keys that cascade, so deleting 
 
   | The proposal | Its own workout | Workouts that waited for its tracks (`awaiting_decision`) |
   | --- | --- | --- |
-  | applied | `counted` | `held` as `stale`, for good |
+  | applied | `counted` | `held` as `stale`, for good, where the change plans the routine of the track anew; otherwise `queued` and judged again |
   | rejected | `rejected` | `queued` and judged again, the oldest first |
   | `stale` | `held` again if it was being counted by hand, otherwise `queued` | `queued` and judged again, the oldest first |
 
