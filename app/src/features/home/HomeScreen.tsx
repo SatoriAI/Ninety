@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useNavigation } from 'expo-router';
+import { useEffect, useState } from 'react';
 
 import { errText } from '@/api/errors';
 import { sessionQuery } from '@/api/queries';
@@ -13,8 +14,17 @@ import { gate } from '@/lib/gate';
 
 import { SignOut } from './SignOut';
 
+type HomeNavigation = { setParams(params: { sign_in_error: undefined }): void };
+
 export function HomeScreen() {
-  const failure = readSignInError(useLocalSearchParams().sign_in_error);
+  // This screen's own: the router refuses to change an address that is still being opened.
+  const navigation = useNavigation<HomeNavigation>();
+  const { sign_in_error } = useLocalSearchParams();
+  const [failure] = useState(() => readSignInError(sign_in_error));
+  // It is said once. In the address, a reload or a bookmark would say it again.
+  useEffect(() => {
+    if (sign_in_error !== undefined) navigation.setParams({ sign_in_error: undefined });
+  }, [navigation, sign_in_error]);
   return (
     <Screen>
       <Heading>{t('home.heading')}</Heading>

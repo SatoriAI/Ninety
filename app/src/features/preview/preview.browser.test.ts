@@ -21,11 +21,9 @@ const field = (page: Page, lift: string, label: string) =>
 const trainingMax = (page: Page, lift: string, unit = 'kg') =>
   field(page, lift, t('preview.weight.direct', { unit }));
 const repsOf = (page: Page, lift: string) => field(page, lift, t('preview.repsLabel'));
-const choose = (page: Page, group: string, option: string) =>
-  page
-    .getByRole('group', { name: group, exact: true })
-    .getByRole('button', { name: option, exact: true })
-    .tap();
+const option = (page: Page, group: string, name: string) =>
+  page.getByRole('group', { name: group, exact: true }).getByRole('button', { name, exact: true });
+const choose = (page: Page, group: string, name: string) => option(page, group, name).tap();
 const kg = (amount: string) => ({ amount, unit: 'kg' }) as const;
 const firstLift = (page: Page) => page.getByRole('group', { name: 'Overhead press', exact: true });
 const top = async (element: Locator) => (await element.boundingBox())?.y ?? NaN;
@@ -258,7 +256,7 @@ for (const [what, change] of [
   });
 }
 
-for (const [what, group, option, unit, week] of [
+for (const [what, group, choice, unit, week] of [
   ['unit', t('preview.unit'), 'lb', 'lb', 1],
   ['week', t('preview.weekLabel'), 'Week 3', 'kg', 3],
 ] as const) {
@@ -272,14 +270,13 @@ for (const [what, group, option, unit, week] of [
       await held;
       await route.continue();
     });
-    await choose(page, group, option);
+    await choose(page, group, choice);
     await expect(plan(page)).toHaveCount(0);
     await expect(page.getByRole('status')).toHaveText(t('preview.planning'));
     release();
     await expect(page.getByRole('status')).toHaveText(t('preview.planned'));
     // Whoever is choosing stays at the choice.
-    const chosen = page.getByRole('group', { name: group, exact: true });
-    await expect(chosen.getByRole('button', { name: option, exact: true })).toBeInViewport();
+    await expect(option(page, group, choice)).toBeInViewport();
     await expect(page.getByRole('status')).not.toBeFocused();
     const weight = { amount: '95', unit };
     const tracks = ['overhead_press', 'deadlift', 'bench_press', 'squat'];
@@ -295,7 +292,7 @@ for (const [what, group, option, unit, week] of [
     await button(page, t('preview.useSamples')).tap();
     await expect(plan(page)).toHaveCount(4);
     await page.route(PREVIEW, (route) => route.abort());
-    await choose(page, group, option);
+    await choose(page, group, choice);
     await expect(page.getByRole('alert')).toHaveText([t('error.unreachable')]);
     await expect(plan(page)).toHaveCount(0);
     expect(await top(page.getByRole('alert'))).toBeGreaterThan(await top(button(page, 'Week 1')));
@@ -336,6 +333,45 @@ test('another unit and week while the samples are on their way give the samples 
   release();
   await expectPlan(page, await askDirectly(page, 'lb', { training_maxes: null, week: 2 }));
   await expect(trainingMax(page, 'Squat', 'lb')).toHaveValue('240');
+  await expect(option(page, t('preview.unit'), 'lb')).toHaveAttribute('aria-pressed', 'true');
+  await expect(option(page, t('preview.weekLabel'), 'Week 2')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+});
+
+test('another unit under untouched samples gives the samples of that unit', async ({ page }) => {
+  await open(page);
+  await button(page, t('preview.useSamples')).tap();
+  await expect(plan(page)).toHaveCount(4);
+  await choose(page, t('preview.unit'), 'lb');
+  await expectPlan(page, await askDirectly(page, 'lb', { training_maxes: null, week: 1 }));
+  await expect(trainingMax(page, 'Deadlift', 'lb')).toHaveValue('285');
+
+  // Nor are they read as numbers of the other unit when the first try fails.
+  await page.route(PREVIEW, (route) => route.abort());
+  await choose(page, t('preview.unit'), 'kg');
+  await expect(page.getByRole('alert')).toHaveText(t('error.unreachable'));
+  await page.unroute(PREVIEW);
+  await choose(page, t('preview.weekLabel'), 'Week 2');
+  await expect(plan(page)).toHaveCount(4);
+  await expect(trainingMax(page, 'Deadlift')).toHaveValue('130');
+});
+
+test('another unit after one sample was changed keeps every number as it stands', async ({
+  page,
+}) => {
+  await open(page);
+  await button(page, t('preview.useSamples')).tap();
+  await expect(plan(page)).toHaveCount(4);
+  await trainingMax(page, 'Squat').fill('111');
+  await submit(page);
+  await expect(plan(page)).toHaveCount(4);
+  await choose(page, t('preview.unit'), 'lb');
+  await expect(page.getByText('TM 111 lb, entered directly').first()).toBeVisible();
+  await expect(page.getByText('TM 130 lb, entered directly').first()).toBeVisible();
+  await expect(trainingMax(page, 'Squat', 'lb')).toHaveValue('111');
+  await expect(trainingMax(page, 'Deadlift', 'lb')).toHaveValue('130');
 });
 
 test('another week while a plan is on its way gives the plan of that week', async ({ page }) => {

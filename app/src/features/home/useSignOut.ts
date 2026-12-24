@@ -2,7 +2,6 @@ import { useMutation } from '@tanstack/react-query';
 
 import { api } from '@/api/client';
 import { deleteSession, SIGN_OUT_TIMEOUT_MS } from '@/api/deleteSession';
-import { ApiError } from '@/api/errors';
 import { endSession } from '@/api/session';
 import { ensureOk, unwrap } from '@/api/unwrap';
 
@@ -25,17 +24,17 @@ async function endEverySession(): Promise<void> {
     await ensureOk(api.DELETE('/api/v1/sessions', { signal }));
   } catch (error) {
     // The server can have done it and answered too late, so it is asked whether this one is left.
-    if (await isSessionLeft()) throw error;
+    await readSession();
+    throw error;
   }
 }
 
-async function isSessionLeft(): Promise<boolean> {
+/** Fails when it cannot tell. A session that is over gets a 401, which ends it here as everywhere. */
+async function readSession(): Promise<void> {
   try {
     const signal = AbortSignal.timeout(SIGN_OUT_TIMEOUT_MS);
     await unwrap(api.GET('/api/v1/session', { signal }));
-    return true;
   } catch (error) {
-    if (error instanceof ApiError && error.status === 401) return false;
     throw new NotCheckedError(error);
   }
 }

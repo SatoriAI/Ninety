@@ -16,7 +16,7 @@ import {
   sampleRequest,
   typedLift,
   withLift,
-  withTrainingMaxesOf,
+  withSamplesOf,
   type Draft,
   type Offer,
   type PreviewRequest,
@@ -42,7 +42,7 @@ type Asker = 'samples' | 'choice' | 'submit';
 
 export function PreviewForm({ offer }: { offer: Offer }) {
   const preview = usePreview();
-  const [draft, setDraft] = useState<Draft>({ unit: 'kg', week: 1, lifts: {} });
+  const [draft, setDraft] = useState<Draft>({ unit: 'kg', week: 1, lifts: {}, samples: false });
   const [problems, setProblems] = useState<Problems>({});
   const [asker, setAsker] = useState<Asker>('submit');
   const tracks = offer.tracks.map(({ track }) => track);
@@ -56,12 +56,12 @@ export function PreviewForm({ offer }: { offer: Offer }) {
     preview.reset();
   }
 
-  /** Another unit or week. It asks again where there is a plan, or an answer is on its way. */
+  /** Another unit or week. It asks again where there is a plan, an answer on its way or samples. */
   function choose(next: Draft, field: string) {
     change(next, field);
     if (preview.isPending && preview.variables.training_maxes === null)
       askForSamples(next, 'choice');
-    else if (preview.isPending || preview.data) askForTyped(next, 'choice');
+    else if (preview.isPending || preview.data || next.samples) askFor(next, 'choice');
   }
 
   function ask(request: PreviewRequest, onSuccess?: (plan: ProgramPreview) => void) {
@@ -70,7 +70,9 @@ export function PreviewForm({ offer }: { offer: Offer }) {
     preview.mutate(request, { onSuccess, onError });
   }
 
-  function askForTyped(typed: Draft, by: Asker) {
+  /** Samples nobody has changed are asked for as samples: each unit has its own. */
+  function askFor(typed: Draft, by: Asker) {
+    if (typed.samples) return askForSamples(typed, by);
     setAsker(by);
     const read = readDraft(offer, typed, t);
     if ('problems' in read) setProblems(read.problems);
@@ -79,11 +81,11 @@ export function PreviewForm({ offer }: { offer: Offer }) {
 
   function askForSamples(chosen: Draft, by: Asker) {
     setAsker(by);
-    ask(sampleRequest(offer, chosen), (plan) => setDraft(withTrainingMaxesOf(chosen, plan)));
+    ask(sampleRequest(offer, chosen), (plan) => setDraft(withSamplesOf(chosen, plan)));
   }
 
   function submit() {
-    if (!preview.isPending) askForTyped(draft, 'submit');
+    if (!preview.isPending) askFor(draft, 'submit');
   }
 
   return (

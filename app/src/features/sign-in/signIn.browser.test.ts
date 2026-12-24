@@ -102,8 +102,43 @@ for (const [how, reason, comeBack] of [
     await expect(page.getByRole('alert')).toHaveText(t('home.nothingChanged', { reason }));
     await expect(page.getByText(t('home.connected'))).toBeVisible();
     expect(await storage(page)).toEqual(before);
+
+    // It was said once: neither the address nor history says it again.
+    await expect(page).toHaveURL('/');
+    expect((await addressesInHistory(page)).join('\n')).not.toContain('sign_in_error');
+    await page.getByRole('link', { name: t('home.previewLink') }).tap();
+    await expect(page).toHaveURL('/preview');
+    await page.goBack();
+    await expect(page.getByText(t('home.connected'))).toBeVisible();
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByText(t('home.connected'))).toBeVisible();
+    await expect(page.getByRole('alert')).toHaveCount(0);
   });
 }
+
+test('a crafted home address shows a fixed sentence or nothing, and is cleaned', async ({
+  page,
+}) => {
+  await goToConsent(page);
+  await approve(page);
+  await expect(signedIn(page)).toBeVisible();
+  for (const [query, sentences] of [
+    [
+      'sign_in_error=access_denied&detail=Call+123',
+      [t('home.nothingChanged', { reason: t('signInReturn.accessDenied') })],
+    ],
+    ['sign_in_error=Call+123', []],
+    ['sign_in_error=%3Cb%3ECall+123%3C%2Fb%3E', []],
+    ['sign_in_error=access_denied&sign_in_error=Call+123', []],
+  ] as const) {
+    await page.goto(`/?${query}`);
+    await expect(page.getByText(t('home.connected'))).toBeVisible();
+    await expect(page).not.toHaveURL(/sign_in_error/);
+    await expect(page.getByRole('alert')).toHaveText([...sentences]);
+    await expect(page.getByText('Call 123')).toHaveCount(0);
+  }
+});
 
 test('a code the API refuses is explained, and is sent once', async ({ page }) => {
   const requests = countSessionRequests(page);

@@ -132,7 +132,7 @@ test('signing out everywhere that the server answers too late still signs out he
   expect(shown).toEqual([]);
 });
 
-for (const [failure, answer, reason] of failures.slice(0, 2)) {
+for (const [failure, answer, reason] of failures) {
   test(`signing out everywhere does not say who is signed in when every call has ${failure}`, async ({
     page,
   }) => {
