@@ -1,6 +1,6 @@
 # STATUS
 
-Ostatnia aktualizacja: 23.12.2026 (sesja 1, po scaleniu PR #5). Nic nie jest w toku; dalsza praca czeka na odpowiedzi Dawida.
+Ostatnia aktualizacja: 24.12.2026 (sesja 1 trwa). Scalone PR-y: #1-#5, #7-#15, #17, #18 (16). Otwarte: #16, #19.
 
 ## Stan względem bramki
 
@@ -48,10 +48,10 @@ Uzupełniona 23.12 z odpowiedzi Dawida: testu technicznego nie było; Hevy Pro j
 | 011 | `make migrations-check` na własnej bazie checkoutu | B | Opus | **scalone** 23.12, PR #13, `Review 1/3: APPROVED`, CI zielone na ad494d5 (po wciągnięciu `main` z #10) |
 | 013 | Kodek JSON silnika | A | Opus | **scalone** 23.12, PR #14, `Review 2/3: APPROVED`, CI zielone na e2c4a76 |
 | 014 | Pierwsza pełna wersja `server/openapi.yaml` (30 operacji) + kontrola kontraktu na czas budowy | C | **Fable** | **scalone** 23.12, PR #15, `Review 3/3: APPROVED` (trzy rundy, limit wykorzystany, bez otwartych uwag), CI zielone na 52da578. Kontrakt ZAMROŻONY (wpis w `docs/DECISIONS.md`). CTO przeczytał `docs/API.md` w całości i zarys kontraktu (operacje, zabezpieczenia, schematy), nie każdą linię 2342-liniowego YAML-a |
-| 015 | `plan` i `initial_state` w silniku | A | Opus | PR #16 (źródło +149, testy +578), CI zielone na aef3d36; `Review 1/3` u critical-reviewer (Fable) w toku. Do decyzji: brzmienie notatki dla FSL AMRAP i etykieta zestawów uzupełniających |
+| 015 | `plan` i `initial_state` w silniku | A | Opus | PR #16, `Review 1/3: CHANGES REQUESTED` (brzmienie notatki; 4 nietestowane zachowania). Poprawione w 4feb9db, CI zielone; runda 2 u critical-reviewer w toku. Nowe brzmienie notatki w `RULES-531` 9.3 (decyzja CTO, do wglądu Dawida) |
 | 016 | Tekst strony prywatności wg kontraktu + własny port testów przeglądarkowych | D/G | Opus | **scalone** 23.12, PR #17, `Review 2/3: APPROVED`, CI zielone na 28d97a6. Do sprawdzenia przez Dawida w aplikacji Hevy: ekran połączonych aplikacji. Sugestie na później: "can never change your settings" a preferencje przez propozycję; czas życia tokenu asystenta |
-| 017a | Konta, tokeny Hevy szyfrowane (AES-256-GCM), klient OAuth Hevy (prawdziwy + zastępczy), migracja 0003 | B/C | Opus | PR #18 (1250 linii, 650 to testy), CI zielone na 1920043; `Review 1/3` u critical-reviewer (Fable) w toku |
-| 017b | Sześć operacji sesji, zależność uwierzytelniająca, limit zapytań, webhook bez konta, przejście lokalne | C | Opus | PR #19 (1152 linie, 528 to testy; baza: gałąź 017a), CI zielone na 1a09ff4. Review (critical-reviewer, Fable) po wyniku review 017a |
+| 017a | Konta, tokeny Hevy szyfrowane (AES-256-GCM), klient OAuth Hevy (prawdziwy + zastępczy), migracja 0003 | B/C | Opus | **scalone** 24.12, PR #18, `Review 2/3: APPROVED` (critical-reviewer), CI zielone na 59202f3 |
+| 017b | Sześć operacji sesji, zależność uwierzytelniająca, limit zapytań, webhook bez konta, przejście lokalne | C | Opus | PR #19, baza zmieniona na `main`; konflikt po scaleniu #18 (squash), autor wciąga `main`; potem `Review 1/3` u critical-reviewer (Fable) |
 | 010 | Odbiornik webhooka, migracja 0002 | C | Opus | **scalone** 23.12, PR #10, `Review 2/3: APPROVED` (critical-reviewer), CI zielone na 7e659f4 |
 
 `docs/CONVENTIONS.md` i `docs/DECISIONS.md` napisane przez CTO, commit lokalny na `main`.
@@ -95,6 +95,13 @@ Kontrakt jest scalony z tymi odpowiedziami. Zmiana po potwierdzeniu = PR zmiany 
 Do tego: pierwszej zmiany (utworzenie folderu i rutyn) nie da się cofnąć, co jest napięciem z zasadą 2 w `CLAUDE.md`; dopisanie wyjątku do zasady wymaga zgody Dawida.
 
 Do rozstrzygnięcia w regułach przed implementacją cofania: czy zapis cofnięcia przesuwa `opened_at` (sekcja 8.6) i wyjątek dla ponownego przeliczenia cofniętego treningu.
+
+## Do zadań serwera (z review #18)
+
+- Odświeżanie tokenów: zablokować wiersz połączenia i sprawdzić ponownie to, co odczytano, bo `attach_tokens` może podmienić tokeny w trakcie odświeżania.
+- Zadanie usuwania konta woła `remove_account`; logowanie z wymianą kodu w toku nie ma jeszcze identyfikatora użytkownika, więc usunięcie go nie znajdzie (tokeny znikają po 2 minutach albo przy sprzątaniu).
+- `key_id` nie jest uwierzytelniony: żaden z dwóch błędów otwierania szyfrogramu nie może sam wyzwalać niczego niszczącego.
+- Limit czasu wymiany nie obejmuje rozwiązywania nazw i nawiązywania połączenia (do ok. 10 s na adres ponad 20 s).
 
 ## Do zadań serwera (z review #14, #15, #17)
 
