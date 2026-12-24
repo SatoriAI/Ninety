@@ -1,6 +1,6 @@
 # STATUS
 
-Ostatnia aktualizacja: 24.12.2026 (sesja 1 trwa). Scalone PR-y: #1-#5, #7-#20 (21, w tym #21 i #22). Otwarte: #31, #32. Scalone 29 PR-ów (#1-#5, #7-#30). Następna migracja: 0005. Na `Ninety-API` ustawione też `PUBLIC_URL` i `BEHIND_PROXY=true`.
+Ostatnia aktualizacja: 24.12.2026 (sesja 1 trwa). Scalone PR-y: #1-#5, #7-#20 (21, w tym #21 i #22). Otwarte: #32. Scalone 30 PR-ów (#1-#5, #7-#31). Następna migracja: 0005. Na `Ninety-API` ustawione też `PUBLIC_URL` i `BEHIND_PROXY=true`.
 
 ## Stan względem bramki
 
@@ -56,7 +56,7 @@ Uzupełniona 23.12 z odpowiedzi Dawida: testu technicznego nie było; Hevy Pro j
 | 024 | Poprawki po review klienta odczytów | B | Opus | **scalone** 24.12, PR #27, `Review 2/3: APPROVED` (critical-reviewer), CI zielone na 8ca6255. Dla zadania mapującego trening na silnik: `NotUsable` = brak wartości, nigdy 0; typ zestawu nie do użycia nie jest liczony. Pierwszy prawdziwy odczyt: czy każdy zestaw i ćwiczenie ma niepowtarzalny `index` |
 | 025 | Podgląd programu bez logowania w aplikacji | D | Opus | **scalone** 24.12, PR #29, `Review 2/3: APPROVED` (reviewer), CI zielone na 983cb23. Porządki aplikacji (kolejność): na telefonie po kliknięciu przykładowych liczb przewinąć plan na górę ekranu; przycisk próbek wyżej; porównywanie tygodni bez ponownego klikania; wybór pracy uzupełniającej i sprzętu; przeniesienie wpisanych liczb do konfiguracji po zalogowaniu. Niesprawdzone: czytnik ekranu, Safari, Firefox, fizyczny telefon |
 | 026 | Zapis do Hevy: klient zapisu, własność, jednorazowa kopia (migracja 0005); `accept_proposal`, dziennik zmian; `undo_last_change` | B/C | Opus | (a) **scalone** 24.12, PR #30, `Review 2/3: APPROVED` (critical-reviewer), CI zielone na e1efb09. (b) `accept_proposal`, dokańczanie, dziennik zmian: start po scaleniu #31 (zależność „kto pyta” dla tras czekających na Hevy). Dla (b) z review: przekazywać prawdziwy zegar do `write_routine` (od niego liczy się 30 dni kopii); `WriteRefused` to nieobsłużony wyjątek z założenia; ID folderów są tekstem; stan rutyny czytać z Hevy tuż przed zapisem; powiedzieć użytkownikowi, że aktualizacja zastępuje całą rutynę; coś musi ponawiać `pending`; komunikaty dla trwałych `failed`. Staging: czy ID rutyn są niewrażliwe na wielkość liter. Migracje: 0006 = zadanie 029, 0007 = zadanie 026 (b) |
-| 027 | Dopuszczanie żądań: seria żądań nie może zatrzymać serwera | C | Opus | PR #31, runda 1: CHANGES REQUESTED; poprawione (head 742cd8c), CI zielone; `Review 2/3` u critical-reviewer w toku. Doszły `CurrentCaller`/`UserCaller`, test drzewa zależności, reguła w konwencjach, nieznane tokeny po adresie |
+| 027 | Dopuszczanie żądań: seria żądań nie może zatrzymać serwera | C | Opus | **scalone** 24.12, PR #31, `Review 2/3: APPROVED` (critical-reviewer), CI zielone na 742cd8c. Później: timeout blokady wiersza konta; udział konta w pasie Hevy; więcej niż jeden proces; test wielkości pasa Hevy (`HEVY_CALLS`); aplikacja montowana przez `app.mount` nie jest objęta testem drzewa; MCP musi wołać `Admission.admit` samo |
 | 028 | Porządki aplikacji po review #23 i #29 | D | Opus | PR #32 (źródło +174, testy +296), CI zielone na a779f33; `Review 1/3` u critical-reviewer (Fable; wylogowanie i powrót z Hevy) w toku. Zrzuty: scratchpad `task-028/` |
 | 029 | Po treningu: rekord treningu, mapowanie na silnik, ocena i propozycja (migracja 0006); operacje `list_workouts`, `read_workout`, `recalculate`, `dry_run`, `simulate_workout`, `propose_count_anyway` | B/C | Opus | (a) w toku (`briefs/029-workouts.md`); (b) po scaleniu (a) i #31. Review: critical-reviewer (Fable). Migracja 0006 należy do tego zadania; 026 (b) dostanie 0007 |
 | 022 | `set_training_max`, `change_unit` w silniku | A | Opus | **scalone** 24.12, PR #24, `Review 1/3: APPROVED` (critical-reviewer), CI zielone na 5048427. Silnik kompletny dla 5/3/1. Dla serwera (`accept_proposal`): przesunąć `opened_at` przy zapisie; ocenić oczekujące treningi przed zastosowaniem zmiany; test na oba. Do decyzji Dawida: ostrzeżenie przy zmianie jednostki (tam i z powrotem zawsze zabiera 0,5 kg albo 1-2 lb). Porządki: README silnika (round trip nigdy nie jest tożsamością), linia >80 pod D11 (b), jedna funkcja na powtórzone kontrole |
@@ -110,7 +110,7 @@ Do rozstrzygnięcia w regułach przed implementacją cofania: czy zapis cofnięc
 
 ## Warunki pierwszego wdrożenia
 
-Zadanie 027 (dopuszczanie żądań) scalone; baza `ninety` utworzona przez Dawida; sekrety ustawione; hasło Postgresa w dozwolonych znakach; strona prywatności mówi o jednorazowej kopii rutyn (ID na czas życia konta, pełna treść 30 dni); codzienne sprzątanie zaplanowane na Railway.
+Zadanie 027 (dopuszczanie żądań) scalone 24.12 (spełnione); baza `ninety` utworzona przez Dawida; sekrety ustawione; hasło Postgresa w dozwolonych znakach; strona prywatności mówi o jednorazowej kopii rutyn (ID na czas życia konta, pełna treść 30 dni); codzienne sprzątanie zaplanowane na Railway.
 
 ## Do potwierdzenia na wdrożeniu przed pierwszym zapisem do Hevy (z zadania 026)
 
