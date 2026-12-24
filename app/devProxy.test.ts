@@ -1,6 +1,13 @@
 import { once } from 'node:events';
 import { readFile } from 'node:fs/promises';
-import { createServer, request, type IncomingMessage, type RequestListener } from 'node:http';
+import {
+  createServer,
+  request,
+  type IncomingMessage,
+  type OutgoingHttpHeader,
+  type OutgoingHttpHeaders,
+  type RequestListener,
+} from 'node:http';
 import type { AddressInfo, Socket } from 'node:net';
 import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
@@ -83,14 +90,18 @@ test.each(['localhost', 'LOCALHOST:8081', '127.0.0.1:8081', '[::1]:8081'])(
   },
 );
 
-test.each(['evil.test', 'localhost.evil.test', 'evil.test:8081', '192.168.1.20:8081'])(
-  'a request for the host "%s" is refused',
-  async (host) => {
-    const { api, port } = await proxyTo(echo);
-    expect(await ask(port, '/health', host)).toMatchObject({ status: 403 });
-    expect(api).not.toHaveBeenCalled();
-  },
-);
+test.each([
+  'evil.test',
+  'evil-localhost',
+  'evil.test@127.0.0.1:8081',
+  'localhost.evil.test',
+  'evil.test:8081',
+  '192.168.1.20:8081',
+])('a request for the host "%s" is refused', async (host) => {
+  const { api, port } = await proxyTo(echo);
+  expect(await ask(port, '/health', host)).toMatchObject({ status: 403 });
+  expect(api).not.toHaveBeenCalled();
+});
 
 test('an API that is not running is a 502', async () => {
   const { port } = await proxyTo((req) => void req.socket.destroy());
@@ -113,6 +124,41 @@ test.each([
   fail(await connection.promise);
   await expect(answer.body).rejects.toThrow('aborted');
   expect(await (await ask(port, '/health')).body).toBe('ok');
+});
+
+test.each([
+  ['resets the connection', (socket: Socket) => void socket.resetAndDestroy()],
+  ['sends what is not HTTP', (socket: Socket) => void socket.end('not a chunk\r\n')],
+])('an API that %s while it is still being asked gets no second answer', async (_, fail) => {
+  const connection = Promise.withResolvers<Socket>();
+  const forwarding = forwardToApi(metro, {
+    ...API,
+    port: await listen((req, res) => {
+      res.write('half');
+      connection.resolve(req.socket);
+    }),
+  });
+  const statuses: number[] = [];
+  const port = await listen((req, res) => {
+    const writeHead = res.writeHead.bind(res);
+    vi.spyOn(res, 'writeHead').mockImplementation(
+      (status: number, headers?: OutgoingHttpHeaders | OutgoingHttpHeader[]) => {
+        statuses.push(status);
+        // A second head throws in Node, and with nobody to catch it ends `npm start`.
+        return res.headersSent ? res : writeHead(status, headers);
+      },
+    );
+    forwarding(req, res);
+  });
+  const headers = { host: 'localhost' };
+  const asked = request({ port, path: '/api/a', method: 'POST', headers, agent: false });
+  asked.on('error', () => {});
+  asked.write('the first part of a longer body');
+  const [answer] = (await once(asked, 'response')) as [IncomingMessage];
+  const body = text(answer);
+  fail(await connection.promise);
+  await expect(body).rejects.toThrow('aborted');
+  expect(statuses).toEqual([200]);
 });
 
 test('`npm start` guards the API with this proxy', async () => {

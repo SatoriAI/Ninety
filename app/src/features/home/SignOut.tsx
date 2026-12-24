@@ -4,7 +4,7 @@ import { errText } from '@/api/errors';
 import { Button, ErrorNote } from '@/components/ui';
 import { t } from '@/i18n/t';
 
-import { useSignOut, useSignOutEverywhere } from './useSignOut';
+import { NotCheckedError, useSignOut, useSignOutEverywhere } from './useSignOut';
 
 export function SignOut() {
   const here = useSignOut();
@@ -24,11 +24,13 @@ export function SignOut() {
           {t('home.staySignedIn')}
         </Button>
       )}
-      {everywhere.error && (
-        <ErrorNote>
-          {t('home.signOutEverywhereFailed', { reason: errText(everywhere.error, t) })}
-        </ErrorNote>
-      )}
+      {everywhere.error && <ErrorNote>{failureOf(everywhere.error)}</ErrorNote>}
     </>
   );
+}
+
+function failureOf(error: Error): string {
+  if (error instanceof NotCheckedError)
+    return t('home.signOutEverywhereUnknown', { reason: errText(error.cause, t) });
+  return t('home.signOutEverywhereFailed', { reason: errText(error, t) });
 }
