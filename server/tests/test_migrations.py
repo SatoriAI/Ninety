@@ -44,3 +44,23 @@ def test_the_changes_can_be_taken_away_after_an_acceptance_and_come_back(
         assert world.accept(world.propose(DEMO)) is None
         assert set(world.ours()) == {"Overhead press", "Deadlift", "Bench press", "Squat"}
         engine.dispose()
+
+
+def test_what_changes_replaced_is_taken_over_as_what_they_found(
+    database: Engine, development_url: URL, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with empty_database(development_url, f"{database.url.database}_found") as url:
+        monkeypatch.setenv("DATABASE_URL", url.render_as_string(hide_password=False))
+        command.upgrade(Config(ALEMBIC_INI), "head")
+        engine = create_engine(url)
+        world = World(sessionmaker(engine)).with_program()
+        squat = world.ours()["Squat"].model_dump(mode="json")
+        skipped = world.propose(Skip(SQUAT))
+        assert world.accept(skipped) is None
+        command.downgrade(Config(ALEMBIC_INI), "0007")
+        command.upgrade(Config(ALEMBIC_INI), "head")
+        [entry] = world.results(skipped).values()
+        assert entry.held_before == entry.replaced == squat
+        first = world.results(world.first_proposal()).values()
+        assert {entry.held_before for entry in first} == {None}
+        engine.dispose()
