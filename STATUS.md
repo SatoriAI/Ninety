@@ -201,3 +201,10 @@ PR #35 **scalony** 24.12 (CI zielone na 590139b, `main` zawarty). #37 i #38 musz
 PR #37 **scalony** 24.12 (`Review 2/3: APPROVED`, reviewer; CI zielone na b131329). #38: autor wciąga `main`, zmienia bazę na `main`, `drain` dostaje tylko `door.account`; potem krytyczne review.
 
 24.12 wieczór: PR #38 (head 8d93f08, baza `main`, CI zielone) w krytycznym review, runda 1 (a08ed0a). PR #39 (zadanie 033, head efee1cf, CI zielone) czeka na raport autora, potem krytyczne review. Zadanie 034 w toku. Zlecenia: 74, Fable 22.
+
+### 24.12, PR #38 runda 1 (critical-reviewer): CHANGES REQUESTED, tylko testy
+
+Bez błędu, złamanej reguły i niezgodności z kontraktem. Blokujące: dwa zachowania bez testu (zaliczenie liczone dla startu treningu; symulacja w funtach i `to_hevy_kg`). Autor poprawia.
+Do zadania trybu automatycznego: nic tu nie przyjmuje; przyjęcie pisze do Hevy bez otwartej transakcji, a `simulate_workout` działa w jednej transakcji żądania (trzeba przebudować); `recalculate` bez treningu ocenia do 10 w jednej transakcji, tylko pierwszy na bój proponuje (pętla: oceń, przyjmij, oceń); jedno przyjęcie zmienia pozostałe propozycje; rozstrzygnąć, czy tryb automatyczny kiedykolwiek przyjmuje ręczne zaliczenie (reguła 2: akcja użytkownika zawsze pokazuje propozycję - decyzja CTO: nie przyjmuje).
+Do zadania cofnięcia: `undone` nie jest zaliczalne (najpierw `recalculate`); cofnięty trening demo nie da się ocenić ponownie; `opened_at` przywrócić ze zmiany, inaczej trening jest `stale`; cofnięcie rusza program (propozycje `stale`, worker kolejkuje ich treningi); `proposal_id` wskazuje najnowszą; sprzątanie nie usuwa rekordu, który nazywa propozycja.
+Do zmiany kontraktu: 422 na `track`, gdy trening nie liczy się dla tego boju.
