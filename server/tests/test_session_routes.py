@@ -438,6 +438,8 @@ def test_a_forwarded_address_is_not_believed_without_the_setting(client: TestCli
 def test_behind_a_proxy_each_client_has_a_limit_of_its_own(
     monkeypatch: pytest.MonkeyPatch, first: str, second: str, shared: bool
 ) -> None:
+    # Or the minute could turn between two of the requests.
+    monkeypatch.setattr("time.monotonic", lambda: 600.0)
     monkeypatch.setenv("BEHIND_PROXY", "true")
     client = TestClient(create_app())
     ask_until_limited(client, "/api/v1/session", {"x-real-ip": first})
