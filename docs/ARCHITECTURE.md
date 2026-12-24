@@ -48,6 +48,22 @@ def advance(program: ProgramDefinition, state: ProgramState, prefs: UserPrefs, r
 - **Preview without login:** program, training max and a generated week with the calculation, with no Hevy account involved.
 - **Disconnect and account deletion** are one operation. It removes everything stored about the user: tokens, program state, the change log, prepared proposals, the Hevy user ID and workout IDs, recorded webhook requests, sessions and push tokens. Routines already written stay in the user's Hevy account; the API has no delete.
 
+### Requests at once
+
+A request that uses the database holds its connection until the commit, and in between it needs a worker thread twice or more. If more of them start than there are connections, those that wait for a connection take every thread, and those that have one find no thread to finish in. So `server/api/admission.py` holds one rule: **a request gets a place before it takes a thread that can wait for a connection, there are as many places as connections, and more threads than places.** Whoever is inside uses at most one thread and one pooled connection at a time, so it always finds both. Whoever waits holds neither.
+
+| Places | For | One account at most |
+| --- | --- | --- |
+| 15 | routes with `SessionDep` | 5 |
+| 10 | routes with `SessionFactoryDep`, which keep a thread while Hevy answers | 5 |
+| 5 | `/webhooks/`, which so never waits behind people | |
+
+- That is 30 connections for one process, opened when they are needed, and 30 of its 40 worker threads. The other 10 are for what uses no database, `/health` among it. Refreshing a Hevy token takes one connection more, outside the pool, for each account that does it: 40 at the very most. Postgres allows 100 by default, for every process together.
+- **Waiting** for a place is in order of arrival and ends after 4 seconds with 429 `rate_limited` and `Retry-After`. It ends at once when the client hangs up, and the request is then never carried out. A request that is inside is finished.
+- **An account counts as one** whatever number of sessions it uses. The server learns whose token it is from the first request that shows it, and forgets it when a request with it is refused. A token it does not know, whether new, made up or ended, counts by the address it comes from, so a flood of them is one client. Requests that already wait move to the right line when that changes. All requests without a token count as one client.
+- A request that waits for its account's lock keeps its place, and that has no time limit. The bound per account is what leaves the other places free.
+- All of this is per process. A second one doubles the places, the connections and what one account can hold.
+
 ### Tables of a program
 
 Every table hangs off `accounts` through foreign keys that cascade, so deleting the account deletes them. Engine values are stored in the engine's own JSON form (`engine/README.md`).

@@ -2,6 +2,7 @@ from base64 import b64decode
 
 from fastapi import FastAPI
 
+from server.api.admission import CONNECTIONS
 from server.api.errors import install_error_handlers
 from server.api.rate_limit import RateLimiter
 from server.api.routes import health, hevy_stub, program, programs, proposals, session, webhooks
@@ -38,7 +39,7 @@ def create_app() -> FastAPI:
         responses={"default": {"model": ErrorBody, "description": "Any error"}},
     )
     app.state.settings = settings
-    app.state.sessions = session_factory(settings)
+    app.state.sessions = session_factory(settings, CONNECTIONS)
     app.state.hevy = hevy_for(settings)
     app.state.sealer = TokenSealer(b64decode(settings.token_encryption_key.get_secret_value()))
     app.state.rate_limiter = RateLimiter()
