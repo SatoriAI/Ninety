@@ -13,6 +13,7 @@ export function SignInScreen() {
       <Heading>{t('signIn.heading')}</Heading>
       <Body>{t('signIn.intro')}</Body>
       <ContinueWithHevy />
+      <TextLink href="/preview">{t('signIn.previewLink')}</TextLink>
       <TextLink href="/privacy">{t('signIn.privacyLink')}</TextLink>
     </Screen>
   );
