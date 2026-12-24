@@ -20,3 +20,16 @@
 **Read first:** `CLAUDE.md`, `docs/CONVENTIONS.md`, `docs/ARCHITECTURE.md`, `docs/API.md` in full, the six operations and `Workout` in `server/openapi.yaml`, `docs/RULES-531.md` sections 8, 11.2 and 12, `docs/HEVY-API-NOTES.md` (the note on `NotUsable`), `engine/README.md`, and the code this builds on: `server/domain/proposals/`, `server/domain/programs/`, `server/domain/hevy_routines/`, `server/domain/accounts/asking_hevy.py`, `server/domain/webhooks/`, `server/hevy/api.py`.
 
 **Done when** `make check` passes and CI is green on each pull request.
+
+## Addendum for part (b) (24.12, after part (a), the contract change #34 and request admission merged)
+
+Binding for the six operations:
+- **The contract changed** (`server/openapi.yaml` on `main`): `Workout.started_at` may be null; `can_count`, `Workout.status`, `workout_closed` and `propose_count_anyway` are reworded. Serve exactly the new text. `propose_count_anyway` answers 409 `proposal_pending` when a pending proposal of origin `workout` or `user` holds the track (also the workout's own), and 409 `workout_closed` when `can_count` is false for any other reason; the engine's `ValueError` for a workout that started at or before the track's `opened_at` is `workout_closed`.
+- **`can_count`** is derived: held as `partial`, `off_plan` or `not_ninety`, a track it can be counted for is free and was opened before the workout started. False for `stale`, for `awaiting_decision`, and for a demo workout whose proposal went stale.
+- **`proposal_id`** is derived from `proposals.workout_id`, literally as the contract says (origin `workout` or `user`).
+- **A user's count-by-hand proposal** sets the workout `proposed` and keeps `held`; an assistant's leaves it `held`. A second count-by-hand for one workout hits the unique index: 409 `proposal_pending`.
+- **Records can vanish**: a record from no Ninety routine, from before the program, or - decided now - one that `failed` before it was ever read is deleted 14 days after it was made (add the third case to the clean-up, with a test); `read_workout` then answers 404.
+- **`failed`, `paused` and `no_program` workouts** are judged again only when `recalculate` asks.
+- **Routes that read Hevy** (`recalculate`, `dry_run`) follow the rule in `docs/CONVENTIONS.md`: `SessionFactoryDep` with `CurrentCaller` / `UserCaller`, nothing built on `SessionDep`, one transaction before the call, none during, one after; the route-tree test must pass.
+- **Lists** say what they are sorted by now that `started_at` can be null (newest record first, by Ninety's own ID); if the contract's text does not say, do it and note it for the next contract change.
+- **Rule 7 again**: `dry_run` stores nothing; `simulate_workout` stores no set - the simulated sets are judged and dropped.
