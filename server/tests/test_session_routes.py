@@ -22,7 +22,7 @@ from server.api.app import create_app
 from server.api.deps import AccountRowsDep
 from server.api.rate_limit import REQUESTS_PER_WINDOW
 from server.api.routes import hevy_stub
-from server.config.settings import Settings
+from server.config.settings import REPOSITORY_ROOT, Settings
 from server.domain.accounts.models import Account, AccountSession, HevyConnection, SignIn
 from server.hevy import oauth
 from server.hevy.errors import HevyError, HevyUnavailable
@@ -224,7 +224,10 @@ def test_a_replayed_an_expired_and_a_made_up_code_are_answered_alike(
     [
         ("/api/v1/sign-ins", {"challenge": "short", "return_to": "web"}, "challenge"),
         ("/api/v1/sign-ins", {"challenge": "c" * 43, "return_to": "https://x.test"}, "return_to"),
+        ("/api/v1/sign-ins", {"challenge": "é" * 43, "return_to": "web"}, "challenge"),
+        ("/api/v1/sign-ins", {"challenge": "c" * 43 + "\n", "return_to": "web"}, "challenge"),
         ("/api/v1/session", {"code": "c", "verifier": "v", "delivery": "token"}, "verifier"),
+        ("/api/v1/session", {"code": "c", "verifier": "é" * 43, "delivery": "token"}, "verifier"),
         ("/api/v1/session", {"code": "c", "verifier": VERIFIER, "delivery": "cookie"}, "delivery"),
     ],
 )
@@ -262,6 +265,18 @@ def test_no_hevy_token_or_secret_value_reaches_a_response_or_a_log(
     assert "Unhandled exception" in caplog.text
     for value in ("marker", state, code, token):
         assert value not in caplog.text
+
+
+@pytest.mark.parametrize("name", ["Dockerfile", "Makefile"])
+def test_the_server_is_never_started_with_an_access_log(name: str) -> None:
+    """It would print the query of the callback: Hevy's code and `state`."""
+    starts = [
+        line
+        for line in (REPOSITORY_ROOT / name).read_text().splitlines()
+        if "uvicorn server.api.app" in line
+    ]
+    assert len(starts) == 1
+    assert "--no-access-log" in starts[0]
 
 
 @pytest.mark.parametrize("header", [None, "Bearer", "Bearer made-up", "Basic made-up", "Bearer é"])
