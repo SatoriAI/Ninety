@@ -1,0 +1,19 @@
+# Task 027: a burst of requests must not stop the server for everybody
+
+**Goal.** Found in the review of PR #28 and present on `main`: about 45 simultaneous requests from one signed-in account exhaust the 40 worker threads and the 15 pooled database connections against each other, the server answers 500s, and other accounts wait 30 seconds or get no answer; with a larger pool it does not recover for a long time. 200 simultaneous `GET /api/v1/settings` do the same. Fix the cause so that a burst is answered slowly or refused cleanly, and other accounts keep being served.
+
+**You may change:** `server/api/deps.py`, `server/api/app.py`, `server/domain/database.py`, a new module under `server/api/` if needed, `server/config/settings.py` (only if a number must be configurable), `server/tests/`, `docs/CONVENTIONS.md` (the rule), `docs/ARCHITECTURE.md` (briefly). No route, no schema, no migration, no dependency change, no contract change.
+
+**Read first:** `docs/CONVENTIONS.md` (sessions, one transaction per request, functions that call Hevy), `server/api/deps.py`, `server/domain/database.py`, how `SessionDep` and the auth dependency use threads and connections, the reviewer's comment on PR #28 (`gh api "repos/SatoriAI/Ninety/issues/28/comments?per_page=100" --jq '.[-1].body'`), and FastAPI's and AnyIO's current documentation on the thread limiter for sync dependencies and routes.
+
+**Deliver.**
+1. Reproduce it first, as a test against a real server process on a database of its own: N simultaneous requests from one account while a second account asks once; record what happens on `main` (the numbers go into the PR).
+2. The fix. The reviewer's working approach was to admit only as many database-using requests at a time as the pool has connections, so that a request never holds a worker thread while it waits for a connection that only another waiting request could free. Find out exactly where threads are held (each sync dependency and the route take a thread; a dependency that yields holds what it took), state the invariant you establish (for example: a request acquires its admission before it takes any thread that can block on the pool; requests beyond the bound wait without a thread, or are refused with the contract's 503 or 429 in the one error shape after a short bounded wait), and implement that. Say what the bound is and why, how it relates to the pool size and the thread limiter, and what a deployment with one process serves at most.
+3. One account must not starve the others: at minimum, the account lock taken by reads (`mark_stale` under `lock_account`) must not let a burst from one account occupy every admitted slot for long. Either bound the slots one account can hold at once, or show by test that other accounts are still answered within a stated time during the burst. Do not change `mark_stale` itself (another pull request owns that file); a per-account bound in the admission layer is in scope.
+4. Recovery: after the burst ends the server answers normally within a stated time, with no leaked connection, thread or lock; a client that disconnects while waiting gives its place back.
+5. Routes that must stay reachable under load: `/health` and the webhook receiver are never starved by signed-in traffic (say how).
+6. Tests: the reproduction now passing with stated bounds (other account's latency, no 500, recovery time), at 45, 200 and 1000 simultaneous requests; mixed reads and writes; the refusal shape when the bounded wait is exceeded; a disconnecting client; each guard deleted once with `python -B` to watch a named test fail.
+
+**Constraints.** Keep it small and explain the design in the PR in a few paragraphs: this is concurrency code that later tasks (the worker, the Hevy write path) will lean on. Never push when a gate step failed locally. No force-push. Technical content only.
+
+**Done when** `make check` passes and CI is green on the pull request.
