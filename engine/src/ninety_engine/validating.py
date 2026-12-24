@@ -42,22 +42,22 @@ class Problem:
 
 def validate_program(program: ProgramDefinition) -> tuple[Problem, ...]:
     """Every problem in a definition; empty when the core can interpret it."""
-    return tuple(_type_problems(program, ProgramDefinition)) or tuple(_program_problems(program))
+    return tuple(type_problems(program, ProgramDefinition)) or tuple(_program_problems(program))
 
 
 def validate_prefs(program: ProgramDefinition, prefs: UserPrefs) -> tuple[Problem, ...]:
     """Every problem in preferences meant for `program`, itself valid; empty when they can be
     planned with."""
-    return tuple(_type_problems(prefs, UserPrefs)) or tuple(_prefs_problems(program, prefs))
+    return tuple(type_problems(prefs, UserPrefs)) or tuple(_prefs_problems(program, prefs))
 
 
 def validate_state(program: ProgramDefinition, state: ProgramState) -> tuple[Problem, ...]:
     """Every problem in a state meant for `program`, itself valid; empty when the core can go
     on from it. A state of another program or revision has only that problem."""
-    return tuple(_type_problems(state, ProgramState)) or tuple(_state_problems(program, state))
+    return tuple(type_problems(state, ProgramState)) or tuple(_state_problems(program, state))
 
 
-def _type_problems(value: object, hint: object, where: str = "") -> Iterator[Problem]:
+def type_problems(value: object, hint: object, where: str = "") -> Iterator[Problem]:
     """Compares a value with its annotation, down to the last field."""
     if isinstance(hint, TypeAliasType):
         hint = hint.__value__
@@ -65,7 +65,7 @@ def _type_problems(value: object, hint: object, where: str = "") -> Iterator[Pro
         hint = hint.__supertype__
     # `X | None` is a `Union`, not a `UnionType`, when X is a `NewType`.
     if get_origin(hint) in (Union, UnionType):
-        options = [tuple(_type_problems(value, option, where)) for option in get_args(hint)]
+        options = [tuple(type_problems(value, option, where)) for option in get_args(hint)]
         if all(options):
             # The option that got furthest is the one that was meant.
             yield from max(options, key=lambda problems: len(problems[0].where))
@@ -79,7 +79,7 @@ def _type_problems(value: object, hint: object, where: str = "") -> Iterator[Pro
         for number, item in enumerate(value, start=1):
             slug = getattr(item, "slug", getattr(item, "track", None))
             step = slug if isinstance(slug, str) else number
-            yield from _type_problems(item, get_args(hint)[0], f"{where}.{step}")
+            yield from type_problems(item, get_args(hint)[0], f"{where}.{step}")
     else:
         assert isinstance(hint, type), f"No check for a field annotated {hint!r}"
         if not isinstance(value, hint) or (hint is int and isinstance(value, bool)):
@@ -88,7 +88,7 @@ def _type_problems(value: object, hint: object, where: str = "") -> Iterator[Pro
             hints = get_type_hints(hint)
             for field in fields(value):
                 here = f"{where}.{field.name}".lstrip(".")
-                yield from _type_problems(getattr(value, field.name), hints[field.name], here)
+                yield from type_problems(getattr(value, field.name), hints[field.name], here)
 
 
 def _program_problems(program: ProgramDefinition) -> Iterator[Problem]:

@@ -14,7 +14,13 @@ from pydantic import SecretStr
 
 from server.hevy import transport
 from server.hevy.errors import HevyAccessRefused, HevyError, HevyUnavailable
-from server.hevy.oauth import HevyOAuthClient, read_grant, read_refreshed
+from server.hevy.oauth import (
+    Grant,
+    HevyOAuthClient,
+    RefreshedTokens,
+    read_grant,
+    read_refreshed,
+)
 from server.hevy.oauth_stub import HevyOAuthStub
 
 # The shape developers.hevy.com documents, with made-up values.
@@ -244,8 +250,6 @@ def test_any_other_status_is_a_refusal(status: int) -> None:
     [
         {"access_token": ""},
         {"refresh_token": None},
-        {"expires_in": 0},
-        {"expires_in": 10**12},
         {"user_id": ""},
         {"user_id": "marker\0user"},
     ],
@@ -272,41 +276,101 @@ def test_a_code_of_the_stub_works_once() -> None:
         stub.exchange(code)
 
 
-@pytest.mark.parametrize("status", [400, 401])
-@pytest.mark.parametrize(
-    "body", [b"", b"marker", b'{"error": "invalid_grant", "marker": 1}', b'{"error": {}}']
-)
-def test_a_refused_refresh_token_is_told_apart_without_quoting_hevy(
-    status: int, body: bytes
-) -> None:
-    with pytest.raises(HevyAccessRefused, match=str(status)) as refusal:
-        read_refreshed(status, body)
-    assert_nothing_of_hevys(refusal.value)
+YEAR = 365 * 24 * 3600
 
 
+@pytest.mark.parametrize("read", [read_grant, read_refreshed])
 @pytest.mark.parametrize(
-    ("status", "body"),
+    ("written", "seconds"),
     [
-        (401, b'{"error": "invalid_client"}'),
-        (400, b'{"error": "unauthorized_client"}'),
-        (400, b'{"error": "invalid_request"}'),
-        (400, b'{"error": "unsupported_grant_type"}'),
-        (302, b""),
-        (403, b""),
-        (404, b""),
-        (200, b'{"access_token": "marker"}'),
+        ("7200", 7200),
+        (str(YEAR), YEAR),
+        (str(YEAR + 1), 3600),
+        (str(10**400), 3600),
+        ("0", 3600),
+        ("-1", 3600),
+        ("null", 3600),
+        ('"soon"', 3600),
+        ("[]", 3600),
+        ("1e999", 3600),
+        ("NaN", 3600),
+        (None, 3600),
     ],
 )
-def test_a_failed_refresh_that_is_not_about_the_token_does_not_blame_it(
-    status: int, body: bytes
+def test_tokens_are_kept_for_the_documented_hour_when_their_lifetime_is_unusable(
+    read: Callable[[int, bytes], Grant | RefreshedTokens], written: str | None, seconds: int
 ) -> None:
-    with pytest.raises(HevyError, match=str(status)) as refusal:
-        read_refreshed(status, body)
-    assert not isinstance(refusal.value, HevyAccessRefused)
+    answer = {name: value for name, value in ANSWER.items() if name != "expires_in"}
+    body = json.dumps(answer)[:-1] + ("}" if written is None else f', "expires_in": {written}}}')
+    received = read(200, body.encode())
+    assert received.tokens.refresh.get_secret_value() == "marker-refresh"
+    assert received.expires_in.total_seconds() == seconds
+
+
+@pytest.mark.parametrize("changes", [{"access_token": ""}, {"refresh_token": None}])
+def test_a_refresh_without_both_tokens_is_an_error(changes: dict[str, object]) -> None:
+    with pytest.raises(HevyError, match="200") as failure:
+        read_refreshed(200, json.dumps(ANSWER | changes).encode())
+    assert_nothing_of_hevys(failure.value)
+
+
+@pytest.mark.parametrize("status", [400, 401])
+@pytest.mark.parametrize("more", [{}, {"error_description": "marker"}])
+def test_invalid_grant_is_a_refusal_of_the_refresh_token(status: int, more: dict[str, str]) -> None:
+    with pytest.raises(HevyAccessRefused, match=str(status)) as refusal:
+        read_refreshed(status, json.dumps({"error": "invalid_grant"} | more).encode())
+    # Callers that do not tell the two apart still catch it.
+    assert isinstance(refusal.value, HevyError)
     assert_nothing_of_hevys(refusal.value)
+
+
+@pytest.mark.parametrize("status", [400, 401])
+@pytest.mark.parametrize(
+    "body",
+    [
+        "",
+        "Unauthorized",
+        "invalid_grant",
+        "<!doctype html><title>400</title>invalid_grant",
+        '{"error": "Invalid client credentials"}',
+        '{"error": "Unauthorized"}',
+        '{"error": "INVALID_CLIENT"}',
+        '{"error": "missing client_secret"}',
+        '{"message": "Invalid client secret"}',
+        '{"error": {"code": "invalid_client"}}',
+        '{"errors": ["invalid_client"]}',
+        '{"error": "rate_limited"}',
+        '{"error": "server_error"}',
+        '{"error": "temporarily_unavailable"}',
+        '{"error": "invalid_scope"}',
+        '{"error": "invalid_request"}',
+        '{"error": "invalid_client"}',
+        '{"error": "unauthorized_client"}',
+        '{"error": "unsupported_grant_type", "error_description": "invalid_grant"}',
+        '{"error": "INVALID_GRANT"}',
+        '{"error": "invalid_grant "}',
+        '{"error": ["invalid_grant"]}',
+        '["invalid_grant"]',
+        # Cut off, as an answer is at 64 KiB.
+        '{"error": "invalid_client", "error_description": "marker',
+        '{"error": "invalid_grant", "error_description": "marker',
+    ],
+)
+def test_no_other_answer_is_a_refusal_of_the_refresh_token(status: int, body: str) -> None:
+    with pytest.raises(HevyError, match=str(status)) as failure:
+        read_refreshed(status, body.encode())
+    assert type(failure.value) is HevyError
+    assert_nothing_of_hevys(failure.value)
+
+
+@pytest.mark.parametrize("status", [201, 302, 403, 404, 408, 409, 422])
+def test_no_other_status_is_a_refusal_of_the_refresh_token(status: int) -> None:
+    with pytest.raises(HevyError, match=str(status)) as failure:
+        read_refreshed(status, b'{"error": "invalid_grant"}')
+    assert type(failure.value) is HevyError
 
 
 @pytest.mark.parametrize("status", [429, 500, 503])
 def test_an_overloaded_hevy_refuses_no_refresh_token(status: int) -> None:
     with pytest.raises(HevyUnavailable, match=str(status)):
-        read_refreshed(status, b"")
+        read_refreshed(status, b'{"error": "invalid_grant"}')

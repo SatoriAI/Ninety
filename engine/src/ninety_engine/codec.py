@@ -13,7 +13,7 @@ from typing import Union, get_args, get_origin, get_type_hints
 from ninety_engine.plans import Advance, Replan, RoutinePlan
 from ninety_engine.prefs import UserPrefs
 from ninety_engine.state import ProgramState, WorkoutResult
-from ninety_engine.validating import _type_problems
+from ninety_engine.validating import type_problems
 from ninety_engine.weights import Weight
 
 # No float: the format has no number that is not whole.
@@ -115,5 +115,5 @@ def _checked[T](kind: type[T], data: object, where: str) -> T:
 
 
 def _refuse_another_type(hint: object, data: object, where: str) -> None:
-    for problem in _type_problems(data, hint, where):
+    for problem in type_problems(data, hint, where):
         raise ValueError(f"{problem.where} {problem.message}")

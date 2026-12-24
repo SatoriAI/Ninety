@@ -2,10 +2,18 @@
 
 from dataclasses import dataclass
 from datetime import timedelta
-from typing import Protocol
+from typing import Literal, Protocol
 from urllib.parse import urlencode
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SecretStr,
+    ValidationError,
+    ValidatorFunctionWrapHandler,
+    field_validator,
+)
 
 from server.hevy.errors import HevyAccessRefused
 from server.hevy.transport import read_answer, send
@@ -16,14 +24,10 @@ CONSENT_URL = f"https://{HOST}/oauth/authorize"
 TOKEN_PATH = "/api/token"
 # A documented answer is under 1 kB.
 MAX_ANSWER_BYTES = 64 * 1024
-# The answers of RFC 6749 that are about us and not about the user's token. A wrong client secret
-# must not look like every user having withdrawn their consent.
-OUR_MISTAKES = {
-    "invalid_request",
-    "invalid_client",
-    "unauthorized_client",
-    "unsupported_grant_type",
-}
+# What Hevy documents, for an answer whose `expires_in` cannot be used.
+DOCUMENTED_LIFETIME_SECONDS = 60 * 60
+# A lifetime is added to a date.
+LONGEST_LIFETIME_SECONDS = 365 * 24 * 60 * 60
 
 
 @dataclass(frozen=True)
@@ -67,16 +71,25 @@ class RefreshAnswer(BaseModel):
 
     access_token: SecretStr = Field(min_length=1)
     refresh_token: SecretStr = Field(min_length=1)
-    # Bounded, because it is added to a date.
-    expires_in: int = Field(gt=0, le=365 * 24 * 60 * 60)
+    expires_in: int = Field(DOCUMENTED_LIFETIME_SECONDS, gt=0, le=LONGEST_LIFETIME_SECONDS)
+
+    @field_validator("expires_in", mode="wrap")
+    @classmethod
+    def as_documented_if_unusable(cls, value: object, check: ValidatorFunctionWrapHandler) -> int:
+        # Hevy has spent the old refresh token by now, so new ones are never dropped over this.
+        try:
+            lifetime: int = check(value)
+        except ValidationError:
+            return DOCUMENTED_LIFETIME_SECONDS
+        return lifetime
 
 
 class TokenAnswer(RefreshAnswer):
     user_id: Identifier
 
 
-class ErrorAnswer(BaseModel):
-    error: str
+class RefusedGrant(BaseModel):
+    error: Literal["invalid_grant"]
 
 
 def read_grant(status: int, body: bytes) -> Grant:
@@ -89,7 +102,7 @@ def read_grant(status: int, body: bytes) -> Grant:
 
 
 def read_refreshed(status: int, body: bytes) -> RefreshedTokens:
-    if status in (400, 401) and not is_our_mistake(body):
+    if status in (400, 401) and is_refused_grant(body):
         raise HevyAccessRefused(f"The token endpoint refused a refresh token with {status}")
     answer = read_answer(RefreshAnswer, "token", status, body)
     return RefreshedTokens(
@@ -98,12 +111,16 @@ def read_refreshed(status: int, body: bytes) -> RefreshedTokens:
     )
 
 
-def is_our_mistake(body: bytes) -> bool:
+def is_refused_grant(body: bytes) -> bool:
+    """RFC 6749's answer for a refresh token that is not accepted, and nothing but that.
+
+    A refusal costs the user their connection. Hevy does not document its answer, so anything else
+    counts as our problem: a wrong client secret must not disconnect every account."""
     try:
-        return ErrorAnswer.model_validate_json(body).error in OUR_MISTAKES
+        RefusedGrant.model_validate_json(body)
     except ValidationError:
-        # Hevy does not document what a refusal says, so an answer we cannot read is one.
         return False
+    return True
 
 
 class HevyOAuthClient:
