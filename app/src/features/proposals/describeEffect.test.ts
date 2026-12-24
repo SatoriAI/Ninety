@@ -6,6 +6,8 @@ import {
   describePreferences,
   describeResults,
   describeVerdict,
+  describeWrites,
+  isFirstChange,
   nameProposal,
   replacesRoutines,
 } from './describeEffect';
@@ -99,6 +101,48 @@ test('settings are listed as they are, and an unknown one as it came', () => {
     'Warm-up sets: no',
     'Rounding: down',
   ]);
+});
+
+test('what accepting writes is counted and named, new and replaced apart', () => {
+  const routine = (name: string, before: typeof plan | null) => ({
+    session: name,
+    name,
+    before,
+    after: plan,
+  });
+  const effect = { verdicts: [], tracks: [], preferences: null };
+  const routines = [
+    routine('Squat', plan),
+    routine('Deadlift', null),
+    routine('Bench press', null),
+  ];
+  expect(describeWrites({ ...effect, routines })).toEqual([
+    'New routines in Hevy: 2 (Deadlift, Bench press)',
+    'Routines replaced in Hevy: 1 (Squat)',
+  ]);
+  expect(describeWrites({ ...effect, routines: [] })).toEqual(['No routine changes.']);
+});
+
+test('a first change is a new program where no lift had a place before', () => {
+  const position = {
+    track: 'squat',
+    lift: 'squat',
+    name: 'Squat',
+    training_max: { weight: lb('285'), explanation: '' },
+    cycle: 1,
+    stage: 1,
+    week: 1,
+    results: [],
+  };
+  const effect = (before: typeof position | null) => ({
+    verdicts: [],
+    tracks: [{ track: 'squat', before, after: position }],
+    preferences: null,
+    routines: [],
+  });
+  expect(isFirstChange({ kind: 'program', effect: effect(null) })).toBe(true);
+  expect(isFirstChange({ kind: 'program', effect: effect(position) })).toBe(false);
+  expect(isFirstChange({ kind: 'skip', effect: effect(null) })).toBe(false);
 });
 
 test('only a routine that Hevy holds is replaced', () => {

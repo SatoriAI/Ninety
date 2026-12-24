@@ -33,6 +33,15 @@ test('what one session was shown is forgotten when it ends', () => {
   expect(client.getQueryData(['anything'])).toBeUndefined();
 });
 
+test('what one session has asked for is forgotten when it ends', async () => {
+  const client = createQueryClient();
+  const mutation = { mutationKey: ['anything'], mutationFn: async () => 'of this account' };
+  await new MutationObserver(client, mutation).mutate();
+  expect(client.getMutationCache().getAll()).toHaveLength(1);
+  endSession();
+  expect(client.getMutationCache().getAll()).toEqual([]);
+});
+
 test('a write without a connection fails instead of being sent later', async () => {
   onlineManager.setOnline(false);
   onTestFinished(() => onlineManager.setOnline(true));

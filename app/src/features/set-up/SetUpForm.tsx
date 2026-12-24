@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
 import { hasCode } from '@/api/errors';
@@ -18,28 +18,36 @@ import { usePreview } from '@/features/preview/usePreview';
 import { HoldingProposals } from '@/features/proposals/HoldingProposals';
 import { t } from '@/i18n/t';
 
-import { useProposeProgram } from './useProposeProgram';
+import { useLatestProposing, useProposeProgram } from './useProposeProgram';
 
 export function SetUpForm({ offer }: { offer: Offer }) {
   const router = useRouter();
   const samples = usePreview();
   const propose = useProposeProgram();
+  const latest = useLatestProposing();
+  // A request that was on its way when the form was opened is followed like one it sends itself.
+  const [followed, setFollowed] = useState(latest?.status === 'pending' ? latest.id : null);
+  const earlier = latest?.id === followed ? latest : undefined;
+  const preparing = propose.isPending || earlier?.status === 'pending';
   const [draft, setDraft] = useKeptDraft(offer);
   const [problems, setProblems] = useState<Problems>({});
   const [asker, setAsker] = useState<Asker>('submit');
-  const onError = (error: Error) =>
-    setProblems(
-      problemsOf(
-        error,
-        offer.tracks.map(({ track }) => track),
-      ),
-    );
+  const onError = (error: Error) => setProblems(problemsOf(error, tracks));
+
+  const refused = earlier?.error;
+  const tracks = offer.tracks.map(({ track }) => track);
+  const shown = refused ? problemsOf(refused, tracks) : problems;
+  const made = earlier?.proposal?.id;
+  useEffect(() => {
+    if (made) router.replace({ pathname: '/proposals/[id]', params: { id: made } });
+  }, [made, router]);
 
   function change(next: Draft, ...fields: string[]) {
     setDraft(next);
-    setProblems(withoutProblemsOf(problems, fields));
+    setProblems(withoutProblemsOf(shown, fields));
     samples.reset();
     propose.reset();
+    setFollowed(null);
   }
 
   function choose(next: Draft, field: string) {
@@ -57,8 +65,9 @@ export function SetUpForm({ offer }: { offer: Offer }) {
   }
 
   function submit() {
-    if (samples.isPending || propose.isPending) return;
+    if (samples.isPending || preparing) return;
     setAsker('submit');
+    setFollowed(null);
     samples.reset();
     const read = draft.samples
       ? { request: sampleRequest(offer, draft) }
@@ -76,10 +85,10 @@ export function SetUpForm({ offer }: { offer: Offer }) {
       <ProgramForm
         offer={offer}
         draft={draft}
-        problems={problems}
-        refusal={{ by: asker, error: samples.error ?? propose.error }}
-        locked={propose.isPending}
-        busy={samples.isPending || propose.isPending}
+        problems={shown}
+        refusal={{ by: asker, error: samples.error ?? propose.error ?? earlier?.error ?? null }}
+        locked={preparing}
+        busy={samples.isPending || preparing}
         weeks={false}
         submitLabel={t('setUp.submit')}
         notice={draft.samples && <Callout>{t('setUp.demo')}</Callout>}
@@ -88,8 +97,8 @@ export function SetUpForm({ offer }: { offer: Offer }) {
         onSamples={() => fillWithSamples(draft, 'samples')}
         onSubmit={submit}
       />
-      <View role="status">{propose.isPending && <Body>{t('setUp.preparing')}</Body>}</View>
-      {hasCode(propose.error, 'proposal_pending') && <HoldingProposals />}
+      <View role="status">{preparing && <Body>{t('setUp.preparing')}</Body>}</View>
+      {hasCode(propose.error ?? earlier?.error, 'proposal_pending') && <HoldingProposals />}
     </>
   );
 }

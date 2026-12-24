@@ -10,6 +10,31 @@ export function replacesRoutines({ routines }: Schemas['Effect']): boolean {
   return routines.some(({ before }) => before !== null);
 }
 
+/** What accepting writes into Hevy, one line for the new routines and one for the replaced. */
+export function describeWrites({ routines }: Schemas['Effect']): string[] {
+  const created = routines.filter(({ before }) => before === null);
+  const replaced = routines.filter(({ before }) => before !== null);
+  const line = (key: 'accept.creates' | 'accept.replaces', written: typeof routines) =>
+    written.length === 0
+      ? []
+      : [
+          t(key, {
+            count: String(written.length),
+            names: written.map(({ name }) => name).join(', '),
+          }),
+        ];
+  if (routines.length === 0) return [t('effect.noRoutines')];
+  return [...line('accept.creates', created), ...line('accept.replaces', replaced)];
+}
+
+/**
+ * Whether this makes the account's first change, which nothing can undo. The API has no field for
+ * it; a new program in which no lift had a place before is the same thing.
+ */
+export function isFirstChange({ kind, effect }: Pick<Schemas['Proposal'], 'kind' | 'effect'>) {
+  return kind === 'program' && effect.tracks.every(({ before }) => before === null);
+}
+
 /** What became of a lift, with the line of the API where it gives one. */
 export function describeVerdict({ track, outcome, held, explanation }: Schemas['Verdict']): string {
   const lift = slugName('track', track);
@@ -23,7 +48,7 @@ export function describeVerdict({ track, outcome, held, explanation }: Schemas['
 export function nameProposal({
   kind,
   effect,
-}: Pick<Schemas['Proposal'], 'kind' | 'effect'>): string {
+}: Pick<Schemas['Proposal'] | Schemas['Change'], 'kind' | 'effect'>): string {
   const name = slugName('proposalKind', kind);
   const lifts = effect.tracks.map(({ after }) => after.name).join(', ');
   if (kind === 'program' || kind === 'preferences' || lifts === '') return name;

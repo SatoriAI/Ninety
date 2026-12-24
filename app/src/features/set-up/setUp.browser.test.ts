@@ -317,6 +317,48 @@ test('a refusal after the wait gives the form back as it was sent', async ({ pag
   await expect(page.getByRole('status')).toHaveText('');
 });
 
+for (const [what, typed, end] of [
+  ['the proposal', '95', (page: Page) => expect(page).toHaveURL(/\/proposals\/\d+$/)],
+  [
+    'the refusal',
+    '95,125',
+    async (page: Page) => {
+      const sentence = 'A training max has at most 2 decimal places, not 95.125';
+      await expect(trainingMax(page, 'Squat')).toHaveAccessibleDescription(sentence);
+      await expect(trainingMax(page, 'Squat')).toBeEditable();
+      await trainingMax(page, 'Squat').fill('95');
+      await expect(trainingMax(page, 'Squat')).toHaveAccessibleDescription('');
+      await expect(page).toHaveURL('/set-up');
+    },
+  ],
+] as const) {
+  test(`coming back to the form during the wait leads to ${what}`, async ({ page }) => {
+    await open(page, `comes-back-to-${what.replaceAll(' ', '-')}`);
+    await enter(page, typed);
+    const { asked, release } = await holdProposal(page);
+    await submit(page);
+    await page.getByRole('link', { name: t('setUp.homeLink') }).tap();
+    await button(page, t('home.setUp')).tap();
+    await expect(page.getByRole('status')).toHaveText(t('setUp.preparing'));
+    await expect(button(page, t('setUp.submit'))).toBeDisabled();
+    await expect(trainingMax(page, 'Squat')).not.toBeEditable();
+    release();
+    await end(page);
+    expect(asked).toHaveLength(1);
+  });
+}
+
+test('a form opened after a proposal was made does not go back to it', async ({ page }) => {
+  await open(page, 'sets-up-twice');
+  await enter(page, '95');
+  await submit(page);
+  await expect(page).toHaveURL(/\/proposals\/\d+$/);
+  await page.getByRole('link', { name: t('proposal.homeLink') }).tap();
+  await button(page, t('home.setUp')).tap();
+  await expect(button(page, t('setUp.submit'))).toBeEnabled();
+  await expect(page).toHaveURL('/set-up');
+});
+
 test('a proposal made after the person left the form is on the home page, and its numbers go', async ({
   page,
 }) => {
