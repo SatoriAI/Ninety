@@ -6,12 +6,12 @@ from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
 from server.domain.accounts.locking import lock_account
-from server.domain.accounts.models import SessionKind
 from server.domain.programs.models import Program, ProgramRoutine
 from server.domain.programs.previewing import Refused
 from server.domain.programs.reading import read_current_program
 from server.domain.proposals.calculating import Asked, Missing, calculate
-from server.domain.proposals.models import Proposal, ProposalTrack
+from server.domain.proposals.models import Proposal, ProposalOrigin, ProposalTrack
+from server.domain.workouts.following import let_go
 
 # After it the proposal is stale: nobody accepts numbers they have forgotten.
 PROPOSAL_LIFETIME = timedelta(days=30)
@@ -23,7 +23,7 @@ class Conflict(Enum):
 
 
 def propose(
-    session: Session, account_id: int, asked_by: SessionKind, asked: Asked, now: datetime
+    session: Session, account_id: int, asked_by: ProposalOrigin, asked: Asked, now: datetime
 ) -> Proposal | Refused | Missing | Conflict:
     """Calculate and store a change of the program. Nothing else moves."""
     mark_stale(session, account_id, now)
@@ -54,6 +54,7 @@ def propose(
         status="pending",
         created_at=now,
         expires_at=now + PROPOSAL_LIFETIME,
+        workout_id=calculated.workout_id,
         program_version=current.version if current else 0,
         asked=calculated.asked,
         state_before=current and to_json(current.state),
@@ -81,7 +82,8 @@ def propose(
 
 def mark_stale(session: Session, account_id: int, now: datetime) -> None:
     """End what can no longer be accepted: what has expired, and what was calculated from a
-    program that has moved. Everything that reads or decides a proposal calls it first.
+    program that has moved. Everything that reads or decides a proposal calls it first. The
+    workouts behind them are let go of.
 
     It locks the account first, so that two proposals made at once see each other."""
     lock_account(session, account_id)
@@ -90,7 +92,7 @@ def mark_stale(session: Session, account_id: int, now: datetime) -> None:
         .where(Program.account_id == account_id)
         .scalar_subquery()
     )
-    session.execute(
+    ended = session.scalars(
         update(Proposal)
         .where(
             Proposal.account_id == account_id,
@@ -98,7 +100,10 @@ def mark_stale(session: Session, account_id: int, now: datetime) -> None:
             or_(Proposal.expires_at <= now, Proposal.program_version != version),
         )
         .values(status="stale")
+        .returning(Proposal.workout_id)
     )
+    if workouts := [workout_id for workout_id in ended if workout_id is not None]:
+        let_go(session, workouts, now)
 
 
 def _written_plans(session: Session, account_id: int, sessions: set[str]) -> dict[str, object]:

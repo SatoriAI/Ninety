@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from server.domain.accounts.models import SessionKind
 from server.domain.proposals.models import Proposal
 from server.domain.proposals.proposing import mark_stale
+from server.domain.workouts.following import follow_decision
 
 
 class NotRejected(Enum):
@@ -33,6 +34,13 @@ def decide(
     )
     # It was read before the lock, so another decision can have been made since.
     session.refresh(proposal)
+    # An assistant's proposal to count a workout leaves it as it is until it is applied.
+    if (
+        decided is not None
+        and proposal.workout_id is not None
+        and (decision == "applied" or proposal.origin != "assistant")
+    ):
+        follow_decision(session, proposal.workout_id, decision)
     return decided is not None
 
 

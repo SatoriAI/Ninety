@@ -19,6 +19,7 @@ from server.api.routes.programs import MAX_BODY_BYTES
 from server.domain.accounts.models import Account, SessionKind
 from server.domain.programs.models import Program, ProgramRoutine
 from server.domain.proposals.models import Proposal, ProposalTrack
+from server.domain.workouts.models import Workout
 from server.tests.accounts import add_account, add_token, adopt
 from server.tests.test_program_routes import (
     LIFTS,
@@ -540,10 +541,22 @@ def test_a_proposal_reads_the_same_after_the_program_has_moved(user: Caller) -> 
 def test_a_proposal_from_a_workout_names_the_workout(user: Caller, database: Engine) -> None:
     user.with_program()
     proposal = user.propose(f"{SQUAT}/skip")
-    judged = {"kind": "workout", "origin": "workout", "workout_id": 7}
+    judged = {"kind": "workout", "origin": "workout"}
     with Session(database) as session, session.begin():
-        session.execute(update(Proposal).where(Proposal.id == int(proposal["id"])).values(**judged))
-    assert user.read(f"{PROPOSALS}/{proposal['id']}") == proposal | judged | {"workout_id": "7"}
+        row = session.get_one(Proposal, int(proposal["id"]))
+        workout = Workout(
+            account_id=row.account_id,
+            source="demo",
+            status="proposed",
+            started_at=row.created_at,
+            verdicts=[],
+            attempts=0,
+        )
+        session.add(workout)
+        session.flush()
+        row.kind, row.origin, row.workout_id = "workout", "workout", workout.id
+        judged["workout_id"] = str(workout.id)
+    assert user.read(f"{PROPOSALS}/{proposal['id']}") == proposal | judged
 
 
 @pytest.mark.parametrize("ask", ["read", "list", "reject", "program"])

@@ -39,7 +39,7 @@ def advance(program: ProgramDefinition, state: ProgramState, prefs: UserPrefs, r
 - **Contract:** `server/openapi.yaml` is the source of truth. CI checks that the FastAPI app matches it and generates the TypeScript client.
 - **Hevy adapter (`server/hevy/`):** OAuth, token refresh serialized per user (the refresh token is single-use, so two parallel refreshes invalidate the session), retry on 429, mapping lifts to `exercise_template_id`, routine writes with `PUT`.
 - **Webhook:** verify the signature on the raw body, answer 200 in under 5 seconds, enqueue. Idempotent on the workout ID because Hevy retries delivery. Raw requests are recorded for replay and removed after 14 days.
-- **Queue and worker:** the simplest thing that works, preferably on Postgres, with no extra infrastructure.
+- **Queue and worker:** the workouts that wait to be judged are the queue, in Postgres. See [Judging a workout](#judging-a-workout).
 - **Change log and undo:** every write to Hevy has a record with the routine and program state before and after. Undo restores both from the record.
 - **Ownership:** IDs of the folder and routines created by Ninety are stored; every write checks them first. See [Writing to Hevy](#writing-to-hevy).
 - **Program state and proposals:** see [Tables of a program](#tables-of-a-program).
@@ -73,7 +73,7 @@ Every table hangs off `accounts` through foreign keys that cascade, so deleting 
 | `account_settings` | account that changed a switch | `automatic`, `mcp_writes`, `paused`. No row means all off. |
 | `programs` | account | The state, the preferences, whether it is a demo, and `version`, which every write of the state or the preferences raises. The program slug and the definition revision are generated from the state. |
 | `program_routines` | routine of the program | The change that owes it, how its last write ended, and the plan Hevy last took. Accepting a program makes a row for every routine, also for one Hevy never answered for: `read_program` expects it. |
-| `proposals` | proposal | Kind, origin, status and expiry; what was asked; the program before; and the whole program after, with the routines to write and the verdicts. |
+| `proposals` | proposal | Kind, origin, status and expiry; the workout it was calculated from; what was asked; the program before; and the whole program after, with the routines to write and the verdicts. |
 | `proposal_tracks` | track a proposal touches | A copy of the proposal's status, which the database keeps equal. A unique index allows one pending proposal per track. |
 
 - **A proposal is calculated from one `programs.version`** and keeps it; 0 means there was no program. Whatever writes `programs` locks the account first (`lock_account`) and writes in that same transaction: without the lock it could be overwritten by a proposal that is being accepted. Whatever writes the state or the preferences also raises the version, even when it only moves an `opened_at` or migrates a state to a new revision. Such a migration also marks pending proposals of version 0 `stale`, because they have no program to raise the version of.
@@ -101,6 +101,29 @@ Every table hangs off `accounts` through foreign keys that cascade, so deleting 
 - **What an update replaces.** The whole routine: its title, its folder, its exercises, their sets and their pinned notes. A name, an exercise, a set or a note the user added to a Ninety routine is gone after the next write. Ninety sends no rest time, no superset and no routine note, so what the user set there may be gone too: Hevy does not document what it does with what is left out. The user has to be told before accepting.
 - **Migration 0005 is not downgraded once anything was written.** Without `hevy_before` and `hevy_routines` Ninety would take its own routines for the user's, and create new ones.
 - **What was replaced is not recorded yet.** The table of changes comes with accepting a proposal, which reads and stores what a routine holds before it calls `write_routine`.
+
+### Judging a workout
+
+`drain` in `server/domain/workouts/` turns what Hevy announces into judged workouts. The worker process, `python -m server.worker.judge_workouts`, calls it every 5 seconds.
+
+| Column of `workouts` | Why it is there |
+| --- | --- |
+| `id`, `account_id` | Ninety's own ID, and whose it is. Deleting the account deletes it. |
+| `source`, `hevy_id` | Where it came from, and what to ask Hevy for. Unique per account, so any number of deliveries is one record. A simulated workout has no `hevy_id`. |
+| `started_at` | When it started. Null until Hevy was read once, because a delivery only names the workout. |
+| `status`, `held` | What was decided, and why it moved nothing. `held` stays while a proposal to count it by hand waits. |
+| `session` | The program's session whose routine it was started from, or null. Whether it can be counted by hand depends on the tracks of that session, and that is answered without asking Hevy. |
+| `verdicts` | The engine's verdict for each track that was judged. The database takes nothing else in it. |
+| `queued_at`, `not_before`, `attempts` | The queue: since when it waits, when it is due, and how often it was tried. Empty once it left the queue. |
+
+- **No exercise and no set is stored** (rule 7). To judge a workout again, it is read from Hevy again. The proposal it led to names the workout in `proposals.workout_id`, together with its account; the record does not name the proposal.
+- **From a delivery to a record.** `queue_deliveries` makes a `queued` record for each announced workout that has none. The recording is not changed and is deleted when it is 14 days old; the record is what says that it was handled. A delivery for a user without an account, or with an ID that cannot be one of a workout, makes no record.
+- **One handling.** Hevy is read first, with no transaction open. `judge_workout` then locks the account and decides in one transaction: `paused`, `no_program`, `awaiting_decision` when a pending proposal of a workout or the user holds a track of the session, and otherwise what the engine's `advance` says. A workout that moves a track becomes a proposal through `propose`.
+- **Only a `queued` workout is judged,** which is checked under the lock. Whatever was decided about it stands when it is announced again. Workouts of one account that were read together are judged from the oldest to the newest.
+- **When a proposal ends,** its workout follows in the same transaction: `counted` when it was applied, `rejected` when it was rejected. When it became `stale`, the workout is `held` again if it was being counted by hand, and `queued` otherwise; `mark_stale` does that. An assistant's proposal changes the workout only when it is applied.
+- **When Hevy does not answer,** the workout stays `queued` and waits as long again as it already has, from 1 minute to 1 hour, and at least as long as a rate limit asks. After 24 hours it is `failed`. It is `failed` at once when Hevy refuses the request, does not have the workout or no longer accepts the account's tokens.
+- **When the worker dies or fails,** the workout is free again 10 minutes after it was claimed, and `failed` after 5 attempts.
+- **At most 4 accounts are read at once** by one process. Each takes one connection from the pool at a time, and one outside it while its tokens are refreshed: 8 for one worker at the very most.
 
 ## App (`app/`)
 
