@@ -15,9 +15,5 @@ export function useRejectProposal(id: string) {
     onSuccess: (proposal) => client.setQueryData(keys.proposal(id), proposal),
     // A refusal can mean that it was decided elsewhere, so the screen is read again too.
     onError: () => void client.invalidateQueries({ queryKey: keys.proposal(id) }),
-    onSettled: () => {
-      void client.invalidateQueries({ queryKey: keys.proposalLists });
-      void client.invalidateQueries({ queryKey: keys.program });
-    },
   });
 }
