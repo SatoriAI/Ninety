@@ -47,9 +47,13 @@ class TokenSealer:
         return SealedTokens(self._key_id, nonce + sealed)
 
     def open(self, sealed: SealedTokens, hevy_user_id: str) -> HevyTokens:
-        """Raises `SealedWithAnotherKey` or `DamagedTokens`."""
+        """Raises `SealedWithAnotherKey` or `DamagedTokens`.
+
+        Neither is a reason to delete anything: whoever can write the row chooses which one comes,
+        and a deployment with the wrong key gets the first for every account."""
         if sealed.key_id != self._key_id:
-            raise SealedWithAnotherKey(f"Sealed with key {sealed.key_id}, not {self._key_id}")
+            # The row's own identifier stays out: no value from a row reaches a log.
+            raise SealedWithAnotherKey(f"Sealed with a key other than {self._key_id}")
         nonce, body = sealed.ciphertext[:NONCE_BYTES], sealed.ciphertext[NONCE_BYTES:]
         try:
             plain = self._cipher.decrypt(nonce, body, hevy_user_id.encode())
