@@ -83,7 +83,7 @@ Each lift goes through these weeks on its own.
 | 4 (deload) | 40% x 5 | 50% x 5 | 60% x 5 |
 
 - Set 3 in weeks 1-3 is the AMRAP set. The deload week has none. [S]
-- Hevy has no AMRAP set type. The set is written as `normal` with the minimum as the rep target (5, 3 or 1), and the pinned note marks it as AMRAP. Whether `rep_range` can also show "5 or more" is a question to test.
+- Hevy has no AMRAP set type. The set is written as `normal` with the minimum as the rep target (5, 3 or 1), and the pinned note marks it as AMRAP. The note marks every AMRAP set of the plan, main or supplemental (section 9.3). Whether `rep_range` can also show "5 or more" is a question to test.
 - The result of an AMRAP set is shown to the user. It never changes a weight within the cycle (section 6.3).
 
 > **DECISION NEEDED D5: deload placement, counted per lift.** (a) Every 4th week, the original program [S]; (b) every 7th week: two three-week cycles, then a deload or a TM test, as in the later leader/anchor structure [S]. **Recommend (a).** (b) also needs 5's PRO weeks, a TM test week and a choice of leader and anchor templates, so it is a different program definition rather than a setting. With either, lifts that have drifted apart deload in different calendar weeks, so there may be no fully light week. A user who wants one can realign lifts with a skip (D20).
@@ -313,8 +313,12 @@ Every weight and every TM change carries one, built from the same values as the 
 | No rounding | `TM 100 kg x 85% = 85 kg` |
 | Rounded | `TM 95 kg x 85% = 80.75 -> 80 kg` |
 | Raised to the bar | `TM 40 kg x 40% = 16 -> 20 kg (bar)` |
-| AMRAP marker | `Last set 5+ (AMRAP)` |
+| AMRAP marker of the main sets | `Last main set 5+ (AMRAP)` |
+| Supplemental sets | `Then 5 x 10: TM 95 kg x 50% = 47.5 kg` |
+| Supplemental AMRAP set | `Then 1 x 5+ (AMRAP): TM 95 kg x 65% = 61.75 -> 62.5 kg` |
 | Not advanced | `2 of 3 main sets logged: bench press stays in week 1` |
+
+`(bar)` is written when the exact weight is below the bar, and only then: `TM 42 kg x 50% = 21 -> 20 kg` and `TM 50 kg x 40% = 20 kg` carry none.
 
 ### 9.2 Training max
 
@@ -349,9 +353,110 @@ The TM carries one line that says how it got its current value. It is written wh
 ### 9.3 The note in Hevy
 
 - The text goes into `pinned_notes` on the routine's exercise, as one note. Sets have no notes in Hevy, and the old `notes` field is deprecated.
-- The note has a header with the lift's own position, `Cycle 2, week 1`, then one line per main set, the AMRAP marker, and one line for the supplemental weight. In week 1 of every cycle, including the first, the TM's own line (section 9.2) follows the header. In other weeks it is shown in the app only. Warm-up lines are shown in the app only.
-- Each line is at most 80 characters, for reading on a phone. Hevy's limit of 10,000 characters per note is not a constraint, so lines are never dropped.
+- The note has these lines, in this order:
+  1. A header with the lift's own position, `Cycle 2, week 1`.
+  2. In week 1 of every cycle, including the first, the TM's own line (section 9.2).
+  3. One line per main set, in the order the sets are trained.
+  4. The marker `Last main set 5+ (AMRAP)`, when the last main set is an AMRAP set. The wording is the same whether or not other sets follow.
+  5. One line per supplemental prescription of the chosen variant: `Then`, the number of sets, `x`, the reps, `+ (AMRAP)` when the reps are a minimum, a colon, and the weight line exactly as the set itself carries it.
+- A deload week has no marker and no `Then` line.
+- In weeks 2-4 the TM's line is shown in the app only, also when the TM was changed by hand in the middle of a cycle (section 6.4). Warm-up lines are always shown in the app only.
+- An AMRAP main set that is not the last main set gets no marker of its own. 5/3/1 has none.
+- Each line is at most 80 characters, for reading on a phone. A line is never cut or dropped: a plan whose note would need a longer line is refused.
 - Writing `pinned_notes` replaces every pinned note on that exercise in the routine, including one the user added there.
+
+Complete notes for the bench press at TM 95 kg, entered directly, in cycle 1:
+
+`none`, week 1:
+
+```
+Cycle 1, week 1
+TM 95 kg, entered directly
+TM 95 kg x 65% = 61.75 -> 62.5 kg
+TM 95 kg x 75% = 71.25 -> 70 kg
+TM 95 kg x 85% = 80.75 -> 80 kg
+Last main set 5+ (AMRAP)
+```
+
+`bbb_50`, week 1:
+
+```
+Cycle 1, week 1
+TM 95 kg, entered directly
+TM 95 kg x 65% = 61.75 -> 62.5 kg
+TM 95 kg x 75% = 71.25 -> 70 kg
+TM 95 kg x 85% = 80.75 -> 80 kg
+Last main set 5+ (AMRAP)
+Then 5 x 10: TM 95 kg x 50% = 47.5 kg
+```
+
+`bbb_60`, week 1:
+
+```
+Cycle 1, week 1
+TM 95 kg, entered directly
+TM 95 kg x 65% = 61.75 -> 62.5 kg
+TM 95 kg x 75% = 71.25 -> 70 kg
+TM 95 kg x 85% = 80.75 -> 80 kg
+Last main set 5+ (AMRAP)
+Then 5 x 10: TM 95 kg x 60% = 57 -> 57.5 kg
+```
+
+`bbb_70`, week 1:
+
+```
+Cycle 1, week 1
+TM 95 kg, entered directly
+TM 95 kg x 65% = 61.75 -> 62.5 kg
+TM 95 kg x 75% = 71.25 -> 70 kg
+TM 95 kg x 85% = 80.75 -> 80 kg
+Last main set 5+ (AMRAP)
+Then 5 x 10: TM 95 kg x 70% = 66.5 -> 67.5 kg
+```
+
+`fsl`, week 1:
+
+```
+Cycle 1, week 1
+TM 95 kg, entered directly
+TM 95 kg x 65% = 61.75 -> 62.5 kg
+TM 95 kg x 75% = 71.25 -> 70 kg
+TM 95 kg x 85% = 80.75 -> 80 kg
+Last main set 5+ (AMRAP)
+Then 5 x 5: TM 95 kg x 65% = 61.75 -> 62.5 kg
+```
+
+`fsl_amrap`, week 1:
+
+```
+Cycle 1, week 1
+TM 95 kg, entered directly
+TM 95 kg x 65% = 61.75 -> 62.5 kg
+TM 95 kg x 75% = 71.25 -> 70 kg
+TM 95 kg x 85% = 80.75 -> 80 kg
+Last main set 5+ (AMRAP)
+Then 1 x 5+ (AMRAP): TM 95 kg x 65% = 61.75 -> 62.5 kg
+```
+
+`fsl_amrap`, week 2:
+
+```
+Cycle 1, week 2
+TM 95 kg x 70% = 66.5 -> 67.5 kg
+TM 95 kg x 80% = 76 -> 75 kg
+TM 95 kg x 90% = 85.5 -> 85 kg
+Last main set 3+ (AMRAP)
+Then 1 x 5+ (AMRAP): TM 95 kg x 70% = 66.5 -> 67.5 kg
+```
+
+Any variant, week 4 (deload):
+
+```
+Cycle 1, week 4
+TM 95 kg x 40% = 38 -> 37.5 kg
+TM 95 kg x 50% = 47.5 kg
+TM 95 kg x 60% = 57 -> 57.5 kg
+```
 
 ## 10. Worked examples: weights
 
