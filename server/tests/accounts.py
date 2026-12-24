@@ -4,13 +4,12 @@ import time
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import Engine, text
-from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from server.domain.accounts.models import Account, AccountSession, SessionKind
 from server.domain.accounts.secret_values import digest
-from server.domain.programs.models import Program
-from server.domain.proposals.deciding import decide
+from server.domain.changes.accepting import apply
+from server.domain.changes.listing import changes_of
 from server.domain.proposals.models import Proposal
 
 NOW = datetime(2026, 3, 2, 18, tzinfo=UTC)
@@ -35,24 +34,13 @@ def add_token(session: Session, account_id: int, kind: SessionKind = "user") -> 
 
 
 def adopt(session: Session, proposal: Proposal, now: datetime = NOW) -> bool:
-    """What accepting does to the program, as `docs/ARCHITECTURE.md` says: false, and nothing
-    written, when the proposal cannot be applied any more."""
-    if not decide(session, proposal, "applied", now):
-        return False
-    values = {
-        "state": proposal.result["state"],
-        "preferences": proposal.preferences_after,
-        "demo": proposal.demo_after,
-    }
-    session.execute(
-        insert(Program)
-        .values(account_id=proposal.account_id, version=1, created_at=now, **values)
-        .on_conflict_do_update(
-            index_elements=[Program.account_id],
-            set_=values | {"version": Program.version + 1},
-        )
-    )
-    return True
+    """Accept it as far as the program goes, and leave its routines to be written. False, and
+    nothing written, when it cannot be applied any more."""
+    return isinstance(apply(session, proposal.account_id, proposal.id, "user", now), int)
+
+
+def change_of(session: Session, proposal: Proposal) -> int:
+    return changes_of(session, [proposal.id])[proposal.id]
 
 
 def wait_for_a_blocked_query(engine: Engine) -> None:

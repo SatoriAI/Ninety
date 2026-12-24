@@ -4,6 +4,7 @@ from urllib.parse import urlencode
 
 from fastapi import APIRouter, Query, Response
 from fastapi.responses import JSONResponse, RedirectResponse
+from sqlalchemy import select
 
 from server.api.deps import (
     AccountRowsDep,
@@ -22,6 +23,7 @@ from server.domain.accounts import signing_in
 from server.domain.accounts.connections import deletion_time
 from server.domain.accounts.models import AccountSession, HevyConnection
 from server.domain.accounts.sessions import end_all_sessions, end_session
+from server.domain.programs.models import Program
 
 CALLBACK_PATH = "/api/v1/auth/hevy/callback"
 RETURN_PATH = "/sign-in/return"
@@ -29,7 +31,9 @@ RETURN_PATH = "/sign-in/return"
 router = APIRouter(tags=["session"])
 
 
-def described(current: AccountSession, connection: HevyConnection) -> schemas.Session:
+def described(
+    session: SessionDep, current: AccountSession, connection: HevyConnection
+) -> schemas.Session:
     deletion_at = deletion_time(connection)
     return schemas.Session(
         expires_at=current.expires_at,
@@ -39,8 +43,9 @@ def described(current: AccountSession, connection: HevyConnection) -> schemas.Se
             else schemas.HevyConnection.RECONNECT_REQUIRED
         ),
         deletion_at=deletion_at,
-        # No account has a program yet.
-        program=None,
+        program=session.scalar(
+            select(Program.program).where(Program.account_id == current.account_id)
+        ),
     )
 
 
@@ -126,18 +131,20 @@ def create_session(
     return schemas.NewSession(
         token=issued.token.get_secret_value(),
         session=described(
-            issued.session, session.get_one(HevyConnection, issued.session.account_id)
+            session, issued.session, session.get_one(HevyConnection, issued.session.account_id)
         ),
     )
 
 
 @router.get("/api/v1/session")
-def read_session(current: CurrentSession, rows: AccountRowsDep) -> schemas.Session:
+def read_session(
+    current: CurrentSession, rows: AccountRowsDep, session: SessionDep
+) -> schemas.Session:
     """Read the current session.
 
     Hevy: no call.
     Errors: 401 `unauthorized`."""
-    return described(current, rows.one(HevyConnection))
+    return described(session, current, rows.one(HevyConnection))
 
 
 @router.delete("/api/v1/session", status_code=204)

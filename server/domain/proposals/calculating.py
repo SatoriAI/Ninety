@@ -108,7 +108,7 @@ def _new_program(
             "training_maxes": entered,
         },
         tracks=tracks,
-        result=Advance(planned.state, _changed(current, planned.routines), ()),
+        result=Advance(planned.state, changed_routines(current, planned.routines), ()),
         prefs=asked.prefs,
         demo=asked.training_maxes is None,
     )
@@ -201,13 +201,13 @@ def _calculated(
         kind=kind,
         asked=asked,
         tracks=frozenset(tracks),
-        result=Advance(result.state, _changed(current, result.plans), verdicts),
+        result=Advance(result.state, changed_routines(current, result.plans), verdicts),
         prefs=prefs or current.prefs,
         demo=current.demo,
     )
 
 
-def _changed(
+def changed_routines(
     current: CurrentProgram | None, planned: Iterable[RoutinePlan]
 ) -> tuple[RoutinePlan, ...]:
     """Without the routines that stay as they are, which nothing has to write."""

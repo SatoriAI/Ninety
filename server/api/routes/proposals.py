@@ -1,14 +1,25 @@
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import select
 
-from server.api.deps import AccountRowsDep, CurrentSession, SessionDep
+from server.api.deps import (
+    AccountRowsDep,
+    CurrentCaller,
+    CurrentSession,
+    HevyDoorDep,
+    SessionDep,
+    SessionFactoryDep,
+)
 from server.api.errors import CodedError
 from server.api.routes.programs import named_routine, named_tracks, refuse
 from server.api.routes.settings import forbid_storing
 from server.api.schemas import programs as program_schemas
 from server.api.schemas import proposals as schemas
+from server.domain.changes.accepting import NotAccepted, accept
+from server.domain.changes.listing import changes_of
+from server.domain.changes.models import Change
 from server.domain.programs.catalogue import PROGRAMS
 from server.domain.proposals.deciding import NotRejected, reject
 from server.domain.proposals.listing import newest_proposals
@@ -27,8 +38,8 @@ def read_id(text: str) -> int | None:
     return int(text) if fits else None
 
 
-def described_effect(proposal: Proposal) -> schemas.Effect:
-    """From what the proposal holds, so that it reads the same after the program has moved."""
+def described_effect(proposal: Proposal | Change) -> schemas.Effect:
+    """From what it holds, so that it reads the same after the program has moved."""
     state: Any = proposal.result["state"]
     program = PROGRAMS[state["program"]]
     before: dict[str, program_schemas.TrackPosition] = {}
@@ -64,7 +75,7 @@ def described_effect(proposal: Proposal) -> schemas.Effect:
     )
 
 
-def described(proposal: Proposal) -> schemas.Proposal:
+def described(proposal: Proposal, change_id: int | None = None) -> schemas.Proposal:
     return schemas.Proposal(
         id=str(proposal.id),
         status=schemas.ProposalStatus(proposal.status),
@@ -73,8 +84,7 @@ def described(proposal: Proposal) -> schemas.Proposal:
         created_at=proposal.created_at,
         decided_at=proposal.decided_at,
         workout_id=None if proposal.workout_id is None else str(proposal.workout_id),
-        # Nothing can be applied yet.
-        change_id=None,
+        change_id=None if change_id is None else str(change_id),
         effect=described_effect(proposal),
     )
 
@@ -115,19 +125,80 @@ def list_proposals(
         session, current.account_id, limit + 1, None if status is None else status.value, before
     )
     page = found[:limit]
+    became = changes_of(session, [proposal.id for proposal in page])
     return schemas.ProposalPage(
-        items=[described(proposal) for proposal in page],
+        items=[described(proposal, became.get(proposal.id)) for proposal in page],
         next_cursor=str(page[-1].id) if len(found) > limit else None,
     )
 
 
 @router.get("/api/v1/proposals/{proposal_id}")
-def read_proposal(proposal: CurrentProposal) -> schemas.Proposal:
+def read_proposal(proposal: CurrentProposal, session: SessionDep) -> schemas.Proposal:
     """Read one proposal.
 
     Hevy: no call.
     Errors: 401 `unauthorized`, 404 `not_found`."""
-    return described(proposal)
+    return described(proposal, changes_of(session, [proposal.id]).get(proposal.id))
+
+
+@router.post("/api/v1/proposals/{proposal_id}/accept")
+def accept_proposal(
+    proposal_id: str, caller: CurrentCaller, sessions: SessionFactoryDep, hevy: HevyDoorDep
+) -> schemas.Proposal:
+    """Accept a pending proposal: write its routines to Hevy, move the program and record
+    the change. This and `undo_last_change` are the only operations that write to Hevy, and
+    this one can only name a proposal that already exists.
+
+    The answer is the proposal, `applied`, with the ID of its change; the change holds the
+    state of each routine. When the change stands, what a refused write does and what
+    sending this again does are the one rule written at `RoutineWrite`. For a new program
+    at the limit of a free account that rule gives: the proposal is `applied`, the program
+    exists, `read_program` shows the routines that were created as `written` and the others
+    as `failed` with `hevy_routine_limit`, also when the very first one was refused, and
+    accepting again after a routine is removed in Hevy creates only the missing ones. An
+    applied proposal cannot be rejected.
+
+    An assistant may accept any proposal that exists, whatever its origin, when `mcp_writes`
+    is on, and none when it is off.
+
+    Hevy: writes routines, only ones Ninety created. Creates the folder and the routines
+    when the program is new, and again when one it owns is gone.
+    Errors: 401 `unauthorized`, 403 `mcp_writes_off`, 403 `hevy_not_connected`,
+    404 `not_found`, 409 `proposal_stale`, 409 `proposal_rejected`, 503 `hevy_unavailable`."""
+    number = read_id(proposal_id)
+    if number is None:
+        raise HTTPException(404)
+    gate = hevy.gate(sessions, caller.account_id)
+    match accept(gate, number, caller.kind, lambda: datetime.now(UTC)):
+        case NotAccepted.NOT_FOUND:
+            raise HTTPException(404)
+        case NotAccepted.MCP_WRITES_OFF:
+            raise CodedError(
+                403, "Writes by an assistant are switched off in the settings.", "mcp_writes_off"
+            )
+        case NotAccepted.REJECTED:
+            raise CodedError(409, "This proposal was rejected.", "proposal_rejected")
+        case NotAccepted.STALE:
+            raise CodedError(
+                409,
+                "The program has moved since this was calculated. Ask for it again.",
+                "proposal_stale",
+            )
+        case NotAccepted.HEVY_NOT_CONNECTED:
+            raise CodedError(
+                403, "Hevy no longer lets Ninety in. Sign in again.", "hevy_not_connected"
+            )
+        case NotAccepted.HEVY_UNAVAILABLE:
+            raise CodedError(
+                503,
+                "Hevy cannot be reached. Nothing was changed. Try again later.",
+                "hevy_unavailable",
+            )
+    with sessions.begin() as session:
+        accepted = session.scalars(
+            select(Proposal).where(Proposal.id == number, Proposal.account_id == caller.account_id)
+        ).one()
+        return described(accepted, changes_of(session, [number])[number])
 
 
 @router.post("/api/v1/proposals/{proposal_id}/reject")

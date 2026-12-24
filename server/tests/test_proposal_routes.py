@@ -19,7 +19,7 @@ from server.api.routes.programs import MAX_BODY_BYTES
 from server.domain.accounts.models import Account, SessionKind
 from server.domain.programs.models import Program, ProgramRoutine
 from server.domain.proposals.models import Proposal, ProposalTrack
-from server.tests.accounts import add_account, add_token, adopt
+from server.tests.accounts import add_account, add_token, adopt, change_of
 from server.tests.test_program_routes import (
     LIFTS,
     Json,
@@ -75,6 +75,10 @@ class Caller:
         self.apply(self.propose(PROGRAM, DEMO))
         return self
 
+    def change_id(self, proposal: Json) -> str:
+        change_id: str = self.read(f"{PROPOSALS}/{proposal['id']}")["change_id"]
+        return change_id
+
     def apply(self, proposal: Json) -> None:
         with Session(self.database) as session, session.begin():
             row = session.get_one(Proposal, int(proposal["id"]))
@@ -83,7 +87,7 @@ class Caller:
                 written = ProgramRoutine(
                     account_id=self.account,
                     session=plan["session"],
-                    change_id=row.id,
+                    change_id=change_of(session, row),
                     hevy="written",
                     written_plan=plan,
                     written_at=WRITTEN,
@@ -150,7 +154,7 @@ def test_the_program_is_read_with_its_plan_and_what_hevy_holds(user: Caller) -> 
     ]
     held = {"hevy": "written", "failure": None, "written_at": "2026-03-03T12:00:00Z"}
     assert program["routines"] == [
-        change["after"] | held | {"change_id": proposal["id"]}
+        change["after"] | held | {"change_id": user.change_id(proposal)}
         for change in proposal["effect"]["routines"]
     ]
 
@@ -183,7 +187,7 @@ def test_each_account_reads_what_hevy_holds_of_its_own_routines(
     for caller, held in zip(accounts, (written, failed), strict=True):
         proposal = caller.propose(PROGRAM, DEMO)
         caller.apply(proposal)
-        expected[caller] = held | {"change_id": proposal["id"]}
+        expected[caller] = held | {"change_id": caller.change_id(proposal)}
     with Session(database) as session, session.begin():
         session.execute(
             update(ProgramRoutine)

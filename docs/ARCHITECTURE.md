@@ -74,6 +74,8 @@ Every table hangs off `accounts` through foreign keys that cascade, so deleting 
 | `programs` | account | The state, the preferences, whether it is a demo, and `version`, which every write of the state or the preferences raises. The program slug and the definition revision are generated from the state. |
 | `program_routines` | routine of the program | The change that owes it, how its last write ended, and the plan Hevy last took. Accepting a program makes a row for every routine, also for one Hevy never answered for: `read_program` expects it. |
 | `proposals` | proposal | Kind, origin, status and expiry; what was asked; the program before; and the whole program after, with the routines to write and the verdicts. |
+| `changes` | change that was made | Like a proposal: the program before, the whole program after, the routines, the verdicts. Written once and never changed. An undo will be a row of its own. |
+| `change_routines` | routine of a change | What became of its write, since when it is pending, and the whole routine as Hevy held it immediately before. |
 | `proposal_tracks` | track a proposal touches | A copy of the proposal's status, which the database keeps equal. A unique index allows one pending proposal per track. |
 
 - **A proposal is calculated from one `programs.version`** and keeps it; 0 means there was no program. Whatever writes `programs` locks the account first (`lock_account`) and writes in that same transaction: without the lock it could be overwritten by a proposal that is being accepted. Whatever writes the state or the preferences also raises the version, even when it only moves an `opened_at` or migrates a state to a new revision. Such a migration also marks pending proposals of version 0 `stale`, because they have no program to raise the version of.
@@ -100,7 +102,22 @@ Every table hangs off `accounts` through foreign keys that cascade, so deleting 
 - **Limits.** A creation that Hevy finishes more than 10 minutes after the attempt, or lists later than that, is created twice; the first of the two keeps the code in its title and is recorded nowhere. Clocks that disagree can make a lost folder look older than its attempt, which ends as `failed`. An account that is deleted and signs in again starts anew: its old Ninety routines are then the user's own, and on a free account they take the four places.
 - **What an update replaces.** The whole routine: its title, its folder, its exercises, their sets and their pinned notes. A name, an exercise, a set or a note the user added to a Ninety routine is gone after the next write. Ninety sends no rest time, no superset and no routine note, so what the user set there may be gone too: Hevy does not document what it does with what is left out. The user has to be told before accepting.
 - **Migration 0005 is not downgraded once anything was written.** Without `hevy_before` and `hevy_routines` Ninety would take its own routines for the user's, and create new ones.
-- **What was replaced is not recorded yet.** The table of changes comes with accepting a proposal, which reads and stores what a routine holds before it calls `write_routine`.
+- **What was replaced is recorded before it is replaced.** `write_routine` reads the routine and hands it to its caller, who has to store it, and only then writes. That is what an undo puts back.
+
+### Accepting a proposal
+
+`accept` in `server/domain/changes/` commits one short transaction at a time, and none is open while Hevy answers.
+
+1. **Look** (lock on the account): the proposal is this account's and pending, and an assistant may write.
+2. **Ask Hevy for the routines.** If that gets no answer, nothing was changed: 503. A proposal that writes no routine skips this.
+3. **Move the program** (lock on the account): look again, judge the workouts that wait before a manual change or a change of unit, `decide`, write `programs`, record the change, make it the one that owes its routines, all `pending`, and calculate the other pending proposals again. From here on the change stands.
+4. **For each routine:** take hold of it (lock on the account); let `write_routine` read what Hevy holds, store that, and write; then record the result (lock on the account). When it was written, that same transaction moves `opened_at` of its tracks to the time of the write, raises the version, and calculates the other pending proposals again.
+
+- **A crash after step 3** leaves a change with `pending` routines. Accepting the same proposal again goes on with those it still owes. What Hevy already holds is recognised and not written again, and what was replaced stays what was read before the first try.
+- **One write of a routine at a time.** `program_routines.writing_since` is the hold. Another write leaves the routine `pending`. A hold older than 15 minutes belongs to a process that died and is taken over; whoever lost it records nothing. A write that takes longer than that and still reaches Hevy could overwrite a newer one: each request ends after 20 seconds, so that takes dozens of them in one write.
+- **A newer change takes a routine over** while an older one writes it: the older change records its result, the routine stays `pending` for the newer one, and no `opened_at` moves.
+- **What waits follows the program** (`following.py`). No pending proposal touches a track that step 3 changes, because a track has one at most. When a late write reopens a track, a proposal for that track goes on with the later `opened_at`, except one that judged a workout: that workout was done before the write, so it is `stale` by section 8.6 of the rules.
+- **Nothing retries by itself yet.** Until the worker does, a `pending` routine waits for the proposal to be accepted again.
 
 ## App (`app/`)
 

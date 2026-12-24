@@ -13,7 +13,7 @@ from server.domain.hevy_routines.copying import (
 )
 from server.domain.hevy_routines.models import HevyFolder, HevyRoutine
 from server.hevy.contents import RoutineContent
-from server.hevy.writing import HevyWrites
+from server.hevy.writing import HevyWrites, HevyWritesClient
 
 
 class WriteRefused(Exception):
@@ -73,3 +73,7 @@ class WriteGate:
         recorded = session.scalar(ours) is not None
         if not recorded or routine_was_there_before(session, account_id, routine_id):
             raise WriteRefused("This routine is not one that Ninety created for this account")
+
+
+def gate_to_hevy(account: HevyAccount) -> WriteGate:
+    return WriteGate(account, HevyWritesClient())

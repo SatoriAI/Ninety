@@ -1,0 +1,180 @@
+"""Accepting a proposal: the program moves in one transaction, and then Hevy is written to."""
+
+import logging
+from collections.abc import Callable
+from datetime import datetime
+from enum import Enum
+
+from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
+
+from server.domain.accounts.hevy_access import NotConnected
+from server.domain.changes.finishing import finish_change
+from server.domain.changes.following import follow
+from server.domain.changes.models import Actor, Change, ChangeRoutine
+from server.domain.changes.waiting_workouts import judge_waiting_workouts
+from server.domain.hevy_routines.gate import WriteGate
+from server.domain.programs.models import Program, ProgramRoutine
+from server.domain.programs.reading import CurrentProgram, read_current_program
+from server.domain.proposals.deciding import decide
+from server.domain.proposals.models import Proposal
+from server.domain.proposals.proposing import mark_stale, written_plans
+from server.domain.settings.switches import read_switches
+from server.hevy.errors import HevyError, HevyUnavailable
+
+logger = logging.getLogger(__name__)
+
+type Clock = Callable[[], datetime]
+
+
+class NotAccepted(Enum):
+    NOT_FOUND = "not_found"
+    MCP_WRITES_OFF = "mcp_writes_off"
+    REJECTED = "rejected"
+    STALE = "stale"
+    HEVY_NOT_CONNECTED = "hevy_not_connected"
+    HEVY_UNAVAILABLE = "hevy_unavailable"
+
+
+def accept(
+    gate: WriteGate, proposal_id: int, applied_by: Actor, clock: Clock
+) -> NotAccepted | None:
+    """`None` when the change stands, whatever became of its routines, and also when it did before:
+    then the routines it still owes are tried again.
+
+    It commits by itself, one transaction at a time, and none is open while Hevy answers."""
+    account_id, sessions = gate.account.account_id, gate.account.sessions
+    with sessions.begin() as session:
+        found = look_up(session, account_id, proposal_id, applied_by, clock())
+        if isinstance(found, NotAccepted):
+            return found
+        waits_for_hevy = found.status == "pending" and bool(found.result["plans"])
+    if waits_for_hevy and (unreachable := cannot_reach_hevy(gate, clock())):
+        return unreachable
+    with sessions.begin() as session:
+        change_id = apply(session, account_id, proposal_id, applied_by, clock())
+        if isinstance(change_id, NotAccepted):
+            return change_id
+    finish_change(gate, change_id, clock)
+    return None
+
+
+def look_up(
+    session: Session, account_id: int, proposal_id: int, applied_by: Actor, now: datetime
+) -> Proposal | NotAccepted:
+    """Everything that decides whether this may be accepted. Asked twice, because what is true
+    before Hevy was reached need not be true after."""
+    mark_stale(session, account_id, now)
+    proposal = session.scalar(
+        select(Proposal)
+        .where(Proposal.id == proposal_id, Proposal.account_id == account_id)
+        .execution_options(populate_existing=True)
+    )
+    if proposal is None:
+        return NotAccepted.NOT_FOUND
+    if applied_by == "assistant" and not read_switches(session, account_id).mcp_writes:
+        return NotAccepted.MCP_WRITES_OFF
+    if proposal.status == "rejected":
+        return NotAccepted.REJECTED
+    if proposal.status == "stale":
+        return NotAccepted.STALE
+    return proposal
+
+
+def cannot_reach_hevy(gate: WriteGate, now: datetime) -> NotAccepted | None:
+    """Ask Hevy something before anything is changed, because from then on the change stands."""
+    try:
+        gate.account.ask(now, gate.account.reads.routines)
+    except NotConnected:
+        return NotAccepted.HEVY_NOT_CONNECTED
+    except (HevyUnavailable, HevyError) as failure:
+        logger.warning("Accepting a proposal: Hevy cannot be read: %s", failure)
+        return NotAccepted.HEVY_UNAVAILABLE
+    return None
+
+
+def apply(
+    session: Session, account_id: int, proposal_id: int, applied_by: Actor, now: datetime
+) -> int | NotAccepted:
+    """Decide the proposal, move the program and record the change, all or nothing. Return the ID of
+    the change, also when somebody else made it a moment ago."""
+    proposal = look_up(session, account_id, proposal_id, applied_by, now)
+    if isinstance(proposal, NotAccepted):
+        return proposal
+    if proposal.status == "pending" and proposal.kind in ("training_max", "preferences"):
+        judge_waiting_workouts(session, account_id)
+    if not decide(session, proposal, "applied", now):
+        if proposal.status == "stale":
+            return NotAccepted.STALE
+        return session.scalars(select(Change.id).where(Change.proposal_id == proposal_id)).one()
+    before = read_current_program(session, account_id)
+    after = move_program(session, proposal, now)
+    sessions = [routine["session"] for routine in proposal.result["plans"]]
+    change = Change(
+        account_id=account_id,
+        kind=proposal.kind,
+        applied_by=applied_by,
+        created_at=now,
+        proposal_id=proposal.id,
+        workout_id=proposal.workout_id,
+        state_before=proposal.state_before,
+        preferences_before=proposal.preferences_before,
+        demo_before=before and before.demo,
+        # Read again: a write that was still going on when it was proposed can have ended since.
+        routines_before=written_plans(session, account_id, set(sessions)),
+        result=proposal.result,
+        preferences_after=proposal.preferences_after,
+        demo_after=proposal.demo_after,
+    )
+    session.add(change)
+    session.flush()
+    owe_routines(session, change, sessions, now)
+    if before is not None:
+        follow(session, account_id, after, from_version=before.version)
+    return change.id
+
+
+def move_program(session: Session, proposal: Proposal, now: datetime) -> CurrentProgram:
+    values = {
+        "state": proposal.result["state"],
+        "preferences": proposal.preferences_after,
+        "demo": proposal.demo_after,
+    }
+    if proposal.kind == "program":
+        # A new program, and workouts from before it are never asked for.
+        values["created_at"] = now
+    session.execute(
+        insert(Program)
+        .values(account_id=proposal.account_id, version=1, **({"created_at": now} | values))
+        .on_conflict_do_update(
+            index_elements=[Program.account_id],
+            set_=values | {"version": Program.version + 1},
+        )
+    )
+    moved = read_current_program(session, proposal.account_id)
+    assert moved is not None
+    return moved
+
+
+def owe_routines(session: Session, change: Change, sessions: list[str], now: datetime) -> None:
+    """From here on the change is the one that owes these routines, whichever did before."""
+    for slug in sessions:
+        session.add(
+            ChangeRoutine(
+                change_id=change.id,
+                session=slug,
+                account_id=change.account_id,
+                hevy="pending",
+                pending_since=now,
+            )
+        )
+        owed = {"change_id": change.id, "hevy": "pending", "failure": None}
+        session.execute(
+            insert(ProgramRoutine)
+            .values(account_id=change.account_id, session=slug, **owed)
+            .on_conflict_do_update(
+                index_elements=[ProgramRoutine.account_id, ProgramRoutine.session], set_=owed
+            )
+        )
+    session.flush()
