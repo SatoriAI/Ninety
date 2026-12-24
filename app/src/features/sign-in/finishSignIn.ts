@@ -4,18 +4,21 @@ import { isSignedIn, startSession } from '@/api/session';
 import { unwrap } from '@/api/unwrap';
 import type { MessageKey } from '@/i18n/t';
 
-import { errorMessages, parseReturn } from './parseReturn';
+import { errorMessages, parseReturn, type SignInError } from './parseReturn';
 import { takeReturnedFragment } from './returnedFragment';
 import { takeVerifier } from './verifier';
 
 /** The browser came back without a session to ask for. `messageKey` says why. */
 export class NotReturnedError extends Error {
   readonly messageKey: MessageKey;
+  /** Set when a sign-in failed, and null when there was none to finish. */
+  readonly reason: SignInError | null;
 
-  constructor(messageKey: MessageKey) {
+  constructor(messageKey: MessageKey, reason: SignInError | null = null) {
     super('There is no code to finish a sign-in with');
     this.name = 'NotReturnedError';
     this.messageKey = messageKey;
+    this.reason = reason;
   }
 }
 
@@ -24,7 +27,8 @@ export async function finishSignIn(): Promise<void> {
   const returned = parseReturn(takeReturnedFragment());
   if (returned === null) throw new NotReturnedError('signInReturn.nothing');
   const verifier = takeVerifier();
-  if ('error' in returned) throw new NotReturnedError(errorMessages[returned.error]);
+  if ('error' in returned)
+    throw new NotReturnedError(errorMessages[returned.error], returned.error);
   // Another browser started this sign-in, or this address was already used.
   if (verifier === null) throw new NotReturnedError('signInReturn.expired');
 

@@ -1,4 +1,4 @@
-import { expect, type Page, type Route } from '@playwright/test';
+import { expect, type Locator, type Page, type Route } from '@playwright/test';
 
 import type { components } from '@/api/schema';
 import { slugName } from '@/i18n/slugName';
@@ -21,12 +21,12 @@ const field = (page: Page, lift: string, label: string) =>
 const trainingMax = (page: Page, lift: string, unit = 'kg') =>
   field(page, lift, t('preview.weight.direct', { unit }));
 const repsOf = (page: Page, lift: string) => field(page, lift, t('preview.repsLabel'));
-const choose = (page: Page, group: string, option: string) =>
-  page
-    .getByRole('group', { name: group, exact: true })
-    .getByRole('button', { name: option, exact: true })
-    .tap();
+const option = (page: Page, group: string, name: string) =>
+  page.getByRole('group', { name: group, exact: true }).getByRole('button', { name, exact: true });
+const choose = (page: Page, group: string, name: string) => option(page, group, name).tap();
 const kg = (amount: string) => ({ amount, unit: 'kg' }) as const;
+const firstLift = (page: Page) => page.getByRole('group', { name: 'Overhead press', exact: true });
+const top = async (element: Locator) => (await element.boundingBox())?.y ?? NaN;
 const submit = (page: Page) => button(page, t('preview.submit')).tap();
 const plan = (page: Page) => page.getByRole('article');
 
@@ -243,8 +243,6 @@ test('the most reps the app sends are quoted by the API as they were typed', asy
 });
 
 for (const [what, change] of [
-  ['unit', (page: Page) => choose(page, t('preview.unit'), 'lb')],
-  ['week', (page: Page) => choose(page, t('preview.weekLabel'), 'Week 3')],
   ['method', (page: Page) => choose(page, 'Squat', t('preview.method.tested_1rm'))],
   ['number', (page: Page) => trainingMax(page, 'Squat').fill('300')],
 ] as const) {
@@ -252,32 +250,190 @@ for (const [what, change] of [
     await open(page);
     await button(page, t('preview.useSamples')).tap();
     await expect(plan(page)).toHaveCount(4);
-    // Chosen already, so nothing changes.
-    await choose(page, t('preview.weekLabel'), 'Week 1');
-    await expect(plan(page)).toHaveCount(4);
     await change(page);
     await expect(plan(page)).toHaveCount(0);
     await expect(page.getByRole('status')).toHaveText(t('preview.nothing'));
   });
 }
 
-test('the samples come before the lifts, and lead to the plan below them', async ({ page }) => {
+for (const [what, group, choice, unit, week] of [
+  ['unit', t('preview.unit'), 'lb', 'lb', 1],
+  ['week', t('preview.weekLabel'), 'Week 3', 'kg', 3],
+] as const) {
+  test(`another ${what} asks again with the same numbers`, async ({ page }) => {
+    await open(page);
+    await enterTrainingMaxes(page, '95');
+    await submit(page);
+    await expect(plan(page)).toHaveCount(4);
+    const { promise: held, resolve: release } = Promise.withResolvers<void>();
+    await page.route(PREVIEW, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await choose(page, group, choice);
+    await expect(plan(page)).toHaveCount(0);
+    await expect(page.getByRole('status')).toHaveText(t('preview.planning'));
+    release();
+    await expect(page.getByRole('status')).toHaveText(t('preview.planned'));
+    // Whoever is choosing stays at the choice.
+    await expect(option(page, group, choice)).toBeInViewport();
+    await expect(page.getByRole('status')).not.toBeFocused();
+    const weight = { amount: '95', unit };
+    const tracks = ['overhead_press', 'deadlift', 'bench_press', 'squat'];
+    const entries = tracks.map((track) => [track, { method: 'direct', weight }]);
+    const training_maxes = Object.fromEntries(entries);
+    await expectPlan(page, await askDirectly(page, unit, { training_maxes, week }));
+  });
+
+  test(`another ${what} without a connection leaves no plan and says why beside it`, async ({
+    page,
+  }) => {
+    await open(page);
+    await button(page, t('preview.useSamples')).tap();
+    await expect(plan(page)).toHaveCount(4);
+    await page.route(PREVIEW, (route) => route.abort());
+    await choose(page, group, choice);
+    await expect(page.getByRole('alert')).toHaveText([t('error.unreachable')]);
+    await expect(plan(page)).toHaveCount(0);
+    expect(await top(page.getByRole('alert'))).toBeGreaterThan(await top(button(page, 'Week 1')));
+    expect(await top(page.getByRole('alert'))).toBeLessThan(await top(firstLift(page)));
+  });
+}
+
+test('a choice that is made already keeps the plan and asks nothing', async ({ page }) => {
   await open(page);
-  const samples = await button(page, t('preview.useSamples')).boundingBox();
-  const firstLift = await page.getByRole('group', { name: 'Overhead press' }).boundingBox();
-  expect(samples?.y).toBeLessThan(firstLift?.y ?? 0);
   await button(page, t('preview.useSamples')).tap();
   await expect(plan(page)).toHaveCount(4);
-  await expect(page.getByRole('status')).toBeInViewport();
+  let asked = 0;
+  page.on('request', () => void (asked += 1));
+  await choose(page, t('preview.weekLabel'), 'Week 1');
+  await expect(plan(page)).toHaveCount(4);
+  expect(asked).toBe(0);
 });
 
-test('why there are no samples is said between the button and the lifts', async ({ page }) => {
+test('another week without a plan asks nothing', async ({ page }) => {
+  await open(page);
+  await choose(page, t('preview.weekLabel'), 'Week 2');
+  await expect(page.getByRole('status')).toHaveText(t('preview.nothing'));
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('another unit and week while the samples are on their way give the samples for both', async ({
+  page,
+}) => {
+  const { promise: held, resolve: release } = Promise.withResolvers<void>();
+  await page.route(PREVIEW, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await open(page);
+  await button(page, t('preview.useSamples')).tap();
+  await choose(page, t('preview.unit'), 'lb');
+  await choose(page, t('preview.weekLabel'), 'Week 2');
+  release();
+  await expectPlan(page, await askDirectly(page, 'lb', { training_maxes: null, week: 2 }));
+  await expect(trainingMax(page, 'Squat', 'lb')).toHaveValue('240');
+  await expect(option(page, t('preview.unit'), 'lb')).toHaveAttribute('aria-pressed', 'true');
+  await expect(option(page, t('preview.weekLabel'), 'Week 2')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+});
+
+test('another unit under untouched samples gives the samples of that unit', async ({ page }) => {
+  await open(page);
+  await button(page, t('preview.useSamples')).tap();
+  await expect(plan(page)).toHaveCount(4);
+  await choose(page, t('preview.unit'), 'lb');
+  await expectPlan(page, await askDirectly(page, 'lb', { training_maxes: null, week: 1 }));
+  await expect(trainingMax(page, 'Deadlift', 'lb')).toHaveValue('285');
+
+  // Nor are they read as numbers of the other unit when the first try fails.
+  await page.route(PREVIEW, (route) => route.abort());
+  await choose(page, t('preview.unit'), 'kg');
+  await expect(page.getByRole('alert')).toHaveText(t('error.unreachable'));
+  await page.unroute(PREVIEW);
+  await choose(page, t('preview.weekLabel'), 'Week 2');
+  await expect(plan(page)).toHaveCount(4);
+  await expect(trainingMax(page, 'Deadlift')).toHaveValue('130');
+});
+
+test('another unit after one sample was changed keeps every number as it stands', async ({
+  page,
+}) => {
+  await open(page);
+  await button(page, t('preview.useSamples')).tap();
+  await expect(plan(page)).toHaveCount(4);
+  await trainingMax(page, 'Squat').fill('111');
+  await submit(page);
+  await expect(plan(page)).toHaveCount(4);
+  await choose(page, t('preview.unit'), 'lb');
+  await expect(page.getByText('TM 111 lb, entered directly').first()).toBeVisible();
+  await expect(page.getByText('TM 130 lb, entered directly').first()).toBeVisible();
+  await expect(trainingMax(page, 'Squat', 'lb')).toHaveValue('111');
+  await expect(trainingMax(page, 'Deadlift', 'lb')).toHaveValue('130');
+});
+
+test('another week while a plan is on its way gives the plan of that week', async ({ page }) => {
+  const { promise: held, resolve: release } = Promise.withResolvers<void>();
+  await page.route(PREVIEW, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await open(page);
+  await enterTrainingMaxes(page, '95');
+  await submit(page);
+  await choose(page, t('preview.weekLabel'), 'Week 2');
+  release();
+  await expect(plan(page)).toHaveCount(4);
+  await expect(page.getByRole('heading', { name: 'Squat, week 2' })).toBeVisible();
+});
+
+test('the samples are offered on the first screen, before every choice', async ({ page }) => {
+  await open(page);
+  const samples = button(page, t('preview.useSamples'));
+  await expect(samples).toBeInViewport({ ratio: 1 });
+  expect(await top(samples)).toBeLessThan(await top(button(page, 'kg')));
+});
+
+for (const [name, ask] of [
+  [t('preview.useSamples'), (page: Page) => button(page, t('preview.useSamples')).tap()],
+  [
+    t('preview.submit'),
+    async (page: Page) => {
+      await enterTrainingMaxes(page, '95');
+      await submit(page);
+    },
+  ],
+] as const) {
+  test(`"${name}" leads to the plan, which is read once`, async ({ page }) => {
+    await open(page);
+    await ask(page);
+    await expect(plan(page).first()).toBeInViewport({ ratio: 0.9 });
+    const line = page.getByText(t('preview.planned'));
+    expect(await top(line)).toBeGreaterThanOrEqual(0);
+    expect(await top(line)).toBeLessThan(10);
+    await expect(page.locator(':focus')).toHaveText(t('preview.planned'));
+    // Focused, so not a live region as well.
+    await expect(page.getByRole('status')).toHaveCount(0);
+  });
+}
+
+test('why there are no samples is said beside their button', async ({ page }) => {
   await page.route(PREVIEW, (route) => route.abort());
   await open(page);
   await button(page, t('preview.useSamples')).tap();
-  const reason = await page.getByRole('alert').boundingBox();
-  const firstLift = await page.getByRole('group', { name: 'Overhead press' }).boundingBox();
-  expect(reason?.y).toBeLessThan(firstLift?.y ?? 0);
+  expect(await top(page.getByRole('alert'))).toBeLessThan(await top(button(page, 'kg')));
+});
+
+test('after the samples, the refusal of a submission stands below the lifts', async ({ page }) => {
+  await open(page);
+  await button(page, t('preview.useSamples')).tap();
+  await expect(plan(page)).toHaveCount(4);
+  await trainingMax(page, 'Squat').fill('heavy');
+  await submit(page);
+  const refusal = page.getByText(t('preview.refused'));
+  expect(await top(refusal)).toBeGreaterThan(await top(button(page, t('preview.submit'))));
 });
 
 test('a refusal of the preferences or the week stands beside the choice that sent it', async ({
@@ -296,7 +452,7 @@ test('a refusal of the preferences or the week stands beside the choice that sen
   const group = (name: string) => page.getByRole('group', { name, exact: true });
   await expect(group(t('preview.unit'))).toHaveAccessibleDescription('has no 25');
   await expect(group(t('preview.weekLabel'))).toHaveAccessibleDescription('is too late');
-  await expect(page.getByRole('alert')).toHaveText(['has no 25', 'is too late', 'is gone']);
+  await expect(page.getByRole('alert')).toHaveText(['is gone', 'has no 25', 'is too late']);
 });
 
 test('what is not a number is refused in the app, with the bound of the API', async ({ page }) => {

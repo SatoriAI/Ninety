@@ -7,7 +7,7 @@ import {
   readDraft,
   sampleRequest,
   withLift,
-  withTrainingMaxesOf,
+  withSamplesOf,
   type Draft,
   type Offer,
 } from './draft';
@@ -37,7 +37,7 @@ const OFFER: Offer = {
   estimate_max_reps: 10,
   defaults: [defaults('kg', '20'), defaults('lb', '45')],
 };
-const EMPTY: Draft = { unit: 'lb', week: 3, lifts: {} };
+const EMPTY: Draft = { unit: 'lb', week: 3, lifts: {}, samples: false };
 
 test('what was typed becomes one entry per lift, in the unit and with its defaults', () => {
   const bench = withLift(EMPTY, 'bench_press', { method: 'estimated_1rm', weight: '200,5' });
@@ -87,11 +87,13 @@ test('the samples are asked for without training maxes', () => {
   });
 });
 
-test('the training maxes of a plan are entered as they are written', () => {
+test('the samples of a plan are entered as they are written, until somebody changes one', () => {
   const weight = { amount: '110.50', unit: 'lb' } as const;
   const plan = { tracks: [{ track: 'squat', training_max: { weight, explanation: '' } }] };
-  const filled = withTrainingMaxesOf(EMPTY, plan);
+  const filled = withSamplesOf(EMPTY, plan);
   expect(filled.lifts).toEqual({ squat: { method: 'direct', weight: '110.50', reps: '' } });
+  expect(filled.samples).toBe(true);
+  expect(withLift(filled, 'squat', { weight: '111' }).samples).toBe(false);
 });
 
 test('a unit the program has no defaults for is an error, not a guess', () => {
