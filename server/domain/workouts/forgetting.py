@@ -13,9 +13,9 @@ from server.domain.workouts.models import Workout
 
 def delete_records_of_other_workouts(session: Session, now: datetime) -> None:
     """Delete the records of workouts that were never Ninety's to judge: from no routine of Ninety,
-    or from before the program. They only keep a delivery from being read a second time, so one
-    stays while a recording of it is left. One that a proposal names is part of the program's
-    history."""
+    or from before the program. One that failed before it was ever read has no session either, and
+    goes with them. They only keep a delivery from being read a second time, so one stays while a
+    recording of it is left. One that a proposal names is part of the program's history."""
     announced = exists().where(
         Account.id == Workout.account_id,
         WebhookRecording.hevy_user_id == Account.hevy_user_id,
@@ -26,8 +26,7 @@ def delete_records_of_other_workouts(session: Session, now: datetime) -> None:
     )
     session.execute(
         delete(Workout).where(
-            # Only what was read: whose workout a `failed` one is, nobody knows.
-            Workout.status == "held",
+            Workout.status.in_(("held", "failed")),
             or_(Workout.session.is_(None), before_the_program),
             Workout.recorded_at < now - RETENTION,
             ~announced,

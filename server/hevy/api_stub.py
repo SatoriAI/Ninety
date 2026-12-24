@@ -4,7 +4,13 @@ from dataclasses import dataclass, field
 
 from pydantic import SecretStr
 
-from server.hevy.api import ExerciseTemplate, Routine, RoutineFolder, Workout
+from server.hevy.api import (
+    WORKOUTS_PER_PAGE,
+    ExerciseTemplate,
+    Routine,
+    RoutineFolder,
+    Workout,
+)
 
 
 @dataclass
@@ -28,3 +34,7 @@ class HevyApiStub:
 
     def workout(self, access: SecretStr, workout_id: str) -> Workout | None:
         return next((found for found in self.workouts if found.id == workout_id), None)
+
+    def newest_workouts(self, access: SecretStr) -> list[Workout]:
+        newest_first = sorted(self.workouts, key=lambda one: one.start_time, reverse=True)
+        return newest_first[:WORKOUTS_PER_PAGE]

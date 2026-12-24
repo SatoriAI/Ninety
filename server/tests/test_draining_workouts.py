@@ -17,6 +17,7 @@ from sqlalchemy import delete, select, text, update
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
+from server.api.hevy_reads import hevy_reads_for
 from server.config.settings import REPOSITORY_ROOT, Settings
 from server.domain.accounts.locking import lock_account
 from server.domain.accounts.models import Account
@@ -180,12 +181,28 @@ def test_the_records_of_workouts_that_are_not_ninetys_go_after_14_days_and_the_o
         hevy_workout("partial", day(1), "62.5x5"),
         hevy_workout("proposed", day(1), AS_PLANNED),
     ]
-    names = {"elsewhere", "counted", "before", "partial", "proposed", "gone"}
-    for name in names:
+    names = {"elsewhere", "counted", "before", "partial", "proposed", "gone", "gone-since"}
+    for name in names - {"gone-since"}:
         announce(account.sessions, name)
     drain_for(account, NOW)
     # A proposal to count it was made and expired.
     count_by_hand(account, record(account, "counted"), "assistant", TrackSlug("squat"))
+
+    with account.sessions.begin() as session:
+        # Read once, asked for again, and not in Hevy any more.
+        session.add(
+            Workout(
+                account_id=account.account_id,
+                source="hevy",
+                hevy_id="gone-since",
+                started_at=day(1),
+                status="failed",
+                session="squat",
+                verdicts=[],
+                recorded_at=NOW,
+                attempts=0,
+            )
+        )
 
     def clean(now: datetime) -> set[str | None]:
         with account.sessions.begin() as session:
@@ -198,7 +215,7 @@ def test_the_records_of_workouts_that_are_not_ninetys_go_after_14_days_and_the_o
     with account.sessions.begin() as session:
         session.execute(delete(WebhookRecording))
     assert clean(NOW + RETENTION) == names
-    assert clean(late) == names - {"elsewhere", "before"}
+    assert clean(late) == names - {"elsewhere", "before", "gone"}
 
 
 def test_the_daily_clean_up_deletes_the_recording_and_the_record_in_one_run(
@@ -500,7 +517,7 @@ def test_only_a_run_with_an_oauth_app_asks_the_real_hevy(monkeypatch: pytest.Mon
     monkeypatch.setitem(Settings.model_config, "env_file", None)
     monkeypatch.setenv("ENVIRONMENT", "local")
     monkeypatch.delenv("HEVY_CLIENT_ID", raising=False)
-    assert isinstance(judge_workouts.hevy_reads_for(Settings()), HevyApiStub)
+    assert isinstance(hevy_reads_for(Settings()), HevyApiStub)
     monkeypatch.setenv("HEVY_CLIENT_ID", "made-up-id")
     monkeypatch.setenv("HEVY_CLIENT_SECRET", "made-up-secret")
-    assert isinstance(judge_workouts.hevy_reads_for(Settings()), HevyApiClient)
+    assert isinstance(hevy_reads_for(Settings()), HevyApiClient)

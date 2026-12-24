@@ -5,7 +5,16 @@ from fastapi import FastAPI
 from server.api.admission import CONNECTIONS
 from server.api.errors import install_error_handlers
 from server.api.rate_limit import RateLimiter
-from server.api.routes import health, hevy_stub, program, programs, proposals, session, webhooks
+from server.api.routes import (
+    health,
+    hevy_stub,
+    program,
+    programs,
+    proposals,
+    session,
+    webhooks,
+    workouts,
+)
 from server.api.routes import settings as account_settings
 from server.api.schemas.errors import ErrorBody
 from server.api.web_app import WebApp
@@ -50,6 +59,7 @@ def create_app() -> FastAPI:
     app.include_router(account_settings.router)
     app.include_router(program.router)
     app.include_router(proposals.router)
+    app.include_router(workouts.router)
     app.include_router(webhooks.router)
     if isinstance(app.state.hevy, HevyOAuthStub):
         app.include_router(hevy_stub.router)

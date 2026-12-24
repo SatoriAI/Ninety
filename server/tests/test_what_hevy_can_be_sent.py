@@ -162,7 +162,7 @@ def test_the_write_client_has_three_methods_and_no_client_can_write_a_workout() 
     assert public(writing.HevyWritesClient) == FOR_THE_GATE, REVIEW
     clients = (api.HevyApiClient, writing.HevyWritesClient, oauth.HevyOAuthClient)
     about_workouts = {name for one in clients for name in public(one) if "workout" in name}
-    assert about_workouts == {"workout"}, REVIEW
+    assert about_workouts == {"workout", "newest_workouts"}, REVIEW
 
 
 def public(client: type) -> set[str]:
