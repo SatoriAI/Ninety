@@ -1,14 +1,24 @@
+import logging
+import traceback
 from base64 import b64encode
+from collections.abc import Callable
+from urllib.parse import unquote
 
 import pytest
+from alembic import command
+from alembic.config import Config
 from dotenv import dotenv_values
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
+from sqlalchemy import make_url
 
 from server.api.app import create_app
+from server.config.addresses import DATABASE, matched
 from server.config.settings import REPOSITORY_ROOT, Settings
+from server.domain.database import session_factory
 from server.hevy.oauth import HevyOAuthClient
-from server.tests.conftest import DEPLOYMENT
+from server.tests.conftest import ALEMBIC_INI, DEPLOYMENT
+from server.worker import clean_up
 
 
 @pytest.fixture(autouse=True)
@@ -102,10 +112,14 @@ def test_a_local_run_with_a_public_address_refuses_to_start(
     "url",
     [
         "postgresql://marker@db.test/ninety",
+        "postgresql://marker@localhost.db.test/ninety",
         "postgresql://marker@localhost/ninety?host=db.test",
         "postgresql://marker@localhost/ninety?hostaddr=192.0.2.1",
+        "postgresql://marker@localhost/ninety?service=marker",
+        # The driver joins the parameters into one text, in which this key names a host.
+        "postgresql://marker@localhost/ninety?host%3Ddb.test%20application_name=x",
+        "postgresql://marker@localhost,db.test/ninety",
         "postgresql://marker@/ninety",
-        "marker",
     ],
 )
 def test_a_local_run_with_a_remote_database_refuses_to_start(
@@ -116,6 +130,130 @@ def test_a_local_run_with_a_remote_database_refuses_to_start(
     with pytest.raises(ValidationError, match="DATABASE_URL must") as refusal:
         Settings()
     assert "marker" not in str(refusal.value)
+
+
+@pytest.mark.parametrize("name", ["PGHOST", "PGHOSTADDR", "PGSERVICE"])
+def test_a_local_run_refuses_a_variable_that_redirects_the_driver(
+    monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    monkeypatch.setenv("ENVIRONMENT", "local")
+    monkeypatch.setenv(name, "marker")
+    with pytest.raises(ValidationError, match=f"{name} must not be set") as refusal:
+        Settings()
+    assert "marker" not in str(refusal.value)
+
+
+UNREADABLE = {
+    "password with @": "postgresql://app:first@marker@db.test:5432/ninety",
+    "password with @ and :": "postgresql://app:first@rest:marker@db.test:5432/ninety",
+    "password with /": "postgresql://app:12/marker@db.test:5432/ninety",
+    "password with ?": "postgresql://app:12?marker@db.test:5432/ninety",
+    "password with #": "postgresql://app:12#marker@db.test:5432/ninety",
+    "password with a space": "postgresql://app:12 marker@db.test:5432/ninety",
+    "host": "postgresql://app:made-up@marker!host:5432/ninety",
+    "bracketed host": "postgresql://app:made-up@[marker/ninety",
+    "port": "postgresql://app:made-up@db.test:marker/ninety",
+    "port in the query": "postgresql://app:made-up@db.test/ninety?port=marker",
+    "hosts in the query": "postgresql://app:made-up@db.test/ninety?host=a:marker&host=b:marker",
+    "timeout": "postgresql://app:made-up@db.test/ninety?connect_timeout=marker",
+    "ssl mode": "postgresql://app:made-up@db.test/ninety?sslmode=marker",
+    "plugin": "postgresql://app:made-up@db.test/ninety?plugin=marker",
+    "database": "postgresql://app:made-up@db.test/ninety@marker",
+    "scheme": "marker://app:made-up@db.test/ninety",
+    "driver": "postgresql+marker://app:made-up@db.test/ninety",
+    "no address": "marker",
+}
+# Everything that starts from the settings and connects.
+ENTRY_POINTS: dict[str, Callable[[], object]] = {
+    "settings": Settings,
+    "app": create_app,
+    "clean-up": clean_up.main,
+    "migrations": lambda: command.current(Config(ALEMBIC_INI)),
+}
+
+
+def assert_nothing_shows(marker: str, error: BaseException, log: str) -> None:
+    chain: list[BaseException] = [error]
+    for link in chain:
+        chain += [next_ for next_ in (link.__cause__, link.__context__) if next_ is not None]
+    # `format_exception` is what the interpreter prints for an error that ends the process.
+    shown = [*traceback.format_exception(error), log, *(f"{link} {link!r}" for link in chain)]
+    assert marker not in "".join(shown)
+
+
+@pytest.mark.usefixtures("deployment")
+@pytest.mark.parametrize("environment", ["local", "staging", "production"])
+@pytest.mark.parametrize("entry_point", ENTRY_POINTS)
+@pytest.mark.parametrize("part", UNREADABLE)
+def test_an_unreadable_database_url_is_refused_without_printing_any_of_it(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    environment: str,
+    entry_point: str,
+    part: str,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    monkeypatch.setenv("ENVIRONMENT", environment)
+    monkeypatch.setenv(
+        "PUBLIC_URL", "http://localhost" if environment == "local" else "https://a.b"
+    )
+    monkeypatch.setenv("DATABASE_URL", UNREADABLE[part])
+    with pytest.raises(ValidationError, match="DATABASE_URL must be postgresql://") as refusal:
+        ENTRY_POINTS[entry_point]()
+    assert_nothing_shows("marker", refusal.value, caplog.text)
+
+
+@pytest.mark.usefixtures("deployment")
+@pytest.mark.parametrize("environment", ["local", "staging", "production"])
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("PUBLIC_URL", "https://app:marker@ninety.test"),
+        ("PUBLIC_URL", "https://ninety.test:marker"),
+        ("TOKEN_ENCRYPTION_KEY", "marker"),
+        ("TOKEN_ENCRYPTION_KEY", "marker\u00e9"),
+        ("BEHIND_PROXY", "marker"),
+    ],
+)
+def test_no_other_refused_setting_is_printed(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    environment: str,
+    name: str,
+    value: str,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    monkeypatch.setenv("ENVIRONMENT", environment)
+    monkeypatch.setenv(name, value)
+    with pytest.raises(ValidationError) as refusal:
+        create_app()
+    assert_nothing_shows("marker", refusal.value, caplog.text)
+
+
+@pytest.mark.usefixtures("deployment")
+@pytest.mark.parametrize(
+    "url",
+    [
+        "postgresql://app:p%40ss%2Fw:rd!$&'()*+,;=[]~@db-1.my_net.test:5432/ninety?sslmode=require",
+        "postgresql+psycopg://app@[2001:db8::1]/ninety?connect_timeout=5&channel_binding=prefer",
+    ],
+)
+def test_a_readable_database_url_means_the_same_to_the_driver(
+    monkeypatch: pytest.MonkeyPatch, url: str
+) -> None:
+    monkeypatch.setenv("DATABASE_URL", url)
+    ours = matched(DATABASE, Settings().database_url.get_secret_value())
+    theirs = make_url(url)
+    assert ours is not None
+    assert ours["host"].strip("[]") == theirs.host
+    assert unquote(ours["password"] or "") == (theirs.password or "")
+    session_factory(Settings()).kw["bind"].dispose()
+
+
+@pytest.mark.usefixtures("deployment")
+def test_a_public_url_is_kept_in_lower_case(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PUBLIC_URL", "HTTPS://Ninety.Test")
+    assert Settings().public_url == "https://ninety.test"
 
 
 @pytest.mark.parametrize("origin", ["http://localhost:8810", "http://127.0.0.1", "http://[::1]:1"])
@@ -144,6 +282,7 @@ def test_a_local_run_starts_on_this_machine_and_in_compose(
         "https://nine ty.test",
         "https://ninety.test:notaport",
         "https://ninety.test:0",
+        "https://ninety.test:00443",
         "https://ninety.test:65536",
         "https://ninety.test;evil",
         "https://evil.test\\.ninety.test",

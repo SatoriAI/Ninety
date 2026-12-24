@@ -58,7 +58,7 @@ def database(development_url: URL) -> Iterator[Engine]:
 
 DEPLOYMENT = {
     "ENVIRONMENT": "production",
-    "DATABASE_URL": "postgresql://db.test/ninety",
+    "DATABASE_URL": "postgresql://ninety:made-up@db.test/ninety",
     "PUBLIC_URL": "https://ninety.test/",
     "HEVY_CLIENT_ID": "made-up-id",
     "HEVY_CLIENT_SECRET": "made-up-secret",

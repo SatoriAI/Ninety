@@ -1,13 +1,12 @@
 import os
-import re
 from base64 import b64decode, b64encode
 from pathlib import Path
 from typing import Literal, Self
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from sqlalchemy import make_url
-from sqlalchemy.exc import ArgumentError
+
+from server.config.addresses import DATABASE, ORIGIN, matched
 
 REPOSITORY_ROOT = Path(__file__).parents[2]
 REQUIRED_OUTSIDE_LOCAL = (
@@ -20,11 +19,9 @@ REQUIRED_OUTSIDE_LOCAL = (
 TOKEN_KEY_BYTES = 32
 LOOPBACK_HOSTS = ("localhost", "127.0.0.1", "[::1]")
 # The last one is the database service of `docker-compose.yaml`.
-LOCAL_DATABASE_HOSTS = ("localhost", "127.0.0.1", "::1", "db")
-LABEL = "[a-z0-9]([a-z0-9-]*[a-z0-9])?"
-ORIGIN = re.compile(
-    rf"(?P<scheme>https?)://(?P<host>{LABEL}(\.{LABEL})*|\[::1\])(:(?P<port>[0-9]{{1,5}}))?/?"
-)
+LOCAL_DATABASE_HOSTS = (*LOOPBACK_HOSTS, "db")
+# The Postgres driver reads these by itself, and they can send it past the host in the address.
+REDIRECTING_VARIABLES = ("PGHOST", "PGHOSTADDR", "PGSERVICE")
 
 
 def new_token_key() -> SecretStr:
@@ -59,12 +56,23 @@ class Settings(BaseSettings):
             raise ValueError("HEVY_CLIENT_SECRET must not be blank")
         return secret
 
+    @field_validator("database_url")
+    @classmethod
+    def refuse_an_unreadable_address(cls, url: SecretStr) -> SecretStr:
+        # Everything that connects reads the address from here, so nothing after this has to parse
+        # one that can fail.
+        if matched(DATABASE, url.get_secret_value()) is None:
+            raise ValueError(
+                "DATABASE_URL must be postgresql://user:password@host:port/name, with every special"
+                " character of the password percent-encoded"
+            )
+        return url
+
     @field_validator("public_url")
     @classmethod
     def refuse_anything_but_an_origin(cls, url: str) -> str:
-        # Spelled out and not parsed: a parser accepts hosts that a browser reads in another way.
-        origin = ORIGIN.fullmatch(url.lower())
-        if origin is None or int(origin["port"] or 443) not in range(1, 65536):
+        origin = matched(ORIGIN, url.lower())
+        if origin is None:
             raise ValueError("PUBLIC_URL must be a scheme and a host, such as https://example.com")
         return origin[0].removesuffix("/")
 
@@ -100,23 +108,18 @@ class Settings(BaseSettings):
     def _refuse_a_deployment_that_says_it_is_local(self) -> None:
         """A local run lets anybody sign in as anybody, through the stand-in for Hevy, so a
         mistyped ENVIRONMENT must not be enough to put one on the internet."""
-        origin = ORIGIN.fullmatch(self.public_url)
+        origin = matched(ORIGIN, self.public_url)
         if origin is None or origin["host"] not in LOOPBACK_HOSTS:
             raise ValueError("PUBLIC_URL must be a loopback address when ENVIRONMENT is local")
-        try:
-            database = make_url(self.database_url.get_secret_value())
-        except ArgumentError:
-            database = None
-        # The query can name another host, which then wins.
-        if (
-            database is None
-            or database.host not in LOCAL_DATABASE_HOSTS
-            or {"host", "hostaddr", "service"} & database.query.keys()
-        ):
+        database = matched(DATABASE, self.database_url.get_secret_value())
+        if database is None or database["host"] not in LOCAL_DATABASE_HOSTS:
             raise ValueError(
                 "DATABASE_URL must point at this machine or the compose service `db` when"
                 " ENVIRONMENT is local"
             )
+        redirecting = [name for name in REDIRECTING_VARIABLES if name in os.environ]
+        if redirecting:
+            raise ValueError(f"{', '.join(redirecting)} must not be set when ENVIRONMENT is local")
 
     def _is_blank(self, name: str) -> bool:
         value = getattr(self, name)

@@ -19,10 +19,9 @@ from pydantic import SecretStr
 from sqlalchemy import Engine, delete, select, update
 from sqlalchemy.orm import Session
 
-from server.api import rate_limit
 from server.api.app import create_app
 from server.api.deps import AccountRowsDep
-from server.api.rate_limit import REQUESTS_PER_WINDOW
+from server.api.rate_limit import REQUESTS_PER_WINDOW, RateLimiter
 from server.api.routes import hevy_stub
 from server.config.settings import REPOSITORY_ROOT, Settings
 from server.domain.accounts.models import Account, AccountSession, HevyConnection, SignIn
@@ -448,17 +447,14 @@ def test_behind_a_proxy_each_client_has_a_limit_of_its_own(
     assert (other.status_code == 429) == shared
 
 
-def test_the_limiter_forgets_the_oldest_address_beyond_its_maximum(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(rate_limit, "MAX_TRACKED", 2)
-    limiter = rate_limit.RateLimiter()
-    asked = dict.fromkeys(("first", "second", "third"), 0)
-    for address in asked:
-        while limiter.allow("operation", address):
-            asked[address] += 1
-    assert set(asked.values()) == {REQUESTS_PER_WINDOW}
-    assert not limiter.allow("operation", "third")
+def test_the_limiter_forgets_the_oldest_of_more_than_10_000_addresses() -> None:
+    limiter = RateLimiter()
+    while limiter.allow("operation", "first"):
+        pass
+    for number in range(9_999):
+        limiter.allow("operation", str(number))
+    assert not limiter.allow("operation", "first")
+    limiter.allow("operation", "one too many")
     assert limiter.allow("operation", "first")
 
 
