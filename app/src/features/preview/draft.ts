@@ -6,9 +6,15 @@ import { readReps, readWeight } from './typedNumber';
 
 type Schemas = components['schemas'];
 export type Offer = Schemas['ProgramOffer'];
-export type PreviewRequest = Schemas['PreviewRequest'];
-type TrainingMaxes = NonNullable<PreviewRequest['training_maxes']>;
-type Entry = TrainingMaxes[string];
+type Contract = Schemas['PreviewRequest'];
+type Entry = NonNullable<Contract['training_maxes']>[string];
+type Typed<E> = E extends { reps: number } ? Omit<E, 'reps'> & { reps: string } : E;
+type TrainingMaxes = Record<string, Typed<Entry>>;
+
+/** The contract's request with the reps as the digits that were typed. */
+export type PreviewRequest = Omit<Contract, 'training_maxes'> & {
+  training_maxes: TrainingMaxes | null;
+};
 
 export const METHODS = ['direct', 'tested_1rm', 'estimated_1rm'] as const;
 export type Method = Entry['method'] & (typeof METHODS)[number];
@@ -61,15 +67,15 @@ export function readDraft(
   for (const { track } of offer.tracks) {
     const { method, ...typed } = typedLift(draft, track);
     const amount = readWeight(typed.weight);
-    const reps = method === 'estimated_1rm' ? readReps(typed.reps) : null;
     if ('problem' in amount) problems[liftField(track)] = [t(amount.problem)];
-    if (reps && 'problem' in reps) problems[repsField(track)] = [t(reps.problem)];
-    if ('problem' in amount || (reps && 'problem' in reps)) continue;
-    const weight = { amount: amount.value, unit: draft.unit };
-    training_maxes[track] =
-      method === 'estimated_1rm'
-        ? { method, weight, reps: Number(reps?.value) }
-        : { method, weight };
+    const weight = { amount: 'value' in amount ? amount.value : '', unit: draft.unit };
+    if (method !== 'estimated_1rm') {
+      training_maxes[track] = { method, weight };
+      continue;
+    }
+    const reps = readReps(typed.reps);
+    if ('problem' in reps) problems[repsField(track)] = [t(reps.problem)];
+    else training_maxes[track] = { method, weight, reps: reps.value };
   }
   if (Object.keys(problems).length > 0) return { problems };
   return { request: { ...sampleRequest(offer, draft), training_maxes } };

@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useRef, useState, type ComponentRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import type { components } from '@/api/schema';
 import { errText } from '@/api/errors';
 import { Body, Button, ErrorNote, SectionHeading } from '@/components/ui';
 import { spacing } from '@/components/tokens';
@@ -18,36 +19,61 @@ import {
   withTrainingMaxesOf,
   type Draft,
   type Offer,
+  type PreviewRequest,
   type TypedLift,
 } from './draft';
 import { Choice, NumberField } from './fields';
 import { Plan } from './Plan';
-import { FIELD, liftField, problemsOf, repsField, type Problems } from './problems';
+import {
+  FIELD,
+  liftField,
+  problemsOf,
+  repsField,
+  withoutProblemsOf,
+  type Problems,
+} from './problems';
 import { usePreview } from './usePreview';
 import { weekName } from './weekName';
 
+type ProgramPreview = components['schemas']['ProgramPreview'];
+
 export function PreviewForm({ offer }: { offer: Offer }) {
   const preview = usePreview();
+  const status = useRef<ComponentRef<typeof View>>(null);
   const [draft, setDraft] = useState<Draft>({ unit: 'kg', week: 1, lifts: {} });
-  const [typos, setTypos] = useState<Problems | null>(null);
+  const [problems, setProblems] = useState<Problems>({});
+  const [askedForSamples, setAskedForSamples] = useState(false);
   const tracks = offer.tracks.map(({ track }) => track);
-  const problems = typos ?? problemsOf(preview.error, tracks);
   const preferences = preferencesOf(offer, draft.unit);
+  const refusal = <Refusal problems={problems} error={preview.error} />;
+
+  /** Every plan, and every answer still on its way, is about the draft before the change. */
+  function change(next: Draft, ...fields: string[]) {
+    setDraft(next);
+    setProblems(withoutProblemsOf(problems, fields));
+    preview.reset();
+  }
+
+  function ask(request: PreviewRequest, onSuccess?: (plan: ProgramPreview) => void) {
+    setProblems({});
+    const onError = (error: Error) => setProblems(problemsOf(error, tracks));
+    preview.mutate(request, { onSuccess, onError });
+  }
 
   function submit() {
     if (preview.isPending) return;
+    setAskedForSamples(false);
     const read = readDraft(offer, draft, t);
-    if ('problems' in read) return setTypos(read.problems);
-    setTypos(null);
-    preview.mutate(read.request);
+    if ('problems' in read) setProblems(read.problems);
+    else ask(read.request);
   }
 
   function fillWithSamples() {
-    setTypos(null);
-    preview.mutate(sampleRequest(offer, draft), {
-      // What was typed while the answer was on its way stays.
-      onSuccess: (plan) =>
-        setDraft((now) => (now === draft ? withTrainingMaxesOf(now, plan) : now)),
+    setAskedForSamples(true);
+    ask(sampleRequest(offer, draft), (plan) => {
+      setDraft(withTrainingMaxesOf(draft, plan));
+      // The plan stands below the four lifts, out of sight of the button.
+      status.current?.focus();
     });
   }
 
@@ -57,7 +83,7 @@ export function PreviewForm({ offer }: { offer: Offer }) {
         label={t('preview.unit')}
         options={offer.defaults.map(({ bar }) => ({ value: bar.unit, label: bar.unit }))}
         value={draft.unit}
-        onChange={(unit) => setDraft({ ...draft, unit })}
+        onChange={(unit) => change({ ...draft, unit }, FIELD.unit)}
         problems={problems[FIELD.unit]}
       />
       <Body>{t('preview.unitHint')}</Body>
@@ -65,7 +91,7 @@ export function PreviewForm({ offer }: { offer: Offer }) {
         label={t('preview.weekLabel')}
         options={offer.weeks.map((week) => ({ value: week.week, label: weekName(week) }))}
         value={draft.week}
-        onChange={(week) => setDraft({ ...draft, week })}
+        onChange={(week) => change({ ...draft, week }, FIELD.week)}
         problems={problems[FIELD.week]}
       />
       <Body>
@@ -77,7 +103,13 @@ export function PreviewForm({ offer }: { offer: Offer }) {
       </Body>
 
       <SectionHeading>{t('preview.liftsHeading')}</SectionHeading>
+      <Body>{t('preview.samplesHint')}</Body>
+      <Button disabled={preview.isPending} onPress={fillWithSamples}>
+        {t('preview.useSamples')}
+      </Button>
+      {askedForSamples && refusal}
       <Body>{t('preview.liftsHint')}</Body>
+      <Body>{t('preview.trainingMaxHint')}</Body>
       <View style={styles.lifts}>
         {offer.tracks.map(({ track, name }) => (
           <Lift
@@ -85,7 +117,9 @@ export function PreviewForm({ offer }: { offer: Offer }) {
             name={name}
             unit={draft.unit}
             typed={typedLift(draft, track)}
-            onChange={(change) => setDraft(withLift(draft, track, change))}
+            onChange={(typed) =>
+              change(withLift(draft, track, typed), liftField(track), repsField(track))
+            }
             onSubmit={submit}
             weightProblems={problems[liftField(track)]}
             repsProblems={problems[repsField(track)]}
@@ -96,14 +130,12 @@ export function PreviewForm({ offer }: { offer: Offer }) {
       <Button disabled={preview.isPending} onPress={submit}>
         {t('preview.submit')}
       </Button>
-      <Button disabled={preview.isPending} onPress={fillWithSamples}>
-        {t('preview.useSamples')}
-      </Button>
-      <Refusal problems={problems} error={preview.error} />
+      {!askedForSamples && refusal}
       <Plan
         plan={preview.data}
         pending={preview.isPending}
-        failed={preview.isError || typos !== null}
+        failed={preview.isError || Object.keys(problems).length > 0}
+        statusRef={status}
       />
     </>
   );

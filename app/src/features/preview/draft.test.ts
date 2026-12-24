@@ -51,7 +51,7 @@ test('what was typed becomes one entry per lift, in the unit and with its defaul
         bench_press: {
           method: 'estimated_1rm',
           weight: { amount: '200.5', unit: 'lb' },
-          reps: 5,
+          reps: '5',
         },
         squat: { method: 'direct', weight: { amount: '285.00', unit: 'lb' } },
       },

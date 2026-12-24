@@ -7,6 +7,12 @@ export const FIELD = { unit: 'unit', week: 'week', form: 'form' } as const;
 export const liftField = (track: string) => `lift.${track}`;
 export const repsField = (track: string) => `reps.${track}`;
 
+/** The refusal without the fields that were changed since. What is about the whole form goes too. */
+export function withoutProblemsOf(problems: Problems, changed: string[]): Problems {
+  const gone = new Set([...changed, FIELD.form]);
+  return Object.fromEntries(Object.entries(problems).filter(([field]) => !gone.has(field)));
+}
+
 /** The sentences of a refusal. A field this form does not have goes to the form as a whole. */
 export function problemsOf(error: unknown, tracks: string[]): Problems {
   const fields = error instanceof ApiError ? error.body?.fields : undefined;

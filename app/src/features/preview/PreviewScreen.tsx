@@ -45,9 +45,7 @@ function Programs() {
       return (
         <>
           <ErrorNote>{errText(view.error, t)}</ErrorNote>
-          <Button disabled={programs.isFetching} onPress={() => void programs.refetch()}>
-            {t('preview.tryAgain')}
-          </Button>
+          <Button onPress={() => void programs.refetch()}>{t('preview.tryAgain')}</Button>
         </>
       );
     case 'empty':
@@ -65,9 +63,6 @@ function Program({ offer }: { offer: Offer }) {
         items={[
           t('preview.offer.routines', { names: offer.sessions.map(({ name }) => name).join(', ') }),
           t('preview.offer.weeks', { names: offer.weeks.map(weekName).join(', ') }),
-          t('preview.offer.supplementals', {
-            names: offer.supplementals.map((slug) => slugName('supplemental', slug)).join(', '),
-          }),
         ]}
       />
       <PreviewForm offer={offer} />

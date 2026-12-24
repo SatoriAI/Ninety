@@ -32,7 +32,7 @@ export const en = {
     'See the routines Ninety would write into Hevy, with every weight calculated. You need no account, and nothing you enter is stored.',
   'preview.liftsHeading': 'Your lifts',
   'preview.liftsHint':
-    'For each lift, enter a training max, a one-rep max you have tested, or a set to estimate it from.',
+    'Or enter your own. For each lift, that is a training max, a one-rep max you have tested, or a set to estimate it from.',
   'preview.loading': 'Loading the program',
   'preview.method.direct': 'Training max',
   'preview.method.estimated_1rm': 'Weight and reps',
@@ -45,7 +45,6 @@ export const en = {
   'preview.note': 'The note pinned to this exercise in Hevy:',
   'preview.nothing': 'Your week appears here.',
   'preview.offer.routines': 'Routines: {names}',
-  'preview.offer.supplementals': 'Supplemental work to choose from: {names}',
   'preview.offer.weeks': 'One cycle: {names}',
   'preview.oneRep': '{reps} rep',
   'preview.planned':
@@ -54,10 +53,13 @@ export const en = {
   'preview.refused': 'Nothing was calculated. Correct what is marked above.',
   'preview.reps': '{reps} reps',
   'preview.repsLabel': 'Reps',
+  'preview.samplesHint': 'No numbers at hand? See the week with sample ones first.',
   'preview.signIn': 'Sign in with Hevy to use it',
   'preview.submit': 'Preview the week',
   'preview.tooLong': 'This number is too long.',
   'preview.trainingMax': 'Training max: {weight}',
+  'preview.trainingMaxHint':
+    'A training max is about 90% of the most you can lift once, and the weights of the program are percentages of it.',
   'preview.tryAgain': 'Try again',
   'preview.unit': 'Unit',
   'preview.unitHint': 'Changing the unit does not convert the numbers you entered.',
@@ -84,11 +86,6 @@ export const en = {
   'signInReturn.heading': 'This sign-in is not finished',
   'signInReturn.hevyUnavailable': 'Hevy did not answer. Wait a moment, then start again.',
   'signInReturn.nothing': 'There is no sign-in to finish here.',
-  'supplemental.bbb_50': 'Boring But Big (BBB) at 50%',
-  'supplemental.bbb_60': 'BBB at 60%',
-  'supplemental.bbb_70': 'BBB at 70%',
-  'supplemental.fsl': 'First Set Last (FSL)',
-  'supplemental.fsl_amrap': 'FSL with an AMRAP set',
   'supplemental.none': 'none',
   weight: '{amount} {unit}',
 

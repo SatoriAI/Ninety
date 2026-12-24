@@ -34,7 +34,9 @@ export function Choice<T extends string | number>(props: ChoiceProps<T>) {
               key={option.value}
               role="button"
               aria-pressed={pressed}
-              onPress={() => onChange(option.value)}
+              onPress={() => {
+                if (!pressed) onChange(option.value);
+              }}
               style={[styles.control, styles.option, pressed && styles.optionPressed]}
             >
               <Text style={[styles.text, pressed && styles.textPressed]}>{option.label}</Text>

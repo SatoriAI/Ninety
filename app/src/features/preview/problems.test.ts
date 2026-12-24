@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 
 import { ApiError, UnreachableError } from '@/api/errors';
 
-import { FIELD, liftField, problemsOf, repsField } from './problems';
+import { FIELD, liftField, problemsOf, repsField, withoutProblemsOf } from './problems';
 
 const TRACKS = ['bench_press', 'squat'];
 const refusal = (fields: Record<string, string[]>) =>
@@ -26,6 +26,11 @@ test.each([
 test('every sentence about one field is kept, in order', () => {
   const fields = { 'preferences.bar': ['first', 'second'], 'preferences.plates': ['third'] };
   expect(problemsOf(refusal(fields), TRACKS)).toEqual({ unit: ['first', 'second', 'third'] });
+});
+
+test('a change takes away what was said about its field and about the whole form', () => {
+  const problems = { week: ['late'], [liftField('squat')]: ['light'], [FIELD.form]: ['odd'] };
+  expect(withoutProblemsOf(problems, [FIELD.week])).toEqual({ [liftField('squat')]: ['light'] });
 });
 
 test('a failure that names no field gives no problems', () => {

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ComponentRef, type Ref } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { components } from '@/api/schema';
@@ -15,14 +15,15 @@ type PlanProps = {
   plan: Schemas['ProgramPreview'] | undefined;
   pending: boolean;
   failed: boolean;
+  statusRef: Ref<ComponentRef<typeof View>>;
 };
 
-export function Plan({ plan, pending, failed }: PlanProps) {
+export function Plan({ plan, pending, failed, statusRef }: PlanProps) {
   const signedIn = useSignedIn();
   if (failed) return null;
   return (
     <>
-      <View role="status">
+      <View ref={statusRef} role="status" tabIndex={-1}>
         <Body>
           {t(pending ? 'preview.planning' : plan ? 'preview.planned' : 'preview.nothing')}
         </Body>

@@ -20,6 +20,7 @@ const field = (page: Page, lift: string, label: string) =>
   page.getByRole('textbox', { name: `${lift}: ${label}`, exact: true });
 const trainingMax = (page: Page, lift: string, unit = 'kg') =>
   field(page, lift, t('preview.weight.direct', { unit }));
+const repsOf = (page: Page, lift: string) => field(page, lift, t('preview.repsLabel'));
 const choose = (page: Page, group: string, option: string) =>
   page
     .getByRole('group', { name: group, exact: true })
@@ -79,7 +80,9 @@ async function expectPlan(page: Page, { routines }: ProgramPreview) {
     for (const [position, { load }] of sets.entries()) {
       const line = card.getByText(load.explanation, { exact: true });
       const shown = await line.count();
+      await expect(rows.nth(position)).toHaveAttribute('aria-expanded', 'false');
       await rows.nth(position).tap();
+      await expect(rows.nth(position)).toHaveAttribute('aria-expanded', 'true');
       await expect(line).toHaveCount(shown + 1);
     }
     const notes = await card.getByRole('note').evaluateAll((all) => all.map((e) => e.textContent));
@@ -141,15 +144,15 @@ test('each lift can be entered in each of the three ways', async ({ page }) => {
   await trainingMax(page, 'Overhead press').fill('47,5');
   await field(page, 'Deadlift', t('preview.weight.tested_1rm', { unit: 'kg' })).fill('152.5');
   await field(page, 'Bench press', t('preview.weight.estimated_1rm', { unit: 'kg' })).fill('90');
-  await field(page, 'Bench press', t('preview.repsLabel')).fill('5');
   await trainingMax(page, 'Squat').fill('110');
+  await repsOf(page, 'Bench press').fill('5');
   const asking = page.waitForRequest((request) => request.url().endsWith(PREVIEW));
   // From the keyboard, as a form is sent.
-  await trainingMax(page, 'Squat').press('Enter');
+  await repsOf(page, 'Bench press').press('Enter');
   const training_maxes: PreviewRequest['training_maxes'] = {
     overhead_press: { method: 'direct', weight: kg('47.5') },
     deadlift: { method: 'tested_1rm', weight: kg('152.5') },
-    bench_press: { method: 'estimated_1rm', weight: kg('90'), reps: 5 },
+    bench_press: { method: 'estimated_1rm', weight: kg('90'), reps: '5' },
     squat: { method: 'direct', weight: kg('110') },
   };
   expect((await asking).postDataJSON()).toMatchObject({ training_maxes, week: 1 });
@@ -174,11 +177,102 @@ test('a refusal of the API stands beside its field, and what was typed stays', a
   await submit(page);
   await expect(plan(page)).toHaveCount(4);
   await expect(page.getByRole('alert')).toHaveCount(0);
+});
 
-  // A plan never stands under numbers that were not planned.
-  await trainingMax(page, 'Squat').fill('heavy');
+for (const [way, recover] of [
+  ['corrected and submitted', submit],
+  ['given up for the samples', (page: Page) => button(page, t('preview.useSamples')).tap()],
+] as const) {
+  test(`a typing mistake that is ${way} leads to the plan`, async ({ page }) => {
+    await open(page);
+    await enterTrainingMaxes(page, '95');
+    await trainingMax(page, 'Deadlift').fill('heavy');
+    await trainingMax(page, 'Squat').fill('heavy');
+    await submit(page);
+    await expect(page.getByRole('alert')).toHaveCount(3);
+    await expect(page.getByRole('status')).toHaveCount(0);
+    if (way === 'corrected and submitted') {
+      await trainingMax(page, 'Deadlift').fill('95');
+      // What is still wrong stays marked.
+      await expect(page.getByRole('alert')).toHaveText([
+        t('preview.notAWeight'),
+        t('preview.refused'),
+      ]);
+      await trainingMax(page, 'Squat').fill('95');
+      await expect(page.getByRole('alert')).toHaveCount(0);
+    }
+    await recover(page);
+    await expect(plan(page)).toHaveCount(4);
+    await expect(page.getByRole('alert')).toHaveCount(0);
+  });
+}
+
+for (const [reps, sentence] of [
+  ['', t('preview.noReps')],
+  ['0', 'Input should be greater than or equal to 1'],
+] as const) {
+  test(`reps typed as "${reps}" are refused beside the reps`, async ({ page }) => {
+    await open(page);
+    await enterTrainingMaxes(page, '95');
+    await choose(page, 'Squat', t('preview.method.estimated_1rm'));
+    await repsOf(page, 'Squat').fill(reps);
+    await submit(page);
+    await expect(repsOf(page, 'Squat')).toHaveAccessibleDescription(sentence);
+    await expect(page.getByRole('alert')).toHaveText([sentence, t('preview.refused')]);
+
+    // Without the field, nothing says any more that something is marked.
+    await choose(page, 'Squat', t('preview.method.direct'));
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await choose(page, 'Squat', t('preview.method.estimated_1rm'));
+    await expect(page.getByRole('alert')).toHaveCount(0);
+  });
+}
+
+test('a refusal quotes the reps that were typed, however long', async ({ page }) => {
+  await open(page);
+  await enterTrainingMaxes(page, '95');
+  await choose(page, 'Squat', t('preview.method.estimated_1rm'));
+  await repsOf(page, 'Squat').fill('9007199254740993');
   await submit(page);
-  await expect(plan(page)).toHaveCount(0);
+  await expect(page.getByRole('alert').first()).toContainText('from 9007199254740993 reps');
+});
+
+for (const [what, change] of [
+  ['unit', (page: Page) => choose(page, t('preview.unit'), 'lb')],
+  ['week', (page: Page) => choose(page, t('preview.weekLabel'), 'Week 3')],
+  ['method', (page: Page) => choose(page, 'Squat', t('preview.method.tested_1rm'))],
+  ['number', (page: Page) => trainingMax(page, 'Squat').fill('300')],
+] as const) {
+  test(`a plan is gone when the ${what} it was made for changes`, async ({ page }) => {
+    await open(page);
+    await button(page, t('preview.useSamples')).tap();
+    await expect(plan(page)).toHaveCount(4);
+    // Chosen already, so nothing changes.
+    await choose(page, t('preview.weekLabel'), 'Week 1');
+    await expect(plan(page)).toHaveCount(4);
+    await change(page);
+    await expect(plan(page)).toHaveCount(0);
+    await expect(page.getByRole('status')).toHaveText(t('preview.nothing'));
+  });
+}
+
+test('the samples come before the lifts, and lead to the plan below them', async ({ page }) => {
+  await open(page);
+  const samples = await button(page, t('preview.useSamples')).boundingBox();
+  const firstLift = await page.getByRole('group', { name: 'Overhead press' }).boundingBox();
+  expect(samples?.y).toBeLessThan(firstLift?.y ?? 0);
+  await button(page, t('preview.useSamples')).tap();
+  await expect(plan(page)).toHaveCount(4);
+  await expect(page.getByRole('status')).toBeInViewport();
+});
+
+test('why there are no samples is said between the button and the lifts', async ({ page }) => {
+  await page.route(PREVIEW, (route) => route.abort());
+  await open(page);
+  await button(page, t('preview.useSamples')).tap();
+  const reason = await page.getByRole('alert').boundingBox();
+  const firstLift = await page.getByRole('group', { name: 'Overhead press' }).boundingBox();
+  expect(reason?.y).toBeLessThan(firstLift?.y ?? 0);
 });
 
 test('a refusal of the preferences or the week stands beside the choice that sent it', async ({
@@ -257,11 +351,17 @@ for (const [failure, answer, sentence] of [
   ],
 ] as const) {
   test(`${failure} is one sentence, and the same tap works afterwards`, async ({ page }) => {
-    await page.route(PREVIEW, answer);
+    let asked = 0;
+    await page.route(PREVIEW, async (route) => {
+      asked += 1;
+      await answer(route);
+    });
     await open(page);
     await enterTrainingMaxes(page, '95');
     await submit(page);
     await expect(page.getByRole('alert')).toHaveText([sentence]);
+    await expect(page.getByRole('status')).toHaveCount(0);
+    expect(asked).toBe(1);
     await expect(trainingMax(page, 'Squat')).toHaveValue('95');
     await page.unroute(PREVIEW);
     await submit(page);
@@ -269,7 +369,7 @@ for (const [failure, answer, sentence] of [
   });
 }
 
-test('while a week is calculated nothing asks again, and typing is not lost', async ({ page }) => {
+test('while a week is calculated nothing asks again', async ({ page }) => {
   const { promise: held, resolve: release } = Promise.withResolvers<void>();
   let asked = 0;
   await page.route(PREVIEW, async (route) => {
@@ -279,15 +379,36 @@ test('while a week is calculated nothing asks again, and typing is not lost', as
   });
   await open(page);
   await expect(page.getByRole('status')).toHaveText(t('preview.nothing'));
-  await button(page, t('preview.useSamples')).tap();
+  await enterTrainingMaxes(page, '95');
+  await submit(page);
   await expect(page.getByRole('status')).toHaveText(t('preview.planning'));
   await expect(button(page, t('preview.submit'))).toBeDisabled();
-  await enterTrainingMaxes(page, '95');
+  await expect(button(page, t('preview.useSamples'))).toBeDisabled();
+  await button(page, t('preview.useSamples')).tap({ force: true });
   await trainingMax(page, 'Squat').press('Enter');
   release();
   await expect(plan(page)).toHaveCount(4);
-  await expect(trainingMax(page, 'Squat')).toHaveValue('95');
   expect(asked).toBe(1);
+});
+
+test('an answer for numbers that changed meanwhile is not shown and changes nothing', async ({
+  page,
+}) => {
+  const { promise: held, resolve: release } = Promise.withResolvers<void>();
+  await page.route(PREVIEW, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await open(page);
+  await button(page, t('preview.useSamples')).tap();
+  await expect(page.getByRole('status')).toHaveText(t('preview.planning'));
+  await enterTrainingMaxes(page, '95');
+  const answered = page.waitForResponse((response) => response.url().endsWith(PREVIEW));
+  release();
+  await (await answered).finished();
+  await expect(page.getByRole('status')).toHaveText(t('preview.nothing'));
+  await expect(plan(page)).toHaveCount(0);
+  await expect(trainingMax(page, 'Squat')).toHaveValue('95');
 });
 
 test('the list of programs waits, fails, can be asked for again and can be empty', async ({
@@ -301,8 +422,16 @@ test('the list of programs waits, fails, can be asked for again and can be empty
   await page.route(PROGRAMS, (route) => route.fulfill({ status: 429, json: refusal }));
   await page.reload();
   await expect(page.getByRole('alert')).toHaveText(refusal.detail);
-  await page.route(PROGRAMS, (route) => route.fulfill({ json: { items: [], next_cursor: null } }));
+  const { promise: held, resolve: release } = Promise.withResolvers<void>();
+  await page.route(PROGRAMS, async (route) => {
+    await held;
+    await route.fulfill({ json: { items: [], next_cursor: null } });
+  });
   await button(page, t('preview.tryAgain')).tap();
+  // The wait takes the place of the button, so nobody asks twice.
+  await expect(page.getByText(t('preview.loading'))).toBeVisible();
+  await expect(button(page, t('preview.tryAgain'))).toHaveCount(0);
+  release();
   await expect(page.getByText(t('preview.noPrograms'))).toBeVisible();
 });
 
