@@ -12,6 +12,7 @@ type SessionKind = Literal["user", "assistant"]
 
 class Account(Base):
     __tablename__ = "accounts"
+    __table_args__ = (CheckConstraint("hevy_user_id <> ''", name="hevy_user_id_not_empty"),)
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     hevy_user_id: Mapped[str] = mapped_column(unique=True)
@@ -27,6 +28,7 @@ class HevyConnection(Base):
             " = CASE WHEN lost_at IS NULL THEN 3 ELSE 0 END",
             name="tokens_until_lost",
         ),
+        CheckConstraint("octet_length(sealed_tokens) > 0", name="tokens_not_empty"),
     )
 
     # The primary key is also what allows an account no second set of tokens.
@@ -50,6 +52,8 @@ class SignIn(Base):
             " IN (0, 5)",
             name="tokens_with_code",
         ),
+        CheckConstraint("hevy_user_id <> ''", name="hevy_user_id_not_empty"),
+        CheckConstraint("octet_length(sealed_tokens) > 0", name="tokens_not_empty"),
         CheckConstraint("state_digest IS NULL OR code_digest IS NULL", name="state_before_code"),
     )
 

@@ -5,6 +5,7 @@ import os
 from dataclasses import dataclass
 from hashlib import sha256
 
+from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from pydantic import SecretStr
 
@@ -19,6 +20,14 @@ class SealedTokens:
     # Which key opens them, so that a second key can be introduced beside this one.
     key_id: str
     ciphertext: bytes
+
+
+class SealedWithAnotherKey(Exception):
+    """These tokens need a key this process does not have."""
+
+
+class DamagedTokens(Exception):
+    """The ciphertext was changed, cut short, or belongs to another user."""
 
 
 class TokenSealer:
@@ -38,7 +47,13 @@ class TokenSealer:
         return SealedTokens(self._key_id, nonce + sealed)
 
     def open(self, sealed: SealedTokens, hevy_user_id: str) -> HevyTokens:
-        """Raises `InvalidTag` for another key, another user or a changed ciphertext."""
+        """Raises `SealedWithAnotherKey` or `DamagedTokens`."""
+        if sealed.key_id != self._key_id:
+            raise SealedWithAnotherKey(f"Sealed with key {sealed.key_id}, not {self._key_id}")
         nonce, body = sealed.ciphertext[:NONCE_BYTES], sealed.ciphertext[NONCE_BYTES:]
-        access, refresh = json.loads(self._cipher.decrypt(nonce, body, hevy_user_id.encode()))
+        try:
+            plain = self._cipher.decrypt(nonce, body, hevy_user_id.encode())
+        except (InvalidTag, ValueError):  # The second for a nonce that was cut short.
+            raise DamagedTokens from None
+        access, refresh = json.loads(plain)
         return HevyTokens(SecretStr(access), SecretStr(refresh))

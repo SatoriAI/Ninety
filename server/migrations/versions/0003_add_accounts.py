@@ -14,6 +14,7 @@ def upgrade() -> None:
         "accounts",
         sa.Column("id", sa.BigInteger(), sa.Identity(always=False), nullable=False),
         sa.Column("hevy_user_id", sa.String(), nullable=False),
+        sa.CheckConstraint("hevy_user_id <> ''", name="hevy_user_id_not_empty"),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("hevy_user_id"),
     )
@@ -29,6 +30,7 @@ def upgrade() -> None:
             " = CASE WHEN lost_at IS NULL THEN 3 ELSE 0 END",
             name="tokens_until_lost",
         ),
+        sa.CheckConstraint("octet_length(sealed_tokens) > 0", name="tokens_not_empty"),
         sa.ForeignKeyConstraint(["account_id"], ["accounts.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("account_id"),
     )
@@ -48,6 +50,8 @@ def upgrade() -> None:
             " IN (0, 5)",
             name="tokens_with_code",
         ),
+        sa.CheckConstraint("hevy_user_id <> ''", name="hevy_user_id_not_empty"),
+        sa.CheckConstraint("octet_length(sealed_tokens) > 0", name="tokens_not_empty"),
         sa.CheckConstraint("state_digest IS NULL OR code_digest IS NULL", name="state_before_code"),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("code_digest"),
