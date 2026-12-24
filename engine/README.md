@@ -56,6 +56,22 @@ CYCLE = Stage(
 
 `planning.py` builds the sets and `explaining.py` writes the text.
 
+## Advancing
+
+Three functions move a track. Each returns an `Advance`: the state after it, one `Verdict` per judged track, and the routines to write again, which are only those that hold a track that moved.
+
+- `advance(program, state, prefs, result)` judges a finished workout. It finds the session the workout was started from and compares each of its tracks with `plan(program, state, prefs)`, set by set in kilograms. A track that is held says why in `Verdict.held`, and where no track moved the state is the one that was passed in.
+- `skip(program, state, prefs, track, at)` leaves a week without a workout.
+- `count_anyway(program, state, prefs, track, outcome, at)` leaves a week with the outcome the user chose. No logged set is stored.
+
+A track counts only workouts that started after its `opened_at`, and a workout that moves it becomes its `opened_at`, so the same workout again changes nothing. No function moves `opened_at` back.
+
+A track that leaves the last week of its stage gets the training max its `Progression` gives, with a line such as `AMRAP 3 reps at 95 kg; cycle complete: TM 100 -> 102.5 kg`. What counts as complete is data as well, in `CompletionRule`.
+
+All three raise `ValueError` for whatever `plan` refuses and for a time without a zone; `advance` also for a logged weight in pounds.
+
+`judging.py` compares sets with the plan, `progressing.py` leaves a week and changes the training max, and `advancing.py` puts them together.
+
 ## Adding a program
 
 1. Write its rules in `docs/RULES-<program>.md`.
