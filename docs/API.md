@@ -57,11 +57,11 @@ Who a proposal came from is its `origin`, and it decides what the proposal holds
 
 A proposal that becomes `stale` decided nothing, so its workout is not left behind: one that was being counted by hand is `held` again with its reason, and one that had moved a track is judged again. An assistant's proposal to count a workout leaves the workout `held` and countable by the user until it is accepted.
 
-A workout held as `awaiting_decision` can be counted by hand once its track is free. Judging it again would not do: accepting the proposal it waited on moved the track's `opened_at` past it, so it would be `stale`. A proposal also becomes `stale` when the program moves under it, which an undo can do.
+A workout held as `awaiting_decision` waits for the proposal that holds its track. When that proposal is rejected or becomes `stale`, the workout is judged again like a new one. When it is accepted, the write moves the track's `opened_at` past the workout, so the workout is `stale`: it is not judged again and cannot be counted by hand, because the engine counts no workout that started before its track was opened (`docs/RULES-531.md` 8.7). `can_count` is false for it. A proposal also becomes `stale` when the program moves under it, which an undo can do.
 
 `recalculate` without a workout asks Hevy only for workouts started after the program was created, the 10 newest at most, so it never records older history. `dry_run` judges a workout the same way and stores nothing, not even the record.
 
-A proposal that nobody accepts or rejects becomes `stale` 30 days after it was made, whatever its origin, and lets go of its tracks. A workout whose proposal expired this way is counted again by `recalculate`.
+A proposal that nobody accepts or rejects becomes `stale` 30 days after it was made, whatever its origin, and lets go of its tracks. A workout whose proposal expired this way is queued and judged again, like any workout whose proposal became `stale`.
 
 ## Writing to Hevy
 
