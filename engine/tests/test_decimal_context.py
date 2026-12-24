@@ -8,9 +8,11 @@ from itertools import product
 
 from ninety_engine.core import (
     advance,
+    change_unit,
     direct_training_max,
     initial_state,
     plan,
+    set_training_max,
     skip,
     to_hevy_kg,
     training_max_from_1rm,
@@ -58,6 +60,8 @@ def every_result() -> list[object]:
         results += [
             plan(FIVE_THREE_ONE, state, prefs),
             *a_missed_cycle(state, prefs),
+            set_training_max(FIVE_THREE_ONE, state, prefs, state.tracks[0].track, weight),
+            change_unit(FIVE_THREE_ONE, state, default_prefs(FIVE_THREE_ONE, other)),
             weight + weight,
             weight - Weight("0.05", unit),
             weight < Weight("142.56", unit),
