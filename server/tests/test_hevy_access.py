@@ -1,4 +1,5 @@
 import logging
+import threading
 import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
@@ -7,11 +8,12 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from pydantic import SecretStr
 from sqlalchemy import Engine, delete, event, func, select, text, update
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
 from server.config.settings import Settings
 from server.domain.accounts import hevy_access
-from server.domain.accounts.hevy_access import NotConnected, usable_access_token
+from server.domain.accounts.hevy_access import NotConnected, refreshing_alone, usable_access_token
 from server.domain.accounts.models import Account, AccountSession, HevyConnection, SignIn
 from server.domain.accounts.removing import remove_account
 from server.domain.accounts.sealing import (
@@ -42,19 +44,23 @@ class ScriptedHevy(HevyOAuthStub):
     """Records each refresh token it is sent. `meanwhile` happens while the caller waits."""
 
     def __init__(
-        self, failure: Exception | None = None, meanwhile: Callable[[], object] = lambda: None
+        self,
+        failure: Exception | None = None,
+        meanwhile: Callable[[], object] = lambda: None,
+        lifetime: timedelta = HOUR,
     ) -> None:
         super().__init__("http://localhost/consent")
         self.sent: list[str] = []
         self._failure = failure
         self._meanwhile = meanwhile
+        self._lifetime = lifetime
 
     def refresh(self, refresh_token: SecretStr) -> RefreshedTokens:
         self.sent.append(refresh_token.get_secret_value())
         self._meanwhile()
         if self._failure is not None:
             raise self._failure
-        return RefreshedTokens(tokens(f"refreshed-{len(self.sent)}"), HOUR)
+        return RefreshedTokens(tokens(f"refreshed-{len(self.sent)}"), self._lifetime)
 
 
 @pytest.fixture
@@ -124,14 +130,10 @@ def wait_until(sessions: sessionmaker[Session], query: str, expected: int) -> No
     raise AssertionError(f"Never {expected}: {query}")
 
 
-def waiting(kind: str) -> str:
-    """How many connections to the tests' database wait for a lock of this kind."""
-    return (
-        "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()"
-        f" AND wait_event_type = 'Lock' AND wait_event = '{kind}'"
-    )
-
-
+WAITING_FOR_A_ROW = (
+    "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()"
+    " AND wait_event_type = 'Lock' AND wait_event = 'transactionid'"
+)
 HELD_LOCKS = (
     "SELECT count(*) FROM pg_locks JOIN pg_database ON pg_database.oid = pg_locks.database"
     " WHERE locktype = 'advisory' AND granted AND datname = current_database()"
@@ -176,6 +178,25 @@ def test_neither_a_pooled_connection_nor_the_row_is_held_while_hevy_answers(
 
 
 @pytest.fixture
+def waiters(monkeypatch: pytest.MonkeyPatch) -> Callable[[int], None]:
+    """Returns once this many callers have found a refresh in progress and wait for its end."""
+    waiting: set[int] = set()
+
+    def sleep(seconds: float) -> None:
+        waiting.add(threading.get_ident())
+        time.sleep(0.01)
+
+    def wait_for(count: int) -> None:
+        deadline = time.monotonic() + 10
+        while len(waiting) < count:
+            assert time.monotonic() < deadline
+            time.sleep(0.01)
+
+    monkeypatch.setattr(hevy_access, "sleep", sleep)
+    return wait_for
+
+
+@pytest.fixture
 def workers() -> Iterator[Callable[..., Future[str]]]:
     """Each call runs in a thread with a connection pool of its own, like another process."""
     factories = []
@@ -192,13 +213,16 @@ def workers() -> Iterator[Callable[..., Future[str]]]:
 
 
 def test_of_many_refreshes_at_once_one_is_sent_and_all_get_its_token(
-    sessions: sessionmaker[Session], account_id: int, workers: Callable[..., Future[str]]
+    sessions: sessionmaker[Session],
+    account_id: int,
+    workers: Callable[..., Future[str]],
+    waiters: Callable[[int], None],
 ) -> None:
     others: list[Future[str]] = []
 
     def let_the_others_come() -> None:
         others.extend(workers(hevy, account_id) for _ in range(4))
-        wait_until(sessions, waiting("advisory"), 4)
+        waiters(4)
 
     hevy = ScriptedHevy(meanwhile=let_the_others_come)
     given = [access(sessions, hevy, account_id), *(other.result(10) for other in others)]
@@ -207,13 +231,16 @@ def test_of_many_refreshes_at_once_one_is_sent_and_all_get_its_token(
 
 
 def test_a_token_hevy_did_not_answer_for_is_not_sent_again_by_those_who_waited(
-    sessions: sessionmaker[Session], account_id: int, workers: Callable[..., Future[str]]
+    sessions: sessionmaker[Session],
+    account_id: int,
+    workers: Callable[..., Future[str]],
+    waiters: Callable[[int], None],
 ) -> None:
     others: list[Future[str]] = []
 
     def let_the_others_come() -> None:
         others.extend(workers(hevy, account_id) for _ in range(2))
-        wait_until(sessions, waiting("advisory"), 2)
+        waiters(2)
 
     hevy = ScriptedHevy(UNAVAILABLE, let_the_others_come)
     with pytest.raises(HevyUnavailable):
@@ -222,6 +249,57 @@ def test_a_token_hevy_did_not_answer_for_is_not_sent_again_by_those_who_waited(
         with pytest.raises(HevyUnavailable, match="waited for"):
             other.result(10)
     assert hevy.sent == ["marker-refresh-old"]
+
+
+def test_those_who_waited_go_on_with_the_new_token_when_it_is_about_to_expire_too(
+    sessions: sessionmaker[Session],
+    account_id: int,
+    workers: Callable[..., Future[str]],
+    waiters: Callable[[int], None],
+) -> None:
+    others: list[Future[str]] = []
+
+    def let_another_come() -> None:
+        if not others:
+            others.append(workers(hevy, account_id))
+            waiters(1)
+
+    hevy = ScriptedHevy(meanwhile=let_another_come, lifetime=MINUTE)
+    access(sessions, hevy, account_id)
+    assert others[0].result(10) == "marker-access-refreshed-2"
+    assert hevy.sent == ["marker-refresh-old", "marker-refresh-refreshed-1"]
+
+
+def test_only_the_caller_that_talks_to_hevy_has_a_connection_outside_the_pool(
+    sessions: sessionmaker[Session], account_id: int, waiters: Callable[[int], None]
+) -> None:
+    outside: list[int] = [0]
+    engine = sessions.kw["bind"]
+    event.listen(engine, "detach", lambda *_: outside.append(outside[-1] + 1))
+    event.listen(engine, "close_detached", lambda _: outside.append(outside[-1] - 1))
+
+    def let_the_others_come() -> None:
+        others.extend(threads.submit(access, sessions, hevy, account_id) for _ in range(6))
+        waiters(6)
+        assert outside == [0, 1]
+
+    others: list[Future[str]] = []
+    hevy = ScriptedHevy(meanwhile=let_the_others_come)
+    with ThreadPoolExecutor(6) as threads:
+        access(sessions, hevy, account_id)
+    assert {other.result() for other in others} == {"marker-access-refreshed-1"}
+    assert outside[-1] == 0
+
+
+def test_a_caller_whose_token_is_fresh_does_not_wait_for_a_refresh(
+    sessions: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    account_id = sign_in(sessions, "old", NOW + HOUR)
+    given: list[str] = []
+    monkeypatch.setattr(hevy_access, "PATIENCE", timedelta(0))
+    hevy = ScriptedHevy(meanwhile=lambda: given.append(access(sessions, hevy, account_id)))
+    access(sessions, hevy, account_id, NOW + HOUR)
+    assert given == ["marker-access-old"]
 
 
 def test_a_caller_that_comes_after_a_failed_refresh_is_not_taken_for_one_that_waited(
@@ -258,6 +336,14 @@ def test_a_refresh_that_never_ends_is_not_waited_for_for_ever(
     sessions: sessionmaker[Session], account_id: int, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(hevy_access, "PATIENCE", timedelta(milliseconds=50))
+    looks: list[float] = []
+
+    def sleep(seconds: float) -> None:
+        looks.append(seconds)
+        assert len(looks) < 100
+        time.sleep(0.01)
+
+    monkeypatch.setattr(hevy_access, "sleep", sleep)
     inner = ScriptedHevy()
 
     def ask_too() -> None:
@@ -268,8 +354,12 @@ def test_a_refresh_that_never_ends_is_not_waited_for_for_ever(
     assert inner.sent == []
 
 
-def test_an_abandoned_refresh_lets_the_next_one_in_and_overwrites_nothing(
-    sessions: sessionmaker[Session], account_id: int, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("failure", [None, REFUSED])
+def test_a_caller_that_lost_the_lock_leaves_the_tokens_of_the_next_one(
+    sessions: sessionmaker[Session],
+    account_id: int,
+    monkeypatch: pytest.MonkeyPatch,
+    failure: Exception | None,
 ) -> None:
     monkeypatch.setattr(hevy_access, "ABANDONED_AFTER", timedelta(milliseconds=50))
     second = ScriptedHevy()
@@ -278,14 +368,86 @@ def test_an_abandoned_refresh_lets_the_next_one_in_and_overwrites_nothing(
         wait_until(sessions, HELD_LOCKS, 0)
         access(sessions, second, account_id)
 
-    given = access(sessions, ScriptedHevy(REFUSED, outlast_the_lock), account_id)
-    assert given == "marker-access-refreshed-1"
+    first = ScriptedHevy(failure, outlast_the_lock)
+    if failure is None:
+        assert access(sessions, first, account_id) == "marker-access-refreshed-1"
+    else:
+        with pytest.raises(HevyUnavailable, match="lock was lost"):
+            access(sessions, first, account_id)
     assert second.sent == ["marker-refresh-old"]
+    assert stored_refresh_token(sessions) == "marker-refresh-refreshed-1"
+
+
+def test_a_refusal_counts_only_while_the_lock_is_held(
+    sessions: sessionmaker[Session], account_id: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The next caller may be waiting for Hevy with the same token, and have stored nothing yet."""
+    monkeypatch.setattr(hevy_access, "ABANDONED_AFTER", timedelta(milliseconds=50))
+    before = row(sessions)
+    hevy = ScriptedHevy(REFUSED, lambda: wait_until(sessions, HELD_LOCKS, 0))
+    with pytest.raises(HevyUnavailable, match="lock was lost"):
+        access(sessions, hevy, account_id)
+    assert row(sessions) == before
+
+
+def test_a_connection_that_lives_without_its_lock_is_no_proof_of_it(
+    sessions: sessionmaker[Session],
+) -> None:
+    with refreshing_alone(sessions, 1) as turn:
+        assert turn.is_still_ours()
+        turn.lock.execute(text("SELECT pg_advisory_unlock_all()"))
+        assert not turn.is_still_ours()
+
+
+@pytest.mark.parametrize(("failures", "works"), [(3, True), (4, False)])
+def test_storing_the_new_tokens_is_tried_four_times(
+    sessions: sessionmaker[Session],
+    account_id: int,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    failures: int,
+    works: bool,
+) -> None:
+    left = [OperationalError("marker", {}, Exception("marker"))] * failures
+    pauses: list[float] = []
+
+    def fail_first(_: Session) -> None:
+        if left:
+            raise left.pop()
+
+    # The first commits to come are the one of the read and then the one of the write.
+    hevy = ScriptedHevy(meanwhile=lambda: event.listen(sessions, "before_commit", fail_first))
+    monkeypatch.setattr(hevy_access, "sleep", pauses.append)
+    if works:
+        assert access(sessions, hevy, account_id) == "marker-access-refreshed-1"
+        assert stored_refresh_token(sessions) == "marker-refresh-refreshed-1"
+    else:
+        with pytest.raises(OperationalError):
+            access(sessions, hevy, account_id)
+    assert pauses == [0.2, 1, 3]
+    assert caplog.text.count("Storing refreshed Hevy tokens failed: OperationalError") == 3
+    assert "marker" not in caplog.text
+    assert hevy.sent == ["marker-refresh-old"]
+
+
+def test_a_refresh_leaves_a_copy_of_its_tokens_in_another_account_alone(
+    sessions: sessionmaker[Session], account_id: int
+) -> None:
+    with sessions.begin() as session:
+        other_id = attach(session, "other", NOW, "user-2")
+        sealed = session.get_one(HevyConnection, account_id).sealed_tokens
+        session.get_one(HevyConnection, other_id).sealed_tokens = sealed
+    access(sessions, ScriptedHevy(), account_id)
+    with sessions() as session:
+        assert session.get_one(HevyConnection, other_id).sealed_tokens == sealed
 
 
 @pytest.mark.parametrize("failure", [None, REFUSED])
 def test_the_tokens_of_a_sign_in_during_a_refresh_stay_whatever_hevy_answers(
-    sessions: sessionmaker[Session], account_id: int, failure: Exception | None
+    sessions: sessionmaker[Session],
+    account_id: int,
+    caplog: pytest.LogCaptureFixture,
+    failure: Exception | None,
 ) -> None:
     after_sign_in: list[tuple[object, ...]] = []
 
@@ -296,6 +458,7 @@ def test_the_tokens_of_a_sign_in_during_a_refresh_stay_whatever_hevy_answers(
     given = access(sessions, ScriptedHevy(failure, sign_in_again), account_id)
     assert given == "marker-access-new"
     assert [row(sessions)] == after_sign_in
+    assert "lost" not in caplog.text
 
 
 def test_a_sign_in_that_is_about_to_commit_is_waited_for_and_makes_the_refresh_needless(
@@ -305,7 +468,7 @@ def test_a_sign_in_that_is_about_to_commit_is_waited_for_and_makes_the_refresh_n
     with sessions.begin() as session:
         attach(session, "new", NOW + HOUR)
         given = workers(hevy, account_id)
-        wait_until(sessions, waiting("transactionid"), 1)
+        wait_until(sessions, WAITING_FOR_A_ROW, 1)
     assert given.result(10) == "marker-access-new"
     assert hevy.sent == []
 
@@ -392,7 +555,9 @@ def test_no_token_reaches_a_log_or_an_exception(
     while raised is not None:
         printed += f"{raised!r} {raised.args}"
         raised = raised.__context__
-    assert ("Hevy access was lost: status 400" in caplog.text) == (failure is REFUSED)
+    # What went wrong is logged, because the caller may be a job that nobody watches.
+    assert failure is None or str(failure) in caplog.text
+    assert ("Hevy access was lost" in caplog.text) == (failure is REFUSED)
     assert "marker" not in printed
     assert sealed not in printed
 
