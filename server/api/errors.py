@@ -53,7 +53,11 @@ async def handle_invalid_request(_: Request, error: RequestValidationError) -> J
     for problem in error.errors():
         # The first part of `loc` is where the value was sent. Malformed JSON has a character
         # offset after it, which is not a field.
-        name = ".".join(str(part) for part in problem["loc"][1:])
+        parts = [str(part) for part in problem["loc"][1:] if part != ""]
+        if not parts and problem["type"] in ("union_tag_invalid", "union_tag_not_found"):
+            # The body as a whole has no name, so the field that says which kind it is gives one.
+            parts.append(problem["ctx"]["discriminator"].strip("'"))
+        name = ".".join(parts)
         if name and problem["type"] != "json_invalid":
             fields.setdefault(name, []).append(problem["msg"])
     return error_response(422, "The request is not valid.", "invalid_request", fields)

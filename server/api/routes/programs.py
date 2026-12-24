@@ -129,25 +129,40 @@ def read_entered(
             return OneRepMax(weight, entered.reps)
 
 
-def described(planned: Preview) -> schemas.ProgramPreview:
-    """The engine's own JSON form, with the names that only the definition holds."""
-    program = planned.program
+def read_training_maxes(asked: schemas.ProgramRequest) -> dict[str, Entered] | None:
+    if asked.training_maxes is None:
+        return None
+    return {track: read_entered(entered) for track, entered in asked.training_maxes.items()}
+
+
+def named_tracks(program: ProgramDefinition, state: Any) -> list[schemas.TrackPosition]:
+    """From the engine's JSON form of a state, with the names that only the definition holds."""
+    named = {track.slug: {"lift": track.lift, "name": track.name} for track in program.tracks}
+    return [
+        schemas.TrackPosition.model_validate(track | named[track["track"]])
+        for track in state["tracks"]
+    ]
+
+
+def named_routine(program: ProgramDefinition, routine: Any) -> schemas.RoutinePlan:
+    """The same for the engine's JSON form of a routine."""
     named = {track.slug: {"lift": track.lift, "name": track.name} for track in program.tracks}
     sessions = {session.slug: session.name for session in program.sessions}
-    state: Any = to_json(planned.state)
-    routines: list[Any] = [to_json(routine) for routine in planned.routines]
-    for routine in routines:
-        routine["name"] = sessions[routine["session"]]
-        routine["exercises"] = [each | named[each["track"]] for each in routine["exercises"]]
+    exercises = [each | named[each["track"]] for each in routine["exercises"]]
+    return schemas.RoutinePlan.model_validate(
+        {"session": routine["session"], "name": sessions[routine["session"]]}
+        | {"exercises": exercises}
+    )
+
+
+def described(planned: Preview) -> schemas.ProgramPreview:
+    program = planned.program
     return schemas.ProgramPreview(
         program=program.slug,
         revision=program.revision,
         preferences=written_preferences(planned.prefs),
-        tracks=[
-            schemas.TrackPosition.model_validate(track | named[track["track"]])
-            for track in state["tracks"]
-        ],
-        routines=[schemas.RoutinePlan.model_validate(routine) for routine in routines],
+        tracks=named_tracks(program, to_json(planned.state)),
+        routines=[named_routine(program, to_json(routine)) for routine in planned.routines],
     )
 
 
@@ -183,11 +198,10 @@ def preview_program(_: RateLimit, asked: schemas.PreviewRequest) -> schemas.Prog
 
     Hevy: no call.
     Errors: 422 `invalid_request`, 429 `rate_limited`."""
-    entered = asked.training_maxes
     planned = preview(
         asked.program,
         read_preferences(asked.preferences),
-        None if entered is None else {slug: read_entered(each) for slug, each in entered.items()},
+        read_training_maxes(asked),
         asked.week,
         datetime.now(UTC),
     )
