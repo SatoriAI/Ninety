@@ -263,6 +263,7 @@ def test_a_skip_shows_the_lift_before_and_after(user: Caller) -> None:
     proposal = user.propose(f"{SQUAT}/skip")
     [change], [routine] = proposal["effect"]["tracks"], proposal["effect"]["routines"]
     assert (change["before"]["week"], change["after"]["week"]) == (1, 2)
+    assert proposal["effect"]["preferences"] is None
     assert change["after"]["results"] == [
         {"week": 1, "outcome": "skipped", "amrap": None, "missed": None}
     ]
@@ -458,13 +459,13 @@ def test_proposals_are_listed_newest_first_page_by_page(user: Caller) -> None:
     everything = [item["id"] for item in user.read(PROPOSALS)["items"]]
     assert everything == sorted(everything, key=int, reverse=True)
     assert len(everything) == 5
-    pages, cursor = [], None
-    while True:
-        page = user.read(PROPOSALS, limit=2, **({"cursor": cursor} if cursor else {}))
+    pages = []
+    query: Json = {"limit": 2}
+    for _ in range(3):
+        page = user.read(PROPOSALS, **query)
         pages.append([item["id"] for item in page["items"]])
-        cursor = page["next_cursor"]
-        if cursor is None:
-            break
+        query["cursor"] = page["next_cursor"]
+    assert query["cursor"] is None
     assert pages == [everything[:2], everything[2:4], everything[4:]]
 
 
