@@ -1,8 +1,6 @@
 # Operations of server/openapi.yaml that the app does not serve yet, one operation ID per line.
 # The task that implements an operation removes its line. `make contract-check` fails on a line
 # for an operation the app serves, and on a line the contract does not have, so nothing is added.
-read_settings
-update_settings
 read_program
 propose_program
 propose_preferences

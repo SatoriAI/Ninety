@@ -9,10 +9,13 @@ from alembic import command
 from alembic.config import Config
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import URL, Engine, NullPool, create_engine, make_url, text
+from sqlalchemy import URL, Engine, NullPool, create_engine, delete, make_url, text
+from sqlalchemy.orm import Session, sessionmaker
 
 from server.api.app import create_app
 from server.config.settings import REPOSITORY_ROOT, Settings
+from server.domain.accounts.models import Account, SignIn
+from server.domain.database import session_factory
 
 ALEMBIC_INI = Path(__file__).parents[1] / "alembic.ini"
 
@@ -54,6 +57,16 @@ def database(development_url: URL) -> Iterator[Engine]:
         engine = create_engine(url)
         yield engine
         engine.dispose()
+
+
+@pytest.fixture
+def sessions(database: Engine) -> Iterator[sessionmaker[Session]]:
+    factory = session_factory(Settings())
+    yield factory
+    factory.kw["bind"].dispose()
+    with Session(database) as session, session.begin():
+        session.execute(delete(SignIn))
+        session.execute(delete(Account))
 
 
 DEPLOYMENT = {

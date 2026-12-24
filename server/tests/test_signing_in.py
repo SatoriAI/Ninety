@@ -1,17 +1,16 @@
 import logging
 from base64 import b64encode, urlsafe_b64encode
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from pydantic import SecretStr
-from sqlalchemy import Engine, delete, func, select, text, update
+from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
-from server.config.settings import Settings
 from server.domain.accounts.models import Account, AccountSession, HevyConnection, SignIn
 from server.domain.accounts.removing import remove_account
 from server.domain.accounts.sealing import SealedTokens, TokenSealer
@@ -27,7 +26,6 @@ from server.domain.accounts.signing_in import (
     finish_sign_in,
     start_sign_in,
 )
-from server.domain.database import session_factory
 from server.domain.webhooks.models import WebhookRecording
 from server.hevy.errors import HevyError, HevyUnavailable
 from server.hevy.oauth import Grant, HevyTokens, read_grant
@@ -67,16 +65,6 @@ def failing(error: Exception) -> ScriptedHevy:
 
 def challenge_of(verifier: str) -> str:
     return urlsafe_b64encode(sha256(verifier.encode()).digest()).decode().rstrip("=")
-
-
-@pytest.fixture
-def sessions(database: Engine) -> Iterator[sessionmaker[Session]]:
-    factory = session_factory(Settings())
-    yield factory
-    factory.kw["bind"].dispose()
-    with Session(database) as session, session.begin():
-        session.execute(delete(SignIn))
-        session.execute(delete(Account))
 
 
 @pytest.fixture
