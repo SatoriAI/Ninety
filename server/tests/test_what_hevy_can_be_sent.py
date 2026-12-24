@@ -1,32 +1,42 @@
-"""Holds rules 3 and 4 of CLAUDE.md in the source: what the server can send to Hevy, and from where.
+"""Holds rules 3 and 4 of CLAUDE.md in the source: what Ninety can send to Hevy, and from where.
 
 It stops a change that was written without knowing it, and not somebody who works around it."""
 
 import ast
+import re
 from collections.abc import Iterator
 from pathlib import Path
-from typing import get_args, get_type_hints
+from typing import Any, get_args, get_type_hints
 
 import pytest
 
-from server.hevy import api, oauth, transport
+from server.hevy import api, oauth, transport, writing
 
 SERVER = Path(__file__).parents[1]
 TRANSPORT = "server/hevy/transport.py"
 # The one place that allows a request: how each call of `send` in a file must begin. Changing it is
 # the review point for rule 3 (only routines Ninety created) and rule 4 (workouts are read-only):
-# the write path belongs in one file of its own, behind the ownership check, and nothing may ever
-# write a workout. `POST` is the token request, so it names its path too.
-VERBS = {
-    "server/hevy/api.py": ("'GET'", "HOST"),
-    "server/hevy/oauth.py": ("'POST'", "HOST", "TOKEN_PATH"),
+# whatever changes something names its path, goes through the gate, and is never a workout.
+VERBS: dict[str, set[tuple[str, ...]]] = {
+    "server/hevy/api.py": {("'GET'", "HOST")},
+    "server/hevy/oauth.py": {("'POST'", "HOST", "TOKEN_PATH")},
+    "server/hevy/writing.py": {
+        ("'POST'", "HOST", "FOLDERS_PATH"),
+        ("'POST'", "HOST", "ROUTINES_PATH"),
+        ("'PUT'", "HOST", "f'{ROUTINES_PATH}/{routine_id}'"),
+    },
 }
+# The one file that checks who owns what before anything is changed, and what only it may use.
+GATE = "server/domain/hevy_routines/gate.py"
+FOR_THE_GATE = {"create_folder", "create_routine", "update_routine"}
 REVIEW = (
     "What the server can send to Hevy is listed in VERBS in this file. Widening it is the review"
     " point for rules 3 and 4 of CLAUDE.md: only routines Ninety created, and never a workout."
 )
-VERBS_OF_THE_TRANSPORT = {"GET", "POST"}
-FOR_THE_KNOWN_FILES = {"server.hevy.transport.send", "server.hevy.transport.read_answer"}
+VERBS_OF_THE_TRANSPORT = {"GET", "POST", "PUT"}
+FOR_THE_KNOWN_FILES = {
+    f"server.hevy.transport.{name}" for name in ("send", "read_answer", "RATE_LIMIT_WINDOW")
+}
 NETWORK = {
     *("http.client", "urllib.request", "socket", "xmlrpc.client"),
     *("aiohttp", "httpcore", "httpcore2", "httpx", "httpx2", "requests", "urllib3", "websockets"),
@@ -62,7 +72,7 @@ def reaches_the_network(name: str) -> bool:
 def problems(path: str, source: str) -> list[str]:
     tree = ast.parse(source)
     found = problems_of_the_transport(tree) if path == TRANSPORT else []
-    expected = VERBS.get(path)
+    expected = VERBS.get(path, set())
     for name, alias in imported(tree, path):
         module, _, last = name.rpartition(".")
         if name in USES_THE_NETWORK.get(path, ()):
@@ -74,6 +84,7 @@ def problems(path: str, source: str) -> list[str]:
             reaches_the_network(name)
             or last in CONNECTING
             or f"{name}.".startswith(("server.hevy.transport.", "server.tests."))
+            or (f"{name}.".startswith("server.hevy.writing.") and path != GATE)
             or (module.startswith("server.hevy") and last in {"send", "connect", "*"})
         ):
             found.append(f"imports {name}")
@@ -81,14 +92,18 @@ def problems(path: str, source: str) -> list[str]:
     for node in ast.walk(tree):
         if isinstance(node, ast.Attribute) and node.attr in {"send", *CONNECTING}:
             found.append(f"uses {node.attr} of something")
+        if isinstance(node, ast.Attribute) and node.attr in FOR_THE_GATE and path != GATE:
+            found.append(f"uses {node.attr} without the gate")
         if expected and isinstance(node, ast.Name) and node.id == "send":
             call = called.get(id(node))
-            begins = tuple(ast.unparse(one) for one in call.args[: len(expected)]) if call else ()
-            if begins != expected:
+            begins = tuple(ast.unparse(one) for one in call.args) if call else ()
+            if all(begins[: len(one)] != one for one in expected):
                 found.append(f"sends {begins}")
     if expected:
         # A second value for one of these names would lead the same call somewhere else.
-        given = [name for name in names_given(tree) if name in expected]
+        words = " ".join(part for one in expected for part in one)
+        fixed = set(re.findall(r"[A-Z][A-Z_]{3,}", words))
+        given = [name for name in names_given(tree) if name in fixed]
         found += [f"gives {name} again" for name in {*given} if given.count(name) > 1]
     return found
 
@@ -115,14 +130,14 @@ def problems_of_the_transport(tree: ast.AST) -> list[str]:
     return found
 
 
-def test_only_the_two_known_files_send_and_only_their_verbs() -> None:
+def test_only_the_known_files_send_and_only_what_the_table_says() -> None:
     files = {
         path.relative_to(SERVER.parent).as_posix(): path.read_text()
         for path in SERVER.rglob("*.py")
         if ".venv" not in path.parts and not path.is_relative_to(SERVER / "tests")
     }
     # A file that is renamed takes its permission with it only when somebody says so here.
-    assert {TRANSPORT, *VERBS} <= set(files), REVIEW
+    assert {TRANSPORT, GATE, *VERBS} <= set(files), REVIEW
     found = {path: problems(path, source) for path, source in files.items()}
     assert {path: what for path, what in found.items() if what} == {}, REVIEW
 
@@ -131,18 +146,58 @@ def test_a_failure_says_where_a_change_is_reviewed() -> None:
     assert "VERBS" in REVIEW and "rules 3 and 4" in REVIEW
 
 
-def test_the_two_files_send_to_the_documented_addresses() -> None:
+def test_the_known_files_send_to_the_documented_addresses() -> None:
     assert (oauth.HOST, oauth.TOKEN_PATH) == ("hevy.com", "/api/token"), REVIEW
-    assert api.HOST == "api.hevyapp.com", REVIEW
+    assert api.HOST == vars(writing)["HOST"] == "api.hevyapp.com", REVIEW
+    assert writing.FOLDERS_PATH == "/v1/routine_folders", REVIEW
+    assert writing.ROUTINES_PATH == "/v1/routines", REVIEW
 
 
-def test_the_transport_can_send_two_verbs() -> None:
+def test_the_write_client_has_three_methods_and_no_client_can_write_a_workout() -> None:
+    assert public(writing.HevyWritesClient) == FOR_THE_GATE, REVIEW
+    clients = (api.HevyApiClient, writing.HevyWritesClient, oauth.HevyOAuthClient)
+    about_workouts = {name for one in clients for name in public(one) if "workout" in name}
+    assert about_workouts == {"workout"}, REVIEW
+
+
+def public(client: type) -> set[str]:
+    return {name for name in vars(client) if not name.startswith("_")}
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        *(
+            (method, path)
+            for method in ("POST", "PUT", "PATCH", "DELETE")
+            for path in (
+                *("/v1/workouts", "/v1/workouts/workout-1", "/v1/workouts/workout-1/images"),
+                *("/v1/exercise_templates", "/v1/body_measurements", "/v1/pinned_notes"),
+                *("/v1/routines/../workouts", "/v1/routines/a/b", "/v1/routines/"),
+                "/v1/routines?x=1",
+            )
+        ),
+        *(("DELETE", "/v1/routines/routine-1"), ("PUT", "/v1/routines")),
+        *(("PUT", "/v1/routine_folders/42"), ("POST", "/v1/routines/routine-1")),
+    ],
+)
+def test_the_transport_refuses_to_change_a_workout_or_anything_else_that_is_not_listed(
+    monkeypatch: pytest.MonkeyPatch, method: Any, path: str
+) -> None:
+    monkeypatch.setattr(transport, "connect", lambda _: pytest.fail("Hevy must not be asked"))
+    with pytest.raises(ValueError, match="never changes"):
+        transport.send(method, api.HOST, path, {}, max_answer_bytes=1)
+
+
+def test_the_transport_can_send_three_verbs() -> None:
     assert set(get_args(get_type_hints(transport.send)["method"])) == VERBS_OF_THE_TRANSPORT, REVIEW
 
 
 API = "server/hevy/api.py"
 OAUTH = "server/hevy/oauth.py"
-NEW = "server/hevy/writing.py"
+NEW = "server/hevy/another.py"
+WRITING = "server/hevy/writing.py"
+DOMAIN = "server/domain/hevy_routines/creating.py"
 SEND = 'send("PUT", HOST, "/v1/routines/1", {}, max_answer_bytes=1)'
 
 
@@ -191,6 +246,16 @@ SEND = 'send("PUT", HOST, "/v1/routines/1", {}, max_answer_bytes=1)'
         (API, 'verb = "PUT"\nsend(verb, HOST, "/", {}, max_answer_bytes=1)'),
         (API, 'send("GET", "elsewhere.test", "/", {}, max_answer_bytes=1)'),
         (API, 'def f(HOST):\n    send("GET", HOST, "/", {}, max_answer_bytes=1)'),
+        (WRITING, 'send("PUT", HOST, "/v1/workouts/1", {}, max_answer_bytes=1)'),
+        (WRITING, 'send("POST", HOST, "/v1/workouts", {}, max_answer_bytes=1)'),
+        (WRITING, 'send("PUT", HOST, ROUTINES_PATH, {}, max_answer_bytes=1)'),
+        (WRITING, 'send("DELETE", HOST, ROUTINES_PATH, {}, max_answer_bytes=1)'),
+        (WRITING, 'ROUTINES_PATH = "/v1/workouts"'),
+        (DOMAIN, "from server.hevy.writing import HevyWritesClient"),
+        (DOMAIN, "from server.hevy import writing"),
+        (DOMAIN, "gate._writes.update_routine(access, 'routine-1', content)"),
+        (DOMAIN, "HevyWritesStub(hevy).create_routine(access, content)"),
+        ("server/api/app.py", "from server.hevy.writing import HevyWritesClient"),
         (OAUTH, 'send("GET", HOST, TOKEN_PATH, {}, max_answer_bytes=1)'),
         (OAUTH, 'send("POST", "api.hevyapp.com", "/v1/workouts", {}, max_answer_bytes=1)'),
         (OAUTH, 'send("POST", "api.hevyapp.com", TOKEN_PATH, {}, max_answer_bytes=1)'),

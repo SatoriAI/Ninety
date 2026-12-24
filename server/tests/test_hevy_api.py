@@ -1,10 +1,7 @@
 import json
-import threading
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from http.client import HTTPConnection
-from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 from uuid import UUID
@@ -12,7 +9,6 @@ from uuid import UUID
 import pytest
 from pydantic import SecretStr
 
-from server.hevy import transport
 from server.hevy.api import (
     HevyApi,
     HevyApiClient,
@@ -24,6 +20,7 @@ from server.hevy.api import (
 )
 from server.hevy.api_stub import HevyApiStub
 from server.hevy.errors import HevyAccessRefused, HevyError, HevyUnavailable
+from server.tests.hevy_server import Hevy
 from server.tests.test_hevy_oauth import assert_nothing_of_hevys
 
 ACCESS = SecretStr("marker-token")
@@ -95,64 +92,10 @@ WORKOUT = {
 }
 
 
-def nothing(*_: object) -> tuple[int, object]:
-    return 200, {}
-
-
-class Hevy:
-    """What the server on this machine answers in Hevy's place, and what it was asked."""
-
-    def __init__(self) -> None:
-        self.asked: list[tuple[str, str, dict[str, str]]] = []
-        self.answer: Callable[[str, dict[str, list[str]]], tuple[int, object]] = nothing
-        self.promised_length: int | None = None
-
-    def lists(self, name: str, *pages: list[object]) -> None:
-        def page(_: str, query: dict[str, list[str]]) -> tuple[int, object]:
-            number = int(query["page"][0])
-            return 200, {"page": number, "page_count": len(pages), name: pages[number - 1]}
-
-        self.answer = page
-
-
-@pytest.fixture
-def hevy(monkeypatch: pytest.MonkeyPatch) -> Iterator[Hevy]:
-    played = Hevy()
-
-    class Endpoint(BaseHTTPRequestHandler):
-        def answer(self) -> None:
-            address = urlsplit(self.path)
-            played.asked.append((self.command, self.path, dict(self.headers)))
-            status, body = played.answer(address.path, parse_qs(address.query))
-            self.send_response(status)
-            if played.promised_length is not None:
-                self.send_header("content-length", str(played.promised_length))
-            self.end_headers()
-            self.wfile.write(body if isinstance(body, bytes) else json.dumps(body).encode())
-
-        do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = answer
-
-        def log_message(self, *_: object) -> None:
-            pass
-
-    server = HTTPServer(("127.0.0.1", 0), Endpoint)
-
-    def connect(host: str) -> HTTPConnection:
-        assert host == "api.hevyapp.com"
-        return HTTPConnection("127.0.0.1", server.server_port, timeout=5)
-
-    monkeypatch.setattr(transport, "connect", connect)
-    thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01})
-    thread.start()
-    yield played
-    server.shutdown()
-    thread.join()
-    server.server_close()
-
-
 READS: dict[str, Callable[[], object]] = {
     "exercise_templates": lambda: CLIENT.exercise_templates(ACCESS),
     "routine_folders": lambda: CLIENT.routine_folders(ACCESS),
+    "routine_folder": lambda: CLIENT.routine_folder(ACCESS, 42),
     "routines": lambda: CLIENT.routines(ACCESS),
     "workout": lambda: CLIENT.workout(ACCESS, "workout-1"),
 }
@@ -166,6 +109,7 @@ def test_every_method_of_the_client_sends_only_gets(hevy: Hevy) -> None:
     assert [(method, urlsplit(path).path) for method, path, _ in hevy.asked] == [
         ("GET", "/v1/exercise_templates"),
         ("GET", "/v1/routine_folders"),
+        ("GET", "/v1/routine_folders/42"),
         ("GET", "/v1/routines"),
         ("GET", "/v1/workouts/workout-1"),
     ]
@@ -537,9 +481,16 @@ def test_a_workout_that_started_at_a_time_without_a_zone_is_refused(hevy: Hevy) 
         CLIENT.workout(ACCESS, "workout-1")
 
 
-def test_a_workout_that_is_gone_is_none(hevy: Hevy) -> None:
+def test_a_workout_or_a_folder_that_is_gone_is_none(hevy: Hevy) -> None:
     hevy.answer = lambda *_: (404, {"error": "marker"})
     assert CLIENT.workout(ACCESS, "workout-1") is None
+    assert CLIENT.routine_folder(ACCESS, 42) is None
+
+
+def test_a_folder_that_is_there_is_read(hevy: Hevy) -> None:
+    hevy.answer = lambda *_: (200, FOLDER)
+    folder = CLIENT.routine_folder(ACCESS, 42)
+    assert folder is not None and (folder.id, folder.title) == (42, "Push Pull")
 
 
 @pytest.mark.parametrize("read", READS)

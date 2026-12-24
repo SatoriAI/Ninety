@@ -1,6 +1,7 @@
 """How a request reaches Hevy: over HTTPS, under one deadline, and with nothing quoted in errors."""
 
 import http.client
+import re
 import socket
 import threading
 import time
@@ -19,6 +20,12 @@ TIMEOUT_SECONDS = 10
 DEADLINE_SECONDS = 20
 # Hevy counts in fixed windows of this length and sends no `Retry-After`.
 RATE_LIMIT_WINDOW = timedelta(minutes=5)
+# All that a request other than a GET can go to. A workout is not among them and never will be.
+CHANGEABLE = re.compile(
+    r"POST hevy\.com/api/token"
+    r"|POST api\.hevyapp\.com/v1/(routine_folders|routines)"
+    r"|PUT api\.hevyapp\.com/v1/routines/[A-Za-z0-9_-]{1,64}"
+)
 
 
 def connect(host: str) -> http.client.HTTPConnection:
@@ -27,7 +34,7 @@ def connect(host: str) -> http.client.HTTPConnection:
 
 
 def send(
-    method: Literal["GET", "POST"],
+    method: Literal["GET", "POST", "PUT"],
     host: str,
     path: str,
     headers: Mapping[str, str],
@@ -35,6 +42,8 @@ def send(
     body: str | None = None,
     max_answer_bytes: int,
 ) -> tuple[int, bytes]:
+    if method != "GET" and CHANGEABLE.fullmatch(f"{method} {host}{path}") is None:
+        raise ValueError("Ninety never changes this in Hevy")
     headers = {"Accept": "application/json", "User-Agent": "Ninety", **headers}
     started = time.monotonic()
     late = threading.Event()

@@ -33,7 +33,7 @@ FOLDERS_PER_PAGE = 10
 # that all accounts share.
 MAX_PAGES = 200
 # The documentation shows UUIDs. An ID becomes part of a path, so it can be nothing that means more.
-WORKOUT_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
+PATH_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 # Hevy documents no range for any number, so what it sends is bounded only in what it costs to hold
 # and to calculate with: this many digits, before and after the point.
 MOST_DIGITS = 50
@@ -255,6 +255,10 @@ class HevyApi(Protocol):
 
     def routine_folders(self, access: SecretStr) -> list[RoutineFolder]: ...
 
+    def routine_folder(self, access: SecretStr, folder_id: int) -> RoutineFolder | None:
+        """None when it is gone."""
+        ...
+
     def routines(self, access: SecretStr) -> list[Routine]: ...
 
     def workout(self, access: SecretStr, workout_id: str) -> Workout | None:
@@ -269,11 +273,17 @@ class HevyApiClient:
     def routine_folders(self, access: SecretStr) -> list[RoutineFolder]:
         return read_pages(FolderPage, access, "/v1/routine_folders", FOLDERS_PER_PAGE)
 
+    def routine_folder(self, access: SecretStr, folder_id: int) -> RoutineFolder | None:
+        status, body = get(access, f"/v1/routine_folders/{folder_id}")
+        if status == 404:
+            return None
+        return read_answer(exactly(RoutineFolder), "routine folder", status, body)
+
     def routines(self, access: SecretStr) -> list[Routine]:
         return read_pages(RoutinePage, access, "/v1/routines", ROUTINES_PER_PAGE)
 
     def workout(self, access: SecretStr, workout_id: str) -> Workout | None:
-        if WORKOUT_ID.fullmatch(workout_id) is None:
+        if PATH_ID.fullmatch(workout_id) is None:
             raise HevyError("This cannot be the ID of a workout")
         status, body = get(access, f"/v1/workouts/{workout_id}")
         return None if status == 404 else read_answer(exactly(Workout), "workout", status, body)
