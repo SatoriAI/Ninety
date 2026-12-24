@@ -62,9 +62,12 @@ class ProgramRoutine(RoutinePlan):
             description="Why the write failed; `null` unless `hevy` is `failed`. "
             "`hevy_routine_limit`: the routine had to be created and a free Hevy account holds "
             "four; remove one in Hevy. `hevy_not_connected`: Hevy no longer accepts the stored "
-            "tokens; sign in again. `hevy_refused`: Hevy refused the write for a reason Ninety "
-            "cannot mend. `hevy_unavailable`: Hevy did not answer for 24 hours. The change that "
-            "owes the routine is finished by sending its operation again, as `RoutineWrite` says."
+            "tokens; sign in again. `hevy_refused`: the write could not be made for a reason "
+            "Ninety cannot mend. Hevy refused it, Hevy has no single built-in exercise for one of "
+            "the lifts, or a routine or folder in Hevy is in a state Ninety will not touch, as "
+            "when it cannot tell which one is its own. `hevy_unavailable`: Hevy did not answer for "
+            "24 hours. The change that owes the routine is finished by sending its operation "
+            "again, as `RoutineWrite` says."
         ),
     ]
     written_at: Annotated[datetime | None, Field(description="When Hevy last took a plan for it.")]

@@ -74,7 +74,8 @@ class PreferencesChange(BaseModel):
 class RoutineChange(BaseModel):
     """A routine before and after. `before` is the plan Ninety last wrote to Hevy, as Ninety
     stored it, not the routine read back: Hevy copies a finished workout's values into its
-    routine."""
+    routine. Writing `after` replaces the whole routine in Hevy, so what the user changed in
+    it there is lost, as `RoutineWrite` says."""
 
     session: str
     name: str
@@ -101,8 +102,9 @@ class Proposal(BaseModel):
     status: Annotated[
         ProposalStatus,
         Field(
-            description="`stale` when the program moved under it, or when an assistant's proposal "
-            "was displaced: it can no longer be accepted."
+            description="`stale` when the program moved under it, when an assistant's proposal was "
+            "displaced, or 30 days after it was made when nobody accepted or rejected it, whatever "
+            "its origin: it can no longer be accepted."
         ),
     ]
     kind: Annotated[ProposalKind, Field(description="What it would do.")]

@@ -2,6 +2,19 @@
 
 One dated entry per decision: the decision, why, and what was rejected. Newest first.
 
+## 2026-12-24: The contract says what was decided after it was frozen
+
+Descriptions in `server/openapi.yaml` change, and one field may now be null. No operation, field, enum value or error code is added or removed.
+
+- **A proposal of any origin becomes `stale` 30 days after it was made** when nobody accepts or rejects it, and accepting it then answers `proposal_stale`.
+- **`Workout.started_at` is null until the workout was read from Hevy once.** A delivery only names the workout.
+- **A workout that waited for a proposal that was then accepted cannot be counted by hand.** It is `stale`, because the write opens the track anew (`docs/RULES-531.md` 8.7). The contract said the opposite. `can_count` is false for it and while it waits.
+- **A workout whose proposal expired, or whose program moved, is judged again without being asked for.** One that was being counted by hand is held again with its reason.
+- **`hevy_refused` also covers a write that Ninety could not make:** Hevy has no single built-in exercise for a lift, or a routine or folder is in a state Ninety will not touch.
+- **An update replaces the whole routine,** so what the user changed in a Ninety routine in Hevy is lost. The contract says so where a client shows the effect of a proposal.
+
+Tasks affected: the workout operations (`started_at`, `can_count`), accepting proposals and undo (`RoutineWrite`), and the app screens and MCP tools that show workouts, proposals and failed routines.
+
 ## 2026-12-23: The REST contract is frozen
 
 `server/openapi.yaml` is the contract the server, the app and the MCP tools are built against; `docs/API.md` explains its flows. A change to an operation, a field or a code is its own pull request with an entry here and the list of tasks it affects. Implementing an operation removes its ID from `server/not_implemented_yet.txt` and changes nothing else in the contract.

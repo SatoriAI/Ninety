@@ -842,7 +842,7 @@ export interface components {
          *     - `not_demo` (409): only a demo program takes a simulated workout.
          *     - `proposal_pending` (409): a track this would change is held by a pending proposal of
          *       origin `workout` or `user`. That one is accepted or rejected first, by the user.
-         *     - `proposal_stale` (409): the program moved after the proposal was calculated. Ask again.
+         *     - `proposal_stale` (409): the proposal is `stale`, as `Proposal.status` says. Ask again.
          *     - `proposal_rejected` (409): the proposal was rejected and cannot be accepted.
          *     - `proposal_applied` (409): the proposal was applied and cannot be rejected. Undo its change.
          *     - `workout_closed` (409): the workout is queued, waits on a proposal or is counted.
@@ -1009,7 +1009,7 @@ export interface components {
             exercises: components["schemas"]["ExercisePlan"][];
             /** @description `written`: Hevy holds this plan. `pending`: Hevy did not answer and the server is still writing; it stops after 24 hours. `failed`: the write ended without Hevy holding the plan, and `failure` says why. */
             hevy: components["schemas"]["HevyWrite"];
-            /** @description Why the write failed; `null` unless `hevy` is `failed`. `hevy_routine_limit`: the routine had to be created and a free Hevy account holds four; remove one in Hevy. `hevy_not_connected`: Hevy no longer accepts the stored tokens; sign in again. `hevy_refused`: Hevy refused the write for a reason Ninety cannot mend. `hevy_unavailable`: Hevy did not answer for 24 hours. The change that owes the routine is finished by sending its operation again, as `RoutineWrite` says. */
+            /** @description Why the write failed; `null` unless `hevy` is `failed`. `hevy_routine_limit`: the routine had to be created and a free Hevy account holds four; remove one in Hevy. `hevy_not_connected`: Hevy no longer accepts the stored tokens; sign in again. `hevy_refused`: the write could not be made for a reason Ninety cannot mend. Hevy refused it, Hevy has no single built-in exercise for one of the lifts, or a routine or folder in Hevy is in a state Ninety will not touch, as when it cannot tell which one is its own. `hevy_unavailable`: Hevy did not answer for 24 hours. The change that owes the routine is finished by sending its operation again, as `RoutineWrite` says. */
             failure: components["schemas"]["RoutineFailure"] | null;
             /** @description When Hevy last took a plan for it. */
             written_at: string | null;
@@ -1050,7 +1050,7 @@ export interface components {
          */
         Proposal: {
             id: string;
-            /** @description `stale` when the program moved under it, or when an assistant's proposal was displaced: it can no longer be accepted. */
+            /** @description `stale` when the program moved under it, when an assistant's proposal was displaced, or 30 days after it was made when nobody accepted or rejected it, whatever its origin: it can no longer be accepted. */
             status: components["schemas"]["ProposalStatus"];
             /** @description What it would do. */
             kind: components["schemas"]["ProposalKind"];
@@ -1101,7 +1101,8 @@ export interface components {
         /**
          * @description A routine before and after. `before` is the plan Ninety last wrote to Hevy, as Ninety
          *     stored it, not the routine read back: Hevy copies a finished workout's values into its
-         *     routine.
+         *     routine. Writing `after` replaces the whole routine in Hevy, so what the user changed in
+         *     it there is lost, as `RoutineWrite` says.
          */
         RoutineChange: {
             session: string;
@@ -1142,6 +1143,11 @@ export interface components {
          *     to finish a change, and it works whatever has been accepted or undone since for other
          *     routines.
          *
+         *     What it replaces. Updating a routine replaces the whole routine in Hevy: its title, its
+         *     exercises, their sets and their pinned notes. Ninety sends no rest times, so do not
+         *     expect the ones the user set to stay. Changes the user made to a Ninety routine in Hevy
+         *     are therefore lost; undoing the change puts back only what its record holds.
+         *
          *     What is gone. A routine Ninety owns that is no longer in Hevy is created again in
          *     Ninety's folder, and the folder too when it is gone. It is still a routine Ninety
          *     created, so ownership is unchanged, and the change says `created`.
@@ -1156,7 +1162,7 @@ export interface components {
             session: string;
             /** @description `written`: Hevy holds this plan. `pending`: Hevy did not answer and the server is still writing; it stops after 24 hours. `failed`: the write ended without Hevy holding the plan, and `failure` says why. */
             hevy: components["schemas"]["HevyWrite"];
-            /** @description Why the write failed; `null` unless `hevy` is `failed`. `hevy_routine_limit`: the routine had to be created and a free Hevy account holds four; remove one in Hevy. `hevy_not_connected`: Hevy no longer accepts the stored tokens; sign in again. `hevy_refused`: Hevy refused the write for a reason Ninety cannot mend. `hevy_unavailable`: Hevy did not answer for 24 hours. The change that owes the routine is finished by sending its operation again, as `RoutineWrite` says. */
+            /** @description Why the write failed; `null` unless `hevy` is `failed`. `hevy_routine_limit`: the routine had to be created and a free Hevy account holds four; remove one in Hevy. `hevy_not_connected`: Hevy no longer accepts the stored tokens; sign in again. `hevy_refused`: the write could not be made for a reason Ninety cannot mend. Hevy refused it, Hevy has no single built-in exercise for one of the lifts, or a routine or folder in Hevy is in a state Ninety will not touch, as when it cannot tell which one is its own. `hevy_unavailable`: Hevy did not answer for 24 hours. The change that owes the routine is finished by sending its operation again, as `RoutineWrite` says. */
             failure: components["schemas"]["RoutineFailure"] | null;
             written_at: string | null;
             /** @description True when this write created the routine: for a new program, or because the routine Ninety owned was no longer in Hevy and was made again in Ninety's folder. `null` until it is written. */
@@ -1345,9 +1351,9 @@ export interface components {
             /** @description Ninety's own ID, not Hevy's. */
             id: string;
             source: components["schemas"]["WorkoutSource"];
-            /** Format: date-time */
-            started_at: string;
-            /** @description `queued`: waiting to be judged. `held`: it moved no track. `proposed`: a proposal of origin `workout` or `user` for it waits. `counted`: its proposal was applied. `rejected`, `undone`: its proposal was rejected, its change undone. `failed`: it could not be read from Hevy. A proposal that becomes `stale` decided nothing: a workout that was being counted by hand is `held` again with the reason it had, and a workout that had moved a track is `queued` and judged again. An assistant's proposal to count a workout does not change the status: the workout stays `held`, and countable by the user, until that proposal is accepted. */
+            /** @description `null` until the workout was read from Hevy once: while it is `queued` for the first time, or when it is `failed` and no read succeeded before. In every other status it is set. */
+            started_at: string | null;
+            /** @description `queued`: waiting to be judged. `held`: it moved no track. `proposed`: a proposal of origin `workout` or `user` for it waits. `counted`: its proposal was applied. `rejected`, `undone`: its proposal was rejected, its change undone. `failed`: it could not be read from Hevy. A proposal that becomes `stale`, because it expired or the program moved under it, decided nothing: a workout that was being counted by hand is `held` again with the reason it had, and a workout that had moved a track is `queued` and judged again without being asked for. An assistant's proposal to count a workout does not change the status: the workout stays `held`, and countable by the user, until that proposal is accepted. */
             status: components["schemas"]["WorkoutStatus"];
             /** @description Why it moved no track. The engine's reasons, and the server's: `paused`, `awaiting_decision` (a pending proposal held its track) and `no_program`. */
             held: components["schemas"]["WorkoutHeld"] | null;
@@ -1355,7 +1361,7 @@ export interface components {
             verdicts: components["schemas"]["Verdict"][];
             /** @description The pending or applied proposal of origin `workout` or `user` for it. */
             proposal_id: string | null;
-            /** @description Whether `propose_count_anyway` would take it: it is held as `partial`, `off_plan`, `not_ninety` or `awaiting_decision`, and the track is free. A workout that waited on a decision stays countable after it, when judging it again would call it `stale`. */
+            /** @description Whether `propose_count_anyway` would take it: it is held as `partial`, `off_plan` or `not_ninety`, and a track it can be counted for is free and was opened before the workout started. False for a workout that is `stale` and for one held as `awaiting_decision`. When the proposal such a workout waits for is accepted, the track is opened anew, so the workout is `stale` and cannot be counted; when that proposal is rejected or becomes `stale`, the workout is judged again. */
             can_count: boolean;
             /** @description Whether `recalculate` would judge it again. */
             can_recalculate: boolean;
