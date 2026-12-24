@@ -52,7 +52,7 @@ Uzupełniona 23.12 z odpowiedzi Dawida: testu technicznego nie było; Hevy Pro j
 | 018 | `advance`, `skip`, `count_anyway` w silniku (`briefs/018-advance.md`) | A | Opus | w toku; review: critical-reviewer (Fable) |
 | 016 | Tekst strony prywatności wg kontraktu + własny port testów przeglądarkowych | D/G | Opus | **scalone** 23.12, PR #17, `Review 2/3: APPROVED`, CI zielone na 28d97a6. Do sprawdzenia przez Dawida w aplikacji Hevy: ekran połączonych aplikacji. Sugestie na później: "can never change your settings" a preferencje przez propozycję; czas życia tokenu asystenta |
 | 017a | Konta, tokeny Hevy szyfrowane (AES-256-GCM), klient OAuth Hevy (prawdziwy + zastępczy), migracja 0003 | B/C | Opus | **scalone** 24.12, PR #18, `Review 2/3: APPROVED` (critical-reviewer), CI zielone na 59202f3 |
-| 017b | Sześć operacji sesji, zależność uwierzytelniająca, limit zapytań, webhook bez konta, przejście lokalne | C | Opus | PR #19, baza zmieniona na `main`; konflikt po scaleniu #18 (squash), autor wciąga `main`; potem `Review 1/3` u critical-reviewer (Fable) |
+| 017b | Sześć operacji sesji, zależność uwierzytelniająca, limit zapytań, webhook bez konta, przejście lokalne | C | Opus | PR #19, `Review 1/3: CHANGES REQUESTED` (critical-reviewer): zniekształcony `code` daje 500; test wymaganych ustawień nie może się wywrócić. Autor poprawia, potem runda 2 |
 | 010 | Odbiornik webhooka, migracja 0002 | C | Opus | **scalone** 23.12, PR #10, `Review 2/3: APPROVED` (critical-reviewer), CI zielone na 7e659f4 |
 
 `docs/CONVENTIONS.md` i `docs/DECISIONS.md` napisane przez CTO, commit lokalny na `main`.
@@ -96,6 +96,12 @@ Kontrakt jest scalony z tymi odpowiedziami. Zmiana po potwierdzeniu = PR zmiany 
 Do tego: pierwszej zmiany (utworzenie folderu i rutyn) nie da się cofnąć, co jest napięciem z zasadą 2 w `CLAUDE.md`; dopisanie wyjątku do zasady wymaga zgody Dawida.
 
 Do rozstrzygnięcia w regułach przed implementacją cofania: czy zapis cofnięcia przesuwa `opened_at` (sekcja 8.6) i wyjątek dla ponownego przeliczenia cofniętego treningu.
+
+## Lista kontrolna pierwszego wdrożenia i pierwszego prawdziwego logowania (z review #19)
+
+Railway: `X-Real-IP` jest ustawiany i nadpisywany, gdy klient przyśle własny; `BEHIND_PROXY=true`; `FORWARDED_ALLOW_IPS` nieustawione; jeden proces; logi bez parametrów adresu wywołania zwrotnego; `ENVIRONMENT` nigdy `local`; `TOKEN_ENCRYPTION_KEY` to 32 losowe bajty i ma kopię u Dawida.
+Hevy: czy `state` wraca przy `error=access_denied`; status i treść odrzuconej wymiany; dokładna zgodność redirect URI; czy Hevy ogranicza wymiany, które może wywołać atakujący (20/min na adres); podpis webhooka na prawdziwej dostawie.
+Po ekranie logowania w aplikacji: zachowanie historii przeglądarki dla adresu powrotu z kodem.
 
 ## Do zadań serwera (z review #18)
 
