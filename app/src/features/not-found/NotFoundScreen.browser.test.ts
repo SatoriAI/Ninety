@@ -6,8 +6,8 @@ test('an unknown address says so and leads home', async ({ page }) => {
   await page.goto('/no/such/page');
   await expect(page.getByRole('heading', { name: t('notFound.heading') })).toBeVisible();
   await page.getByRole('link', { name: t('notFound.homeLink') }).tap();
-  await expect(page.getByRole('heading', { name: t('health.heading') })).toBeVisible();
-  await expect(page).toHaveURL('/');
+  await expect(page.getByRole('heading', { name: t('signIn.heading') })).toBeVisible();
+  await expect(page).toHaveURL('/sign-in');
 });
 
 test('the list of routes is not served', async ({ page }) => {

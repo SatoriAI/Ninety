@@ -85,8 +85,9 @@ build-web: export EXPO_NO_TELEMETRY := 1
 build-web: $(APP_INSTALLED)
 	cd app && npm run build:web
 
-# The browser test answers for this address itself, so the build under test never needs a server.
-test-app: export EXPO_PUBLIC_API_URL := http://api.test
+# Empty, so the build under test calls the address it is served from: the API of this checkout, on a
+# Postgres database of its own.
+test-app: export EXPO_PUBLIC_API_URL :=
 test-app: $(APP_INSTALLED)
 	cd app && npm test
 	$(MAKE) build-web
