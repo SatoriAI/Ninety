@@ -61,8 +61,11 @@ def usable_access_token(
     sealer: TokenSealer,
     account_id: int,
     now: datetime,
+    *,
+    refused: SecretStr | None = None,
 ) -> SecretStr:
-    """Return the stored access token, refreshed first when it is about to expire.
+    """Return the stored access token, refreshed first when it is about to expire, or when it is the
+    one that Hevy has `refused`.
 
     Raises `NotConnected` when the user has to sign in again, what the sealer raises when the tokens
     do not open, what Hevy raises, and the errors of the database and its pool. Only the first says
@@ -71,14 +74,14 @@ def usable_access_token(
     Like signing in, it commits by itself: no transaction is open while Hevy answers."""
     with sessions.begin() as session:
         seen = read_tokens(session, sealer, account_id)
-    if seen.are_fresh(now):
+    if seen.are_fresh(now) and seen.tokens.access != refused:
         return seen.tokens.access
     with refreshing_alone(sessions, account_id) as turn:
         with sessions.begin() as session:
             # Again, because another caller may have refreshed them. With a lock, because a sign-in
             # that is about to commit is about to replace them.
             stored = read_tokens(session, sealer, account_id, for_update=True)
-        if stored.are_fresh(now):
+        if stored.are_fresh(now) and stored.tokens.access != refused:
             return stored.tokens.access
         if turn.had_to_wait and stored.ciphertext == seen.ciphertext:
             # That refresh failed, and Hevy may have spent the token all the same.

@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from pydantic import SecretStr
-from sqlalchemy import Engine, delete, event, func, select, text, update
+from sqlalchemy import event, func, select, text, update
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -61,15 +61,6 @@ class ScriptedHevy(HevyOAuthStub):
         if self._failure is not None:
             raise self._failure
         return RefreshedTokens(tokens(f"refreshed-{len(self.sent)}"), self._lifetime)
-
-
-@pytest.fixture
-def sessions(database: Engine) -> Iterator[sessionmaker[Session]]:
-    factory = session_factory(Settings())
-    yield factory
-    factory.kw["bind"].dispose()
-    with Session(database) as session, session.begin():
-        session.execute(delete(Account))
 
 
 def attach(session: Session, name: str, expires_at: datetime, user: str = "user-1") -> int:

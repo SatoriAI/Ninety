@@ -1,20 +1,18 @@
 """Asking Hevy for something with the access token of an account."""
 
+import logging
 from collections.abc import Callable
 from datetime import datetime
 
 from pydantic import SecretStr
 from sqlalchemy.orm import Session, sessionmaker
 
-from server.domain.accounts.hevy_access import (
-    mark_lost,
-    read_tokens,
-    refreshing_alone,
-    usable_access_token,
-)
+from server.domain.accounts.hevy_access import usable_access_token
 from server.domain.accounts.sealing import TokenSealer
-from server.hevy.errors import HevyAccessRefused, HevyUnavailable
+from server.hevy.errors import HevyAccessRefused, HevyError
 from server.hevy.oauth import HevyOAuth
+
+logger = logging.getLogger(__name__)
 
 
 def ask_hevy[Answer](
@@ -25,18 +23,19 @@ def ask_hevy[Answer](
     now: datetime,
     question: Callable[[SecretStr], Answer],
 ) -> Answer:
-    """Call `question` with a usable access token. Raises like `usable_access_token`, whichever of
-    the account's tokens it is that Hevy does not accept, and what the question raises otherwise."""
+    """Call `question` with a usable access token, and once more with a new one if Hevy refuses it.
+    So only for questions that change nothing. Raises like `usable_access_token`, and what the
+    question raises.
+
+    A refused access token never disconnects the account: Hevy does not document what it refuses one
+    for. Asking for a new one settles it, because only a refused refresh token does disconnect."""
     access = usable_access_token(sessions, hevy, sealer, account_id, now)
     try:
         return question(access)
     except HevyAccessRefused as refusal:
-        # A refresh that began meanwhile can be why. Its tokens are stored once it is over.
-        with refreshing_alone(sessions, account_id):
-            with sessions.begin() as session:
-                stored = read_tokens(session, sealer, account_id)
-            if stored.tokens.access == access:
-                mark_lost(sessions, account_id, stored, refusal, now)
-            with sessions.begin() as session:
-                read_tokens(session, sealer, account_id)  # Raises for a connection that is lost.
-    raise HevyUnavailable("The tokens were replaced while Hevy was answering")
+        logger.warning("Asking Hevy again with a new token: %s", refusal)
+    renewed = usable_access_token(sessions, hevy, sealer, account_id, now, refused=access)
+    try:
+        return question(renewed)
+    except HevyAccessRefused:
+        raise HevyError("Hevy refused a new access token with 401") from None

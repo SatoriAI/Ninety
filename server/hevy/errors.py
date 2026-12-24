@@ -6,7 +6,7 @@ class HevyError(Exception):
 
 
 class HevyAccessRefused(HevyError):
-    """Hevy does not accept the token it was sent. Only the user can change that, by signing in."""
+    """Hevy does not accept the token it was sent."""
 
 
 class HevyUnavailable(Exception):

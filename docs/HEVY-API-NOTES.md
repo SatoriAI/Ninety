@@ -68,7 +68,7 @@ From `openapi.json`, the authentication page and the rate limit page of develope
 - **Exercise templates** carry `equipment`, for example `barbell`, and `type`, for example `weight_reps`.
 - **User identity:** `GET /v1/user/info` returns the ID, names and units, and needs `read-profile`, which Ninety does not request. The user ID from the exchange is enough.
 - **429:** "Wait for the window to pass before retrying." When the window began is not said, so Ninety waits a whole one, 5 minutes.
-- **Not documented:** the answers to an expired, revoked or under-scoped access token (Ninety takes 401 as refused and nothing else), what a list answers when it is empty, and the answer to a page past the last one. To check on staging.
+- **Not documented:** the answers to an expired, revoked or under-scoped access token. Ninety takes a 401 as a reason to refresh and ask once more; a 401 on the new token is an error and disconnects nobody, because only a refused refresh token does. Also not documented: what a list answers when it is empty, and the answer to a page past the last one. To check on staging.
 
 ## Open questions
 
