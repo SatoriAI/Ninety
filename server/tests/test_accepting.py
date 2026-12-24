@@ -477,18 +477,18 @@ def test_what_a_full_account_refused_was_not_written(world: World) -> None:
     assert not any(entry.may_have_written for entry in world.results(proposal).values())
 
 
-@pytest.mark.parametrize("added", ["rep range", "second note"])
-def test_what_the_user_added_to_a_planned_set_or_exercise_is_told_and_replaced(
-    world: World, added: str
-) -> None:
+@pytest.mark.parametrize("changed", ["rep range", "second note", "title"])
+def test_the_smallest_change_of_the_user_is_told_and_kept(world: World, changed: str) -> None:
     world.with_program()
     squat = world.ours()["Squat"]
     first, *others = squat.exercises[0].sets
     change: dict[str, object] = {"sets": (first.model_copy(update={"rep_range": EIGHT}), *others)}
-    if added == "second note":
+    if changed == "second note":
         note = PinnedNote(content="Belt")
         change = {"pinned_notes": (*squat.exercises[0].pinned_notes, note)}
     theirs = squat.model_copy(update={"exercises": (squat.exercises[0].model_copy(update=change),)})
+    if changed == "title":
+        theirs = squat.model_copy(update={"title": "Leg day"})
     world.hevy.stored_routines[world.hevy.stored_routines.index(squat)] = theirs
     proposal = world.propose(Skip(SQUAT))
     world.accept(proposal)
