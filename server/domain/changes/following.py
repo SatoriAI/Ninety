@@ -17,9 +17,6 @@ from server.domain.proposals.calculating import changed_routines
 from server.domain.proposals.models import Proposal, ProposalTrack
 from server.domain.proposals.proposing import written_plans
 
-# They judge a workout by the plan it was done on.
-OF_A_WORKOUT = ("workout", "count_anyway")
-
 
 def follow(
     session: Session,
@@ -28,6 +25,7 @@ def follow(
     *,
     from_version: int,
     reopened: Collection[str] = (),
+    counted: int | None = None,
 ) -> None:
     """Calculate the pending proposals again for the program as it is now, in the transaction that
     moved it from `from_version`. What does not follow becomes stale by its version.
@@ -35,7 +33,7 @@ def follow(
     None of them touches a track that was changed, because a track has one pending proposal at most
     and it was the one accepted. `reopened` are the tracks whose routine was written, which moves
     nothing but their `opened_at`: a workout done before is stale then (section 8.6), and anything
-    else goes on."""
+    else goes on. `counted` is the workout that was, and one moves at most one lift (8.2)."""
     pending = session.scalars(
         select(Proposal).where(
             Proposal.account_id == account_id,
@@ -45,8 +43,8 @@ def follow(
     ).all()
     for proposal in pending:
         own = tracks_of(session, proposal)
-        judged_before = proposal.kind in OF_A_WORKOUT and own & set(reopened)
-        if not judged_before:
+        of_a_workout = proposal.workout_id is not None
+        if not (of_a_workout and (own & set(reopened) or proposal.workout_id == counted)):
             _calculate_again(session, proposal, own, current)
 
 

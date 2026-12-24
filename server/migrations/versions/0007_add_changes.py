@@ -11,6 +11,7 @@ depends_on = None
 
 
 def upgrade() -> None:
+    op.create_unique_constraint("proposal_with_account", "proposals", ["id", "account_id"])
     op.create_table(
         "changes",
         sa.Column("id", sa.BigInteger(), sa.Identity(always=False), nullable=False),
@@ -52,8 +53,24 @@ def upgrade() -> None:
             name="program_before_is_whole",
         ),
         sa.ForeignKeyConstraint(["account_id"], ["accounts.id"], ondelete="CASCADE"),
-        sa.ForeignKeyConstraint(["proposal_id"], ["proposals.id"], ondelete="CASCADE"),
-        sa.ForeignKeyConstraint(["undoes"], ["changes.id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(
+            ["proposal_id", "account_id"],
+            ["proposals.id", "proposals.account_id"],
+            name="proposal_of_the_account",
+            ondelete="CASCADE",
+        ),
+        sa.ForeignKeyConstraint(
+            ["undoes", "account_id"],
+            ["changes.id", "changes.account_id"],
+            name="undone_of_the_account",
+            ondelete="CASCADE",
+        ),
+        sa.ForeignKeyConstraint(
+            ["workout_id", "account_id"],
+            ["workouts.id", "workouts.account_id"],
+            name="workout_of_the_account",
+            ondelete="CASCADE",
+        ),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("id", "account_id"),
         sa.UniqueConstraint("proposal_id"),
@@ -117,3 +134,7 @@ def downgrade() -> None:
     op.drop_table("change_routines")
     op.drop_index("ix_changes_newest", table_name="changes")
     op.drop_table("changes")
+    op.drop_constraint("proposal_with_account", "proposals", type_="unique")
+    # Their routines name a change that is gone, and a later upgrade would refuse them. A program
+    # cannot be read without its routines, and no code from before this migration made one.
+    op.execute("DELETE FROM programs")

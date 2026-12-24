@@ -16,20 +16,20 @@ from ninety_engine.prefs import Plate, default_prefs
 from ninety_engine.state import ProgramState
 from ninety_engine.weights import Unit, Weight
 from pydantic import SecretStr
-from sqlalchemy import event, func, select, text, update
+from sqlalchemy import Engine, event, func, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
 from server.domain.accounts.hevy_access import NotConnected
-from server.domain.accounts.locking import AccountGone
+from server.domain.accounts.locking import AccountGone, lock_account
 from server.domain.accounts.models import Account
 from server.domain.accounts.removing import remove_account
 from server.domain.base import Base
-from server.domain.changes import accepting
 from server.domain.changes.accepting import NotAccepted, accept
 from server.domain.changes.finishing import finish_routine
 from server.domain.changes.listing import newest_changes
 from server.domain.changes.models import Actor, Change, ChangeRoutine
+from server.domain.changes.opening_anew import open_anew
 from server.domain.hevy_routines.connected import HevyAccount
 from server.domain.hevy_routines.gate import WriteGate, WriteRefused
 from server.domain.hevy_routines.models import HevyRoutine
@@ -45,10 +45,12 @@ from server.domain.proposals.deciding import reject
 from server.domain.proposals.models import Proposal
 from server.domain.proposals.proposing import propose
 from server.domain.settings.switches import Switches, replace_switches
+from server.domain.workouts.models import Workout
 from server.hevy.api import Routine, RoutineFolder
 from server.hevy.api_stub import HevyApiStub
 from server.hevy.errors import HevyError, HevyUnavailable
 from server.hevy.local_stub import own_exercises
+from server.tests.accounts import wait_for_a_blocked_query
 from server.tests.test_hevy_access import SEALER, ScriptedHevy, attach
 from server.tests.test_hevy_routines import USERS_FOLDER, USERS_ROUTINE, Died, ScriptedWrites
 
@@ -142,6 +144,15 @@ class World:
         assert len({one.title for one in ours}) == len(ours)
         return {one.title: one for one in ours}
 
+    def train(self, title: str) -> Routine:
+        """What a finished workout leaves in the routine: one set fewer than was planned."""
+        routine = self.ours()[title]
+        sets = routine.exercises[0].sets[:-1]
+        done = routine.exercises[0].model_copy(update={"sets": sets})
+        trained = routine.model_copy(update={"exercises": (done,)})
+        self.hevy.stored_routines[self.hevy.stored_routines.index(routine)] = trained
+        return trained
+
     def counted(self, model: type[Base]) -> int:
         rows = select(func.count()).select_from(model)
         with self.sessions() as session:
@@ -181,7 +192,8 @@ def test_accepting_a_program_creates_its_routines_and_records_the_change(world: 
         assert (row.change_id, row.hevy, row.written_at) == (entry.change_id, "written", world.now)
     change = world.change(proposal)
     assert (change.kind, change.applied_by, change.state_before) == ("program", "user", None)
-    assert change.result == world.proposal(proposal).result
+    calculated = world.proposal(proposal).result
+    assert change.result == calculated | {"state": world.program().state}
     # Once by the change, and once by each routine that was written.
     assert world.program().version == 5
     assert {track.opened_at for track in world.state().tracks} == {world.now}
@@ -284,8 +296,6 @@ def test_once_hevy_was_reached_the_change_stands_whatever_becomes_of_a_routine(
     entry = world.results(proposal)[PRESS]
     assert (entry.written_at, entry.created) == (None, None)
     assert entry.pending_since == (START if ended == PENDING else None)
-    # A lift whose routine is not in Hevy is open from the proposal on, not from a write.
-    assert world.state().track(PRESS).opened_at == START
 
 
 def test_a_free_account_without_room_gets_the_routines_that_fit_and_later_the_rest(
@@ -322,6 +332,128 @@ def test_accepting_again_writes_nothing_hevy_already_holds(world: World) -> None
     before = world.stored()
     assert world.accept(proposal) is None
     assert (world.writes.calls, world.stored()) == ([], before)
+
+
+def test_a_lift_is_opened_when_its_change_is_accepted_and_again_when_it_is_written(
+    world: World,
+) -> None:
+    world.with_program()
+    before = world.state()
+    proposal = world.propose(Skip(SQUAT))
+    world.now += MINUTE
+    world.writes.fail_at[0] = ("before", SILENT)
+    for _ in range(2):
+        world.accept(proposal)
+        assert world.state().track(SQUAT).opened_at == world.now
+        world.now += MINUTE
+    for lift in (PRESS, DEADLIFT, BENCH):
+        assert world.state().track(lift) == before.track(lift)
+
+
+def test_no_lift_is_opened_earlier_than_it_already_was(world: World) -> None:
+    state = world.with_program().state()
+    assert open_anew(state, [SQUAT], START - MINUTE) == state
+
+
+# Trying again
+
+WITHOUT_WARMUP = NewPreferences(replace(KG, warmup=False))
+
+
+@pytest.mark.parametrize("asked", [WITHOUT_WARMUP, Skip(SQUAT)], ids=["same note", "new note"])
+@pytest.mark.parametrize("arrived", [False, True], ids=["lost", "arrived"])
+def test_what_a_later_try_replaces_is_what_hevy_holds_then(
+    world: World, asked: Asked, arrived: bool
+) -> None:
+    world.with_program()
+    proposal = world.propose(asked)
+    for call in range(4):
+        world.writes.fail_at[call] = ("after" if arrived else "before", SILENT)
+    assert world.accept(proposal) is None
+    assert world.ended(proposal)[SQUAT] == PENDING
+    trained = world.train("Squat")
+    world.now += 16 * MINUTE
+    world.writes.fail_at.clear()
+    assert world.accept(proposal) is None
+    entry = world.results(proposal)[SQUAT]
+    assert (entry.hevy, entry.created, entry.differed) == ("written", False, True)
+    assert (entry.replaced, entry.read_at) == (trained.model_dump(mode="json"), world.now)
+
+
+def test_a_write_that_arrived_without_an_answer_keeps_what_it_replaced(world: World) -> None:
+    world.with_program()
+    trained = world.train("Squat")
+    proposal = world.propose(WITHOUT_WARMUP)
+    for call in range(4):
+        world.writes.fail_at[call] = ("after", SILENT)
+    world.accept(proposal)
+    read_at = world.now
+    world.now += MINUTE
+    assert world.accept(proposal) is None
+    assert world.writes.calls == ["update"] * 4
+    entry = world.results(proposal)[SQUAT]
+    assert (entry.replaced, entry.differed) == (trained.model_dump(mode="json"), True)
+    # When it arrived is not known, so the lift is open from when Ninety learned of it.
+    assert (entry.read_at, entry.written_at) == (read_at, world.now)
+    assert world.state().track(SQUAT).opened_at == world.now
+
+
+def test_a_routine_removed_before_a_later_try_is_created_and_replaced_nothing(
+    world: World,
+) -> None:
+    world.with_program()
+    proposal = world.propose(Skip(SQUAT))
+    world.writes.fail_at[0] = ("before", SILENT)
+    world.accept(proposal)
+    world.hevy.stored_routines.remove(world.ours()["Squat"])
+    assert world.accept(proposal) is None
+    [entry] = world.results(proposal).values()
+    assert (entry.replaced, entry.created, entry.differed) == (None, True, False)
+
+
+def test_what_ninety_never_finished_writing_does_not_differ_from_what_it_wrote(
+    world: World,
+) -> None:
+    program = world.propose(DEMO)
+    world.writes.fail_at[2] = ("before", SILENT)
+    world.accept(program)
+    heavier = world.propose(NewTrainingMax(PRESS, Weight(50, Unit.KG)))
+    assert world.accept(heavier) is None
+    [entry] = world.results(heavier).values()
+    assert (entry.created, entry.differed) == (True, False)
+    assert entry.replaced is not None
+    assert entry.replaced["title"].startswith("Overhead press (Ninety ")
+
+
+def test_every_try_is_noted_and_the_first_one_that_stayed_pending_counts(world: World) -> None:
+    world.with_program()
+    proposal = world.propose(Skip(SQUAT))
+    world.writes.fail_at = {0: ("before", SILENT), 1: ("before", SILENT)}
+    first = world.now
+    for _ in range(2):
+        world.accept(proposal)
+        [entry] = world.results(proposal).values()
+        assert (entry.pending_since, entry.tried_at) == (first, world.now)
+        world.now += MINUTE
+
+
+def test_a_routine_is_taken_hold_of_under_the_lock_of_the_account(
+    world: World, database: Engine
+) -> None:
+    world.with_program()
+    proposal = world.propose(Skip(SQUAT))
+    world.writes.fail_at[0] = ("before", SILENT)
+    world.accept(proposal)
+    change_id, first = world.change(proposal).id, world.now
+    world.now += MINUTE
+    with ThreadPoolExecutor(1) as threads:
+        with world.sessions.begin() as session:
+            lock_account(session, world.account)
+            trying = threads.submit(finish_routine, world.gate, change_id, SQUAT, world.clock)
+            wait_for_a_blocked_query(database)
+            assert world.results(proposal)[SQUAT].tried_at == first
+        trying.result(30)
+    assert world.ended(proposal) == {SQUAT: WRITTEN}
 
 
 # Where it can stop
@@ -401,7 +533,8 @@ def test_wherever_a_new_program_stops_accepting_again_finishes_it(
         assert sorted(world.ours()) == ["Bench press", "Deadlift", "Overhead press", "Squat"]
         assert [folder.title for folder in world.hevy.folders] == ["Ninety", "Mine"]
         assert world.ended(proposal) == dict.fromkeys(LIFTS, WRITTEN)
-        assert all(entry.created for entry in world.results(proposal).values())
+        for entry in world.results(proposal).values():
+            assert (entry.created, entry.differed, entry.replaced) == (True, False, None)
 
     stop_everywhere(make, finished)
 
@@ -413,13 +546,7 @@ def test_wherever_a_change_stops_accepting_again_finishes_it_and_keeps_what_was_
 
     def make() -> tuple[World, int]:
         world = new_world().with_program()
-        squat = world.ours()["Squat"]
-        # What a finished workout leaves.
-        sets = squat.exercises[0].sets[:-1]
-        done = squat.exercises[0].model_copy(update={"sets": sets})
-        lifted = squat.model_copy(update={"exercises": (done,)})
-        world.hevy.stored_routines[world.hevy.stored_routines.index(squat)] = lifted
-        held[world.account] = lifted
+        held[world.account] = world.train("Squat")
         return world, world.propose(Skip(SQUAT))
 
     def finished(world: World, proposal: int) -> None:
@@ -613,6 +740,19 @@ def test_an_assistant_accepts_only_while_the_user_lets_it(world: World) -> None:
     assert world.accept(proposal, "assistant") is NotAccepted.MCP_WRITES_OFF
 
 
+def test_what_an_assistant_was_let_to_accept_is_written_to_the_end(world: World) -> None:
+    def switch(on: bool) -> None:
+        with world.sessions.begin() as session:
+            replace_switches(session, world.account, Switches(mcp_writes=on))
+
+    switch(True)
+    proposal = world.propose(DEMO)
+    world.writes.meanwhile = lambda _: switch(False)
+    assert world.accept(proposal, "assistant") is None
+    assert world.ended(proposal) == dict.fromkeys(LIFTS, WRITTEN)
+    assert world.accept(proposal, "assistant") is NotAccepted.MCP_WRITES_OFF
+
+
 def test_a_proposal_of_somebody_else_is_not_there(
     world: World, sessions: sessionmaker[Session]
 ) -> None:
@@ -687,39 +827,32 @@ def test_a_late_write_reopens_the_lift_and_what_was_proposed_for_it_goes_on(worl
     assert world.accept(heavier) is None
 
 
-def test_a_late_write_ends_a_proposal_from_a_workout_done_before_it(world: World) -> None:
+def test_a_late_write_leaves_the_preferences_that_were_proposed(world: World) -> None:
     world.with_program()
     skipped = world.propose(Skip(SQUAT))
     world.writes.fail_at[0] = ("before", SILENT)
     world.accept(skipped)
-    judged = world.propose(Skip(SQUAT))
-    with world.sessions.begin() as session:
-        values = {"kind": "workout", "origin": "workout", "workout_id": 1}
-        session.execute(update(Proposal).where(Proposal.id == judged).values(**values))
-    world.now += MINUTE
+    without = world.propose(WITHOUT_WARMUP)
     assert world.accept(skipped) is None
-    assert world.accept(judged) is NotAccepted.STALE
+    assert world.accept(without) is None
+    assert world.program().preferences["warmup"] is False
 
 
-def test_waiting_workouts_are_judged_before_a_manual_change_and_can_overtake_it(
-    world: World, monkeypatch: pytest.MonkeyPatch
+def test_what_waits_for_somebody_else_is_left_alone(
+    world: World, sessions: sessionmaker[Session]
 ) -> None:
+    other = World(sessions, "user-2").with_program()
+    waiting = other.propose(NewTrainingMax(BENCH, Weight(90, Unit.KG)))
     world.with_program()
-    judged: list[int] = []
+    assert world.program().version == other.program().version
 
-    def judge(session: Session, account_id: int) -> None:
-        judged.append(account_id)
-        session.execute(update(Program).values(version=Program.version + 1))
+    def stored() -> dict[str, object]:
+        row = other.proposal(waiting)
+        return {column.name: getattr(row, column.name) for column in Proposal.__table__.columns}
 
-    monkeypatch.setattr(accepting, "judge_waiting_workouts", judge)
-    assert world.accept(world.propose(Skip(SQUAT))) is None
-    assert judged == []
-    heavier = world.propose(NewTrainingMax(BENCH, Weight(90, Unit.KG)))
-    version = world.program().version
-    assert world.accept(heavier) is NotAccepted.STALE
-    assert judged == [world.account]
-    # What judging moved stays, and nothing of the proposal.
-    assert (world.program().version, world.counted(Change)) == (version + 1, 2)
+    before = stored()
+    world.accept(world.propose(Skip(SQUAT)))
+    assert stored() == before
 
 
 def test_a_new_program_starts_now_and_a_change_of_it_does_not(world: World) -> None:
@@ -788,12 +921,31 @@ def test_only_the_newest_change_that_is_not_the_first_can_be_undone(world: World
             "UPDATE change_routines SET read_at = NULL, differed = NULL, replaced = NULL",
         ),
         ("owed_by_a_change", "UPDATE program_routines SET change_id = 0"),
+        (
+            "proposal_of_the_account",
+            "UPDATE changes SET proposal_id = (SELECT max(id) FROM proposals) WHERE kind = 'skip'",
+        ),
+        (
+            "undone_of_the_account",
+            "UPDATE changes SET kind = 'undo', proposal_id = NULL,"
+            " undoes = (SELECT max(id) FROM changes) WHERE kind = 'skip'",
+        ),
+        (
+            "workout_of_the_account",
+            "UPDATE changes SET workout_id = (SELECT max(id) FROM workouts)",
+        ),
     ],
 )
 def test_the_database_refuses_what_no_code_path_should_write(
-    world: World, constraint: str, statement: str
+    world: World, sessions: sessionmaker[Session], constraint: str, statement: str
 ) -> None:
     world.with_program()
     world.accept(world.propose(Skip(SQUAT)))
+    # What is newest belongs to somebody else.
+    other = World(sessions, "user-2").with_program()
+    other.propose(Skip(BENCH))
+    with sessions.begin() as session:
+        theirs = {"account_id": other.account, "source": "hevy", "hevy_id": "w", "status": "failed"}
+        session.add(Workout(**theirs, verdicts=[], attempts=0))
     with world.sessions() as session, pytest.raises(IntegrityError, match=constraint):
         session.execute(text(statement))

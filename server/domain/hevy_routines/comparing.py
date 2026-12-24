@@ -5,8 +5,9 @@ from ninety_engine.program import ProgramDefinition
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from server.domain.hevy_routines.creating import title_with_code
 from server.domain.hevy_routines.describing import describe, name_of
-from server.domain.hevy_routines.models import HevyExercise
+from server.domain.hevy_routines.models import HevyExercise, HevyRoutine
 from server.hevy.api import Routine
 from server.hevy.contents import RoutineContent
 
@@ -23,10 +24,15 @@ def holds_plan(
     definition: ProgramDefinition,
     plan: RoutinePlan,
 ) -> bool:
+    """Under its title or the one with the code, which Ninety gives a routine until it is named."""
     known = session.scalars(select(HevyExercise).where(HevyExercise.account_id == account_id))
     templates = {row.lift: row.template_id for row in known}
-    content = describe(plan, name_of(definition, plan), "0", templates)
-    return essence(routine) == wanted(content)
+    name = name_of(definition, plan)
+    titles = [name]
+    if row := session.get(HevyRoutine, (account_id, plan.session)):
+        titles.append(title_with_code(name, row.code))
+    held = essence(routine)
+    return any(held == wanted(describe(plan, title, "0", templates)) for title in titles)
 
 
 def essence(routine: Routine) -> object:

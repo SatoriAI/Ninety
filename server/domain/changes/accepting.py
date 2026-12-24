@@ -2,9 +2,12 @@
 
 import logging
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import datetime
 from enum import Enum
 
+from ninety_engine.codec import from_json, to_json
+from ninety_engine.plans import Advance
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
@@ -13,7 +16,7 @@ from server.domain.accounts.hevy_access import NotConnected
 from server.domain.changes.finishing import finish_change
 from server.domain.changes.following import follow
 from server.domain.changes.models import Actor, Change, ChangeRoutine
-from server.domain.changes.waiting_workouts import judge_waiting_workouts
+from server.domain.changes.opening_anew import open_anew, tracks_planned
 from server.domain.hevy_routines.gate import WriteGate
 from server.domain.programs.models import Program, ProgramRoutine
 from server.domain.programs.reading import CurrentProgram, read_current_program
@@ -102,15 +105,12 @@ def apply(
     proposal = look_up(session, account_id, proposal_id, applied_by, now)
     if isinstance(proposal, NotAccepted):
         return proposal
-    if proposal.status == "pending" and proposal.kind in ("training_max", "preferences"):
-        judge_waiting_workouts(session, account_id)
     if not decide(session, proposal, "applied", now):
-        if proposal.status == "stale":
-            return NotAccepted.STALE
         return session.scalars(select(Change.id).where(Change.proposal_id == proposal_id)).one()
     before = read_current_program(session, account_id)
-    after = move_program(session, proposal, now)
-    sessions = [routine["session"] for routine in proposal.result["plans"]]
+    result = opened_by_accepting(proposal, now)
+    after = move_program(session, proposal, result, now)
+    sessions = [str(routine.session) for routine in result.plans]
     change = Change(
         account_id=account_id,
         kind=proposal.kind,
@@ -123,7 +123,7 @@ def apply(
         demo_before=before and before.demo,
         # Read again: a write that was still going on when it was proposed can have ended since.
         routines_before=written_plans(session, account_id, set(sessions)),
-        result=proposal.result,
+        result=to_json(result),
         preferences_after=proposal.preferences_after,
         demo_after=proposal.demo_after,
     )
@@ -131,13 +131,23 @@ def apply(
     session.flush()
     owe_routines(session, change, sessions, now)
     if before is not None:
-        follow(session, account_id, after, from_version=before.version)
+        moved_from, counted = before.version, proposal.workout_id
+        follow(session, account_id, after, from_version=moved_from, counted=counted)
     return change.id
 
 
-def move_program(session: Session, proposal: Proposal, now: datetime) -> CurrentProgram:
+def opened_by_accepting(proposal: Proposal, now: datetime) -> Advance:
+    """`decide` holds the workouts that waited for these tracks as `stale`. This is what makes them
+    stale to the engine as well."""
+    result = from_json(Advance, proposal.result)
+    return replace(result, state=open_anew(result.state, tracks_planned(result.plans), now))
+
+
+def move_program(
+    session: Session, proposal: Proposal, result: Advance, now: datetime
+) -> CurrentProgram:
     values = {
-        "state": proposal.result["state"],
+        "state": to_json(result.state),
         "preferences": proposal.preferences_after,
         "demo": proposal.demo_after,
     }

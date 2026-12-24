@@ -18,6 +18,8 @@ from sqlalchemy.orm import Mapped, mapped_column
 from server.domain.accounts.models import OwnedByAccount
 from server.domain.base import Base
 from server.domain.programs.models import KNOWN_FAILURES, HevyWrite, RoutineFailure
+from server.domain.proposals.models import Proposal
+from server.domain.workouts.models import Workout
 
 type ChangeKind = Literal[
     "workout", "count_anyway", "skip", "training_max", "preferences", "program", "undo"
@@ -46,6 +48,25 @@ class Change(OwnedByAccount, Base):
         CheckConstraint(
             "state_before IS NOT NULL OR kind = 'program'", name="only_a_program_comes_first"
         ),
+        # The account beside the ID, so that a change can only name what is its own account's.
+        ForeignKeyConstraint(
+            ["proposal_id", "account_id"],
+            [Proposal.id, Proposal.account_id],
+            name="proposal_of_the_account",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["workout_id", "account_id"],
+            [Workout.id, Workout.account_id],
+            name="workout_of_the_account",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["undoes", "account_id"],
+            ["changes.id", "changes.account_id"],
+            name="undone_of_the_account",
+            ondelete="CASCADE",
+        ),
         # What the rows that belong to a change reference, so that none names another account's.
         UniqueConstraint("id", "account_id"),
         Index("ix_changes_newest", "account_id", "id"),
@@ -57,14 +78,10 @@ class Change(OwnedByAccount, Base):
     applied_by: Mapped[Actor] = mapped_column(String)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     # Unique: a proposal is accepted once.
-    proposal_id: Mapped[int | None] = mapped_column(
-        ForeignKey("proposals.id", ondelete="CASCADE"), unique=True
-    )
+    proposal_id: Mapped[int | None] = mapped_column(BigInteger, unique=True)
     workout_id: Mapped[int | None] = mapped_column(BigInteger)
     # Unique: a change is undone once.
-    undoes: Mapped[int | None] = mapped_column(
-        ForeignKey("changes.id", ondelete="CASCADE"), unique=True
-    )
+    undoes: Mapped[int | None] = mapped_column(BigInteger, unique=True)
     # As in `proposals`, and for the program that an undo puts back.
     state_before: Mapped[Any | None] = mapped_column(JSONB(none_as_null=True))
     preferences_before: Mapped[Any | None] = mapped_column(JSONB(none_as_null=True))
@@ -108,11 +125,11 @@ class ChangeRoutine(OwnedByAccount, Base):
     failure: Mapped[RoutineFailure | None] = mapped_column(String)
     # The server stops trying 24 hours after it.
     pending_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    # When Hevy was last asked to take it.
+    # When a write was last begun.
     tried_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     written_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created: Mapped[bool | None]
-    # The whole routine as Hevy held it immediately before the write, which replaces all of it: a
+    # The whole routine as Hevy held it before the last write was sent, which replaces all of it: a
     # `Routine` of `server/hevy/api.py`, as it writes itself. Null when there was none.
     replaced: Mapped[Any | None] = mapped_column(JSONB(none_as_null=True))
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

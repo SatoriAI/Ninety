@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from server.domain.accounts.locking import lock_account
 from server.domain.changes.following import follow
 from server.domain.changes.models import Change, ChangeRoutine
+from server.domain.changes.opening_anew import open_anew, tracks_planned
 from server.domain.hevy_routines.comparing import holds_plan
 from server.domain.hevy_routines.gate import WriteGate
 from server.domain.hevy_routines.writing import RoutineResult, write_routine
@@ -93,24 +94,22 @@ def begin(
 def keep_replaced(session: Session, owed: OwedRoutine, held: Routine | None, now: datetime) -> None:
     """Record what the write is about to replace.
 
-    An earlier try of this change can have reached Hevy without our knowing. Then Hevy holds what
-    this change wrote, and what it replaced is what was read before that try."""
+    Each reading is stored right before a write is sent. When an earlier try has read and Hevy now
+    holds the whole plan, nothing is left to replace, whoever brought it there, and the reading
+    before that stays. Anything less is replaced now, whatever the earlier try may have done."""
+
+    def holds(plan: RoutinePlan) -> bool:
+        return held is not None and holds_plan(
+            session, owed.account_id, held, owed.definition, plan
+        )
+
     entry = session.get_one(ChangeRoutine, (owed.change_id, owed.session))
-    if entry.read_at is not None and held is not None and has_note_of(held, owed.plan):
+    if entry.read_at is not None and holds(owed.plan):
         return
     # Of a routine that is gone, or never was, nothing differed: `created` says that.
-    differed = (
-        held is not None
-        and owed.last_written is not None
-        and not holds_plan(session, owed.account_id, held, owed.definition, owed.last_written)
-    )
+    differed = held is not None and owed.last_written is not None and not holds(owed.last_written)
     entry.replaced = held and held.model_dump(mode="json")
     entry.read_at, entry.differed = now, differed
-
-
-def has_note_of(held: Routine, plan: RoutinePlan) -> bool:
-    notes = [[note.content for note in exercise.pinned_notes] for exercise in held.exercises]
-    return notes == [["\n".join(exercise.note)] for exercise in plan.exercises]
 
 
 def end(session: Session, owed: OwedRoutine, result: RoutineResult, now: datetime) -> None:
@@ -142,16 +141,8 @@ def reopen(session: Session, owed: OwedRoutine, written_at: datetime) -> None:
     """A workout started before the routine was written used the old numbers (section 8.6)."""
     current = read_current_program(session, owed.account_id)
     assert current is not None
-    tracks = {exercise.track for exercise in owed.plan.exercises}
-    state = replace(
-        current.state,
-        tracks=tuple(
-            replace(track, opened_at=max(track.opened_at, written_at))
-            if track.track in tracks
-            else track
-            for track in current.state.tracks
-        ),
-    )
+    tracks = tracks_planned([owed.plan])
+    state = open_anew(current.state, tracks, written_at)
     program = session.get_one(Program, owed.account_id)
     program.state, program.version = to_json(state), program.version + 1
     session.flush()

@@ -60,6 +60,8 @@ class Proposal(OwnedByAccount, Base):
         ),
         # What the tracks of a proposal reference, to follow its status.
         UniqueConstraint("id", "account_id", "status"),
+        # What a change references.
+        UniqueConstraint("id", "account_id", name="proposal_with_account"),
         # The account beside the ID, so that a proposal can only name a workout of its own.
         ForeignKeyConstraint(
             ["workout_id", "account_id"],
