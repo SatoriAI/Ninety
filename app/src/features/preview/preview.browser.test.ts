@@ -338,6 +338,21 @@ test('another unit and week while the samples are on their way give the samples 
   await expect(trainingMax(page, 'Squat', 'lb')).toHaveValue('240');
 });
 
+test('another week while a plan is on its way gives the plan of that week', async ({ page }) => {
+  const { promise: held, resolve: release } = Promise.withResolvers<void>();
+  await page.route(PREVIEW, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await open(page);
+  await enterTrainingMaxes(page, '95');
+  await submit(page);
+  await choose(page, t('preview.weekLabel'), 'Week 2');
+  release();
+  await expect(plan(page)).toHaveCount(4);
+  await expect(page.getByRole('heading', { name: 'Squat, week 2' })).toBeVisible();
+});
+
 test('the samples are offered on the first screen, before every choice', async ({ page }) => {
   await open(page);
   const samples = button(page, t('preview.useSamples'));
