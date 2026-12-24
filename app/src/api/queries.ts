@@ -1,12 +1,21 @@
-import { queryOptions } from '@tanstack/react-query';
+import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query';
 
 import { api } from './client';
+import { hasCode } from './errors';
+import type { components } from './schema';
 import { unwrap } from './unwrap';
+
+export type ProposalStatus = components['schemas']['ProposalStatus'];
 
 export const keys = {
   health: ['health'],
   programs: ['programs'],
   session: ['session'],
+  program: ['program'],
+  proposals: ['proposals'],
+  proposalLists: ['proposals', 'list'],
+  proposalList: (status: ProposalStatus | null) => ['proposals', 'list', status],
+  proposal: (id: string) => ['proposals', 'one', id],
 } as const;
 
 export function healthQuery() {
@@ -27,5 +36,44 @@ export function sessionQuery() {
   return queryOptions({
     queryKey: keys.session,
     queryFn: ({ signal }) => unwrap(api.GET('/api/v1/session', { signal })),
+  });
+}
+
+/** The program of the account; null before it has one. */
+export function programQuery() {
+  return queryOptions({
+    queryKey: keys.program,
+    queryFn: async ({ signal }) => {
+      try {
+        return await unwrap(api.GET('/api/v1/program', { signal }));
+      } catch (error) {
+        if (hasCode(error, 'no_program')) return null;
+        throw error;
+      }
+    },
+  });
+}
+
+/** Proposals, newest first, page by page; `null` is every status. */
+export function proposalsQuery(status: ProposalStatus | null) {
+  return infiniteQueryOptions({
+    queryKey: keys.proposalList(status),
+    queryFn: ({ signal, pageParam }) => {
+      const query = { status, cursor: pageParam };
+      return unwrap(api.GET('/api/v1/proposals', { params: { query }, signal }));
+    },
+    initialPageParam: null as string | null,
+    getNextPageParam: ({ next_cursor }) => next_cursor,
+    select: ({ pages }) => pages.flatMap(({ items }) => items),
+  });
+}
+
+export function proposalQuery(id: string) {
+  return queryOptions({
+    queryKey: keys.proposal(id),
+    queryFn: ({ signal }) => {
+      const params = { path: { proposal_id: id } };
+      return unwrap(api.GET('/api/v1/proposals/{proposal_id}', { params, signal }));
+    },
   });
 }

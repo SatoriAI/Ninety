@@ -4,10 +4,17 @@ import { api } from '@/api/client';
 import { deleteSession, SIGN_OUT_TIMEOUT_MS } from '@/api/deleteSession';
 import { endSession } from '@/api/session';
 import { ensureOk, unwrap } from '@/api/unwrap';
+import { forgetDraft } from '@/features/preview/keptDraft';
+
+/** The numbers typed here go as well: the next person in this tab must not find them. */
+function leave(): void {
+  forgetDraft();
+  endSession();
+}
 
 /** Taking the token out of this browser needs no server, so it happens whatever that answers. */
 export function useSignOut() {
-  return useMutation({ mutationFn: deleteSession, onSettled: endSession });
+  return useMutation({ mutationFn: deleteSession, onSettled: leave });
 }
 
 /** Every session may have ended or not: neither the request nor the question after it was answered. */
@@ -41,5 +48,5 @@ async function readSession(): Promise<void> {
 
 /** Ends sessions at the server, so when that fails the person stays signed in and can try again. */
 export function useSignOutEverywhere() {
-  return useMutation({ mutationFn: endEverySession, onSuccess: endSession });
+  return useMutation({ mutationFn: endEverySession, onSuccess: leave });
 }

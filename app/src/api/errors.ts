@@ -2,6 +2,7 @@ import type { Translate } from '@/i18n/t';
 
 import type { components } from './schema';
 
+type ErrorCode = components['schemas']['ErrorCode'];
 type ErrorBody = components['schemas']['ErrorBody'];
 
 export class ApiError extends Error {
@@ -37,6 +38,10 @@ function isErrorBody(body: unknown): body is ErrorBody {
     typeof body.fields === 'object' &&
     body.fields !== null
   );
+}
+
+export function hasCode(error: unknown, code: ErrorCode): boolean {
+  return error instanceof ApiError && (error.body?.codes.includes(code) ?? false);
 }
 
 export function errText(error: unknown, t: Translate): string {
