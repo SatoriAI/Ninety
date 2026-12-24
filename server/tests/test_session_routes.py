@@ -1,5 +1,6 @@
 """The six session operations over HTTP, signed in through the stand-in for Hevy."""
 
+import json
 import logging
 from base64 import urlsafe_b64encode
 from collections.abc import Iterator
@@ -18,6 +19,7 @@ from pydantic import SecretStr
 from sqlalchemy import Engine, delete, select, update
 from sqlalchemy.orm import Session
 
+from server.api import rate_limit
 from server.api.app import create_app
 from server.api.deps import AccountRowsDep
 from server.api.rate_limit import REQUESTS_PER_WINDOW
@@ -219,6 +221,29 @@ def test_a_replayed_an_expired_and_a_made_up_code_are_answered_alike(
     assert len({answer.text for answer in answers}) == 1
 
 
+def test_a_value_that_is_not_valid_unicode_is_wrong_like_any_other(
+    client: TestClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    code = code_for(client)
+    for values, expected in (
+        ({"code": "\ud800", "verifier": VERIFIER}, (409, ["sign_in_expired"])),
+        ({"code": code, "verifier": "\ud800"}, (422, ["invalid_request"])),
+    ):
+        # Written here, because the test client cannot encode the value. This spells it `\\ud800`.
+        body = json.dumps(values | {"delivery": "token"})
+        headers = {"content-type": "application/json"}
+        response = client.post("/api/v1/session", content=body, headers=headers)
+        assert refusal(response) == expected
+    returned = client.get(f"{CALLBACK}?state=%ED%A0%80&code=%ED%A0%80")
+    assert returned.headers["location"] == f"{RETURN}error=sign_in_expired"
+    for token in (b"\xed\xa0\x80", b"\xff"):
+        sent = [(b"authorization", b"Bearer " + token)]
+        response = client.get("/api/v1/session", headers=sent)
+        assert refusal(response) == (401, ["unauthorized"])
+    assert "Unhandled exception" not in caplog.text
+    assert create(client, code).status_code == 201
+
+
 @pytest.mark.parametrize(
     ("path", "body", "field"),
     [
@@ -268,8 +293,9 @@ def test_no_hevy_token_or_secret_value_reaches_a_response_or_a_log(
 
 
 @pytest.mark.parametrize("name", ["Dockerfile", "Makefile"])
-def test_the_server_is_never_started_with_an_access_log(name: str) -> None:
-    """It would print the query of the callback: Hevy's code and `state`."""
+def test_the_server_never_starts_with_an_access_log_or_with_proxy_headers(name: str) -> None:
+    """The log would print the query of the callback: Hevy's code and `state`. The headers would
+    replace the address of a client with one it made up."""
     starts = [
         line
         for line in (REPOSITORY_ROOT / name).read_text().splitlines()
@@ -277,6 +303,7 @@ def test_the_server_is_never_started_with_an_access_log(name: str) -> None:
     ]
     assert len(starts) == 1
     assert "--no-access-log" in starts[0]
+    assert "--no-proxy-headers" in starts[0]
 
 
 @pytest.mark.parametrize("header", [None, "Bearer", "Bearer made-up", "Basic made-up", "Bearer é"])
@@ -338,6 +365,18 @@ def test_an_assistant_reads_the_session_and_cannot_sign_out_everywhere(
     assert client.get("/api/v1/session", headers=bearer(token)).status_code == 200
 
 
+def test_an_assistant_can_end_its_own_token_and_no_other(
+    client: TestClient, database: Engine
+) -> None:
+    token = sign_in(client)
+    with Session(database) as session, session.begin():
+        session.execute(update(AccountSession).values(kind="assistant"))
+    other = sign_in(client)
+    assert client.delete("/api/v1/session", headers=bearer(token)).status_code == 204
+    assert client.get("/api/v1/session", headers=bearer(token)).status_code == 401
+    assert client.get("/api/v1/session", headers=bearer(other)).status_code == 200
+
+
 def test_somebody_elses_row_is_a_404(app: FastAPI, client: TestClient, database: Engine) -> None:
     @app.get("/rows/{row_id}")
     def read_row(rows: AccountRowsDep, row_id: int) -> int:
@@ -390,6 +429,11 @@ def test_a_forwarded_address_is_not_believed_without_the_setting(client: TestCli
         ("192.0.2.1", "192.0.2.2", False),
         ("2001:db8:1:1::1", "2001:db8:1:1:ffff::2", True),
         ("2001:db8:1:1::1", "2001:db8:1:2::1", False),
+        ("::ffff:192.0.2.1", "192.0.2.1", True),
+        ("::ffff:192.0.2.1", "::ffff:192.0.2.2", False),
+        # Not addresses, so both are counted by the socket.
+        ("made-up-1", "made-up-2", True),
+        ("2001:db8:1:1::1%" + "a" * 40, "2001:db8:1:2::1%" + "a" * 40, True),
     ],
 )
 def test_behind_a_proxy_each_client_has_a_limit_of_its_own(
@@ -404,11 +448,25 @@ def test_behind_a_proxy_each_client_has_a_limit_of_its_own(
     assert (other.status_code == 429) == shared
 
 
+def test_the_limiter_forgets_the_oldest_address_beyond_its_maximum(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(rate_limit, "MAX_TRACKED", 2)
+    limiter = rate_limit.RateLimiter()
+    asked = dict.fromkeys(("first", "second", "third"), 0)
+    for address in asked:
+        while limiter.allow("operation", address):
+            asked[address] += 1
+    assert set(asked.values()) == {REQUESTS_PER_WINDOW}
+    assert not limiter.allow("operation", "third")
+    assert limiter.allow("operation", "first")
+
+
 def test_with_a_client_id_the_browser_goes_to_hevy_and_the_stand_in_is_gone(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(oauth, "connect", lambda: pytest.fail("Hevy must not be asked"))
-    monkeypatch.setenv("PUBLIC_URL", "https://ninety.test")
+    monkeypatch.setenv("PUBLIC_URL", "http://localhost:9999")
     monkeypatch.setenv("HEVY_CLIENT_ID", "client-1")
     monkeypatch.setenv("HEVY_CLIENT_SECRET", "made-up-secret")
     app = create_app()
@@ -416,7 +474,7 @@ def test_with_a_client_id_the_browser_goes_to_hevy_and_the_stand_in_is_gone(
     address = start(client)
     assert address.startswith("https://hevy.com/oauth/authorize?")
     query = parse_qs(urlsplit(address).query)
-    assert query["redirect_uri"] == [f"https://ninety.test{CALLBACK}"]
+    assert query["redirect_uri"] == [f"http://localhost:9999{CALLBACK}"]
     # A mounted path would answer 405 to a method it does not have.
     assert client.post(hevy_stub.CONSENT_PATH).status_code == 404
     # Mounted by mistake, it still refuses.

@@ -1,11 +1,13 @@
 import os
+import re
 from base64 import b64decode, b64encode
 from pathlib import Path
 from typing import Literal, Self
-from urllib.parse import urlsplit
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy import make_url
+from sqlalchemy.exc import ArgumentError
 
 REPOSITORY_ROOT = Path(__file__).parents[2]
 REQUIRED_OUTSIDE_LOCAL = (
@@ -16,6 +18,13 @@ REQUIRED_OUTSIDE_LOCAL = (
     "token_encryption_key",
 )
 TOKEN_KEY_BYTES = 32
+LOOPBACK_HOSTS = ("localhost", "127.0.0.1", "[::1]")
+# The last one is the database service of `docker-compose.yaml`.
+LOCAL_DATABASE_HOSTS = ("localhost", "127.0.0.1", "::1", "db")
+LABEL = "[a-z0-9]([a-z0-9-]*[a-z0-9])?"
+ORIGIN = re.compile(
+    rf"(?P<scheme>https?)://(?P<host>{LABEL}(\.{LABEL})*|\[::1\])(:(?P<port>[0-9]{{1,5}}))?/?"
+)
 
 
 def new_token_key() -> SecretStr:
@@ -53,16 +62,11 @@ class Settings(BaseSettings):
     @field_validator("public_url")
     @classmethod
     def refuse_anything_but_an_origin(cls, url: str) -> str:
-        parts = urlsplit(url)
-        origin = f"{parts.scheme}://{parts.netloc}"
-        if (
-            parts.scheme not in ("http", "https")
-            or not parts.hostname
-            or "@" in parts.netloc
-            or url.removesuffix("/") != origin
-        ):
+        # Spelled out and not parsed: a parser accepts hosts that a browser reads in another way.
+        origin = ORIGIN.fullmatch(url.lower())
+        if origin is None or int(origin["port"] or 443) not in range(1, 65536):
             raise ValueError("PUBLIC_URL must be a scheme and a host, such as https://example.com")
-        return origin
+        return origin[0].removesuffix("/")
 
     @field_validator("token_encryption_key")
     @classmethod
@@ -78,6 +82,7 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def refuse_missing_secrets(self) -> Self:
         if self.environment == "local":
+            self._refuse_a_deployment_that_says_it_is_local()
             if self.hevy_client_id and self.hevy_client_secret is None:
                 raise ValueError("HEVY_CLIENT_ID needs HEVY_CLIENT_SECRET")
             return self
@@ -91,6 +96,27 @@ class Settings(BaseSettings):
         if not self.public_url.startswith("https://"):
             raise ValueError("PUBLIC_URL must use https when ENVIRONMENT is not local")
         return self
+
+    def _refuse_a_deployment_that_says_it_is_local(self) -> None:
+        """A local run lets anybody sign in as anybody, through the stand-in for Hevy, so a
+        mistyped ENVIRONMENT must not be enough to put one on the internet."""
+        origin = ORIGIN.fullmatch(self.public_url)
+        if origin is None or origin["host"] not in LOOPBACK_HOSTS:
+            raise ValueError("PUBLIC_URL must be a loopback address when ENVIRONMENT is local")
+        try:
+            database = make_url(self.database_url.get_secret_value())
+        except ArgumentError:
+            database = None
+        # The query can name another host, which then wins.
+        if (
+            database is None
+            or database.host not in LOCAL_DATABASE_HOSTS
+            or {"host", "hostaddr", "service"} & database.query.keys()
+        ):
+            raise ValueError(
+                "DATABASE_URL must point at this machine or the compose service `db` when"
+                " ENVIRONMENT is local"
+            )
 
     def _is_blank(self, name: str) -> bool:
         value = getattr(self, name)

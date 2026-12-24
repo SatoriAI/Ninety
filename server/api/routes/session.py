@@ -146,6 +146,7 @@ def delete_session(current: CurrentSession, session: SessionDep) -> None:
 
     Hevy: no call.
     Errors: 401 `unauthorized`."""
+    # Open to an assistant too: it gives up only its own token.
     end_session(session, current.id)
 
 

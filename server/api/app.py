@@ -31,6 +31,8 @@ def create_app() -> FastAPI:
         title="Ninety API",
         version="1",
         generate_unique_id_function=lambda route: route.name,
+        # The contract is the documentation. These pages are a convenience for a local run.
+        openapi_url="/openapi.json" if settings.environment == "local" else None,
         # A `default` response also keeps FastAPI's own 422 schema out of the contract.
         responses={"default": {"model": ErrorBody, "description": "Any error"}},
     )

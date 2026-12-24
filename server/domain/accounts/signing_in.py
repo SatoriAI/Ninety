@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from server.domain.accounts.models import Account, AccountSession, HevyConnection, SignIn
 from server.domain.accounts.sealing import TokenSealer
-from server.domain.accounts.secret_values import digest, new_secret
+from server.domain.accounts.secret_values import as_bytes, digest, new_secret
 from server.domain.accounts.sessions import SESSION_LIFETIME
 from server.hevy.errors import HevyError, HevyUnavailable
 from server.hevy.oauth import Grant, HevyOAuth
@@ -151,7 +151,7 @@ def finish_sign_in(
         return None
     # Constant time, so the answer does not say how much of a guess was right. No test sees that.
     # Bytes, because the comparison raises for text outside ASCII, which would undo the deletion.
-    if not hmac.compare_digest(challenge_of(verifier).encode(), sign_in.challenge.encode()):
+    if not hmac.compare_digest(as_bytes(challenge_of(verifier)), as_bytes(sign_in.challenge)):
         return None
     account_id = attach_tokens(session, sign_in)
     token = new_secret()
@@ -166,7 +166,7 @@ def finish_sign_in(
 
 
 def challenge_of(verifier: str) -> str:
-    return urlsafe_b64encode(sha256(verifier.encode()).digest()).decode().rstrip("=")
+    return urlsafe_b64encode(sha256(as_bytes(verifier)).digest()).decode().rstrip("=")
 
 
 def attach_tokens(session: Session, sign_in: SignIn) -> int:

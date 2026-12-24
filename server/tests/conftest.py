@@ -1,3 +1,4 @@
+from base64 import b64encode
 from collections.abc import Iterator
 from contextlib import contextmanager
 from hashlib import sha256
@@ -53,6 +54,24 @@ def database(development_url: URL) -> Iterator[Engine]:
         engine = create_engine(url)
         yield engine
         engine.dispose()
+
+
+DEPLOYMENT = {
+    "ENVIRONMENT": "production",
+    "DATABASE_URL": "postgresql://db.test/ninety",
+    "PUBLIC_URL": "https://ninety.test/",
+    "HEVY_CLIENT_ID": "made-up-id",
+    "HEVY_CLIENT_SECRET": "made-up-secret",
+    "TOKEN_ENCRYPTION_KEY": b64encode(b"k" * 32).decode(),
+}
+
+
+@pytest.fixture(params=["staging", "production"])
+def deployment(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The settings of a deployment, complete, and nothing from this machine's `.env`."""
+    monkeypatch.setitem(Settings.model_config, "env_file", None)
+    for name, value in (DEPLOYMENT | {"ENVIRONMENT": request.param}).items():
+        monkeypatch.setenv(name, value)
 
 
 @pytest.fixture

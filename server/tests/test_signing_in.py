@@ -323,6 +323,12 @@ def test_a_challenge_or_verifier_outside_ascii_is_refused_and_spends_the_code(
 ) -> None:
     code = returned_code(sessions, hevy)
     assert finish(sessions, code, verifier="é" * 43) is None
+    assert count(sessions, SignIn) == 0
+    code = returned_code(sessions, hevy)
+    assert finish(sessions, code, verifier="\ud800") is None
+    assert count(sessions, SignIn) == 0
+    assert finish(sessions, "\ud800") is None
+    assert complete(sessions, hevy, "\ud800") is SignInError.SIGN_IN_EXPIRED
     code = returned_code(sessions, hevy)
     with sessions.begin() as session:
         session.execute(update(SignIn).values(challenge="é" * 43))
