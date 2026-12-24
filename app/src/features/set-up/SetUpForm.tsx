@@ -67,7 +67,6 @@ export function SetUpForm({ offer }: { offer: Offer }) {
   function submit() {
     if (samples.isPending || preparing) return;
     setAsker('submit');
-    setFollowed(null);
     samples.reset();
     const read = draft.samples
       ? { request: sampleRequest(offer, draft) }
