@@ -276,16 +276,15 @@ def test_a_code_of_the_stub_works_once() -> None:
         stub.exchange(code)
 
 
-YEAR = 365 * 24 * 3600
-
-
 @pytest.mark.parametrize("read", [read_grant, read_refreshed])
 @pytest.mark.parametrize(
     ("written", "seconds"),
     [
-        ("7200", 7200),
-        (str(YEAR), YEAR),
-        (str(YEAR + 1), 3600),
+        ("1800", 1800),
+        ("3600", 3600),
+        # Two hours, and a year.
+        ("7200", 3600),
+        (str(365 * 24 * 3600), 3600),
         (str(10**400), 3600),
         ("0", 3600),
         ("-1", 3600),
@@ -297,7 +296,7 @@ YEAR = 365 * 24 * 3600
         (None, 3600),
     ],
 )
-def test_tokens_are_kept_for_the_documented_hour_when_their_lifetime_is_unusable(
+def test_tokens_are_kept_for_the_documented_hour_at_most_whatever_lifetime_hevy_writes(
     read: Callable[[int, bytes], Grant | RefreshedTokens], written: str | None, seconds: int
 ) -> None:
     answer = {name: value for name, value in ANSWER.items() if name != "expires_in"}

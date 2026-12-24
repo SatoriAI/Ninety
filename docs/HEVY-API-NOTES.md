@@ -50,7 +50,7 @@ From the authentication and rate limit pages of developers.hevy.com. Not yet exe
 
 - **Request:** `POST https://hevy.com/api/token` with `grant_type=refresh_token`, `refresh_token`, `client_id` and `client_secret`, form-encoded like the exchange. No scope and no `redirect_uri`.
 - **Rotation:** "Each refresh token works once: the response has a new one and the old one stops working, so save it before you use the new access token. Don't refresh the same token from two places at once."
-- **Answer:** the same as for the exchange without `user_id`, `username` and `profile_pic`. The documentation prints no example of it, so that `expires_in` is there is an assumption. Because the old token is spent by then, an answer with both tokens is always stored: when `expires_in` is missing, not a whole number of seconds, below 1 or above a year (31,536,000), the documented hour counts. The exchange follows the same rule.
+- **Answer:** the same as for the exchange without `user_id`, `username` and `profile_pic`. The documentation prints no example of it, so that `expires_in` is there is an assumption. Because the old token is spent by then, an answer with both tokens is always stored: when `expires_in` is missing, not a whole number of seconds, below 1 or above 3600, the documented hour counts. A longer lifetime is never counted on, because the age of a token is told from the time it has left. The exchange follows the same rule.
 - **A refused refresh token:** the status and the body are not documented. Only a 400 or a 401 whose JSON body has `error` equal to `invalid_grant`, the answer RFC 6749 gives, marks the connection lost and clears its tokens. The list is deliberately this narrow until a real refusal has been observed: clearing tokens cannot be undone, and a wrong client secret must not disconnect every user. Until then, if Hevy refuses in other words, an operator sees an account that keeps failing with `Refreshing a Hevy token: The token endpoint answered <status>` in the log, and nothing is lost. To check on staging: what Hevy answers, status and body, to a spent refresh token and to a wrong client secret, and whether the answer to a refresh has `expires_in`.
 - **Not documented:** whether a refresh ends the previous access token before its hour is over, and whether a second use of a spent refresh token also ends the tokens that came after it.
 - **Rate limits:** each limit is a fixed window that starts with the first request. The page names only API endpoints, so whether the token endpoint counts is not documented.
@@ -67,11 +67,18 @@ From `openapi.json`, the authentication page and the rate limit page of develope
 - **Workout sets** have the same fields with `rpe` and without `rep_range`.
 - **Exercise templates** carry `equipment`, for example `barbell`, and `type`, for example `weight_reps`.
 - **User identity:** `GET /v1/user/info` returns the ID, names and units, and needs `read-profile`, which Ninety does not request. The user ID from the exchange is enough.
-- **What Ninety accepts:** weights from 0 to 10,000 kg and reps from 0 to 10,000, written as JSON numbers with at most 20 significant digits and 30 decimal places, and read without a float on the way. A workout ID of letters, digits, `-` and `_`, at most 64: the documentation shows UUIDs. Anything else is a `HevyError` that names the field.
+- **No number has a documented minimum or maximum,** so none is refused for its size.
+  - A routine is kept as Hevy sent it, a negative weight and fractional reps included. A number is refused only when it is not a finite decimal of at most 50 digits on either side of the point; that is a `HevyError` that names the field.
+  - In a workout, a weight that is not between 0 and 10,000 kg and reps that are not whole or not between 0 and 10,000 become `NotUsable.NOT_USABLE`, and the rest of the workout is read. It is not `None`, which says that the set has no such value. `index` is not kept: exercises and sets stay in the order Hevy sent them.
+  - Numbers are read without a float on the way.
+- **Workout IDs** are sent only when they are letters, digits, `-` and `_`, at most 64. The documentation shows UUIDs.
 - **To check on the first real read:**
   - what Hevy answers to an expired, a revoked and an under-scoped access token;
   - whether an empty list has `page_count` 0 or 1, whether its `page` is still 1, and what a page past the last one answers;
   - whether numbers such as `reps`, `index` and the `id` of a folder arrive as whole numbers, since the documentation calls them `number`;
+  - whether any number is negative, not whole or very large, for example the weight of an assisted exercise or a custom metric;
+  - whether the exercises and sets of a workout arrive in the order of their `index`, since they are judged in the order they arrive;
+  - whether an answer to an exchange or a refresh states another `expires_in` than 3600;
   - the order of a list, and whether it is stable between pages;
   - the real size of a page of ten routines against the limit of 8 MB.
 - **429:** "Wait for the window to pass before retrying." When the window began is not said, so Ninety waits a whole one, 5 minutes.

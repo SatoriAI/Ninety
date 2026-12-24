@@ -4,6 +4,7 @@ import json
 import re
 from collections.abc import Callable
 from decimal import Decimal
+from enum import Enum
 from typing import Annotated, Protocol
 from urllib.parse import urlencode
 
@@ -25,40 +26,80 @@ FOLDERS_PER_PAGE = 10
 MAX_PAGES = 200
 # The documentation shows UUIDs. An ID becomes part of a path, so it can be nothing that means more.
 WORKOUT_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
-# A double, which is what a service like this computes with, prints at most 17.
-MAX_SIGNIFICANT_DIGITS = 20
-MOST_DECIMAL_PLACES = 30
+# Hevy documents no range for any number, so what it sends is bounded only in what it costs to hold
+# and to calculate with: this many digits, before and after the point.
+MOST_DIGITS = 50
 
 
-def number(most: int, least: int = 0) -> BeforeValidator:
+class NotUsable(Enum):
+    """In place of a number that Hevy sent and that no set can be judged by. Not None, which says
+    that the set has no such value: a type checker makes whoever judges decide about it.
+
+    To the engine it is a set without the value, which is not counted. An exercise that is left with
+    too few sets is held, and never judged by a number we made up."""
+
+    NOT_USABLE = "not_usable"
+
+
+def as_figure(value: object) -> int | Decimal:
     """Accepts what JSON writes as a number, and nothing that only converts to one: no text, no
     `true`. Not a `float` either, because no weight may have been one."""
+    if isinstance(value, bool) or not isinstance(value, int | Decimal):
+        raise ValueError("Not a number")
+    if isinstance(value, int):
+        sane = abs(value) < 10**MOST_DIGITS
+    else:
+        _, digits, exponent = value.as_tuple()
+        # Decided without writing it out: 1e999999999 would take all the memory there is.
+        sane = (
+            len(digits) <= MOST_DIGITS
+            and int(exponent) >= -MOST_DIGITS
+            and value.adjusted() < MOST_DIGITS
+        )
+    if not sane:
+        raise ValueError("Too many digits")
+    return value
 
-    def check(value: object) -> int | Decimal:
-        # The range first: turning 1e999999999 into digits would take all the memory there is.
-        if (
-            isinstance(value, bool)
-            or not isinstance(value, int | Decimal)
-            or not least <= value <= most
-        ):
-            raise ValueError("Not a number in the range")
-        if isinstance(value, Decimal):
-            _, digits, exponent = value.as_tuple()
-            if len(digits) > MAX_SIGNIFICANT_DIGITS or int(exponent) < -MOST_DECIMAL_PLACES:
-                raise ValueError("Too many digits")
-        return value
 
-    return BeforeValidator(check)
+def usable(value: object, most: int) -> int | Decimal | NotUsable:
+    """The number if a set can be judged by it. Nothing in a workout fails the read for its value:
+    it can be in an exercise that Ninety does not track."""
+    try:
+        figure = as_figure(value)
+    except ValueError:
+        return NotUsable.NOT_USABLE
+    return figure if 0 <= figure <= most else NotUsable.NOT_USABLE
 
 
-# Bounds nobody's training reaches. They keep out what can only be a mistake.
-Kilograms = Annotated[Decimal, number(10_000)]
-Measure = Annotated[Decimal, number(10_000_000)]
-Reps = Annotated[int, number(10_000)]
-Count = Annotated[int, number(10_000_000)]
-# What a database column holds. Whether the order of a folder can be negative is not documented.
-FolderId = Annotated[int, number(2**63 - 1)]
-FolderIndex = Annotated[int, number(2**31 - 1, least=-(2**31))]
+def usable_weight(value: object) -> Decimal | NotUsable | None:
+    if value is None:
+        return None
+    figure = usable(value, most=10_000)
+    # `copy_abs`, because a weight is written without a sign and Hevy can send -0.0.
+    return figure if isinstance(figure, NotUsable) else Decimal(figure).copy_abs()
+
+
+def usable_reps(value: object) -> int | NotUsable | None:
+    if value is None:
+        return None
+    figure = usable(value, most=10_000)
+    if isinstance(figure, NotUsable) or figure != int(figure):
+        return NotUsable.NOT_USABLE
+    return int(figure)
+
+
+def count_of_pages(value: object) -> int:
+    figure = as_figure(value)
+    if not 0 <= figure <= 10_000_000 or figure != int(figure):
+        raise ValueError("Not a count")
+    return int(figure)
+
+
+# As Hevy sent it: an `int` where it wrote one.
+Figure = Annotated[int | Decimal, BeforeValidator(as_figure)]
+Weight = Annotated[Decimal | NotUsable | None, BeforeValidator(usable_weight)]
+Reps = Annotated[int | NotUsable | None, BeforeValidator(usable_reps)]
+Count = Annotated[int, BeforeValidator(count_of_pages)]
 
 
 class HevyRecord(BaseModel):
@@ -78,16 +119,16 @@ class ExerciseTemplate(HevyRecord):
 
 
 class RoutineFolder(HevyRecord):
-    id: FolderId
-    index: FolderIndex
+    id: Figure
+    index: Figure
     title: str
     created_at: AwareDatetime
     updated_at: AwareDatetime
 
 
 class RepRange(HevyRecord):
-    start: Reps | None = None
-    end: Reps | None = None
+    start: Figure | None = None
+    end: Figure | None = None
 
 
 class PinnedNote(HevyRecord):
@@ -95,53 +136,53 @@ class PinnedNote(HevyRecord):
 
 
 class RoutineSet(HevyRecord):
-    index: Count
+    index: Figure
     type: str
-    weight_kg: Kilograms | None = None
-    reps: Reps | None = None
+    weight_kg: Figure | None = None
+    reps: Figure | None = None
     rep_range: RepRange | None = None
-    distance_meters: Measure | None = None
-    duration_seconds: Measure | None = None
-    custom_metric: Measure | None = None
+    distance_meters: Figure | None = None
+    duration_seconds: Figure | None = None
+    custom_metric: Figure | None = None
 
 
 class RoutineExercise(HevyRecord):
-    index: Count
+    index: Figure
     title: str
     exercise_template_id: Identifier
-    superset_id: Count | None = None
-    rest_seconds: Count | None = None
+    superset_id: Figure | None = None
+    rest_seconds: Figure | None = None
     pinned_notes: tuple[PinnedNote, ...] = ()
     sets: tuple[RoutineSet, ...]
 
 
 class Routine(HevyRecord):
-    """Everything the documentation lists, because the copy made before the first write needs it.
-    Without the deprecated `notes`, which repeats `pinned_notes`."""
+    """Everything the documentation lists, as Hevy sent it, because the copy made before the first
+    write needs it. Without the deprecated `notes`, which repeats `pinned_notes`."""
 
     id: Identifier
     title: str
-    folder_id: FolderId | None = None
+    folder_id: Figure | None = None
     created_at: AwareDatetime
     updated_at: AwareDatetime
     exercises: tuple[RoutineExercise, ...]
 
 
 class WorkoutSet(HevyRecord):
-    index: Count
     type: str
-    weight_kg: Kilograms | None = None
-    reps: Reps | None = None
+    weight_kg: Weight = None
+    reps: Reps = None
 
 
 class WorkoutExercise(HevyRecord):
-    index: Count
     exercise_template_id: Identifier
     sets: tuple[WorkoutSet, ...]
 
 
 class Workout(HevyRecord):
-    """Only what judging a workout takes. Its title, notes and pictures are none of our business."""
+    """Only what judging a workout takes. Its title, notes and pictures are none of our business.
+
+    Exercises and sets are in the order Hevy sent them."""
 
     id: Identifier
     routine_id: Identifier | None = None
@@ -220,10 +261,28 @@ def exactly[Record: HevyRecord](shape: type[Record]) -> Callable[[bytes], Record
 
     def parse(body: bytes) -> Record:
         return shape.model_validate(
-            json.loads(body, parse_float=Decimal, parse_constant=refuse_constant)
+            json.loads(
+                body, parse_float=as_decimal, parse_int=as_integer, parse_constant=refuse_constant
+            )
         )
 
     return parse
+
+
+def as_decimal(written: str) -> Decimal | str:
+    """The text itself where it is no number we could hold. A field for a number refuses it, and
+    a field that Ninety does not read can say what it likes."""
+    try:
+        return Decimal(written)
+    except ArithmeticError:
+        return written
+
+
+def as_integer(written: str) -> int | str:
+    try:
+        return int(written)
+    except ValueError:  # Python converts no more than 4,300 digits.
+        return written
 
 
 def refuse_constant(name: str) -> None:
