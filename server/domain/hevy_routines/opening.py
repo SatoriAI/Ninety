@@ -20,10 +20,13 @@ class HevyDoor:
     reads: Callable[[int], HevyApi]
     gate_for: Callable[[HevyAccount], WriteGate]
 
+    def account(self, sessions: sessionmaker[Session], account_id: int) -> HevyAccount:
+        """For reading only. `account_id` is that of whoever is asking, never one that a request
+        names."""
+        return HevyAccount(account_id, sessions, self.oauth, self.sealer, self.reads(account_id))
+
     def gate(self, sessions: sessionmaker[Session], account_id: int) -> WriteGate:
-        """`account_id` is that of whoever is asking, never one that a request names."""
-        reads = self.reads(account_id)
-        return self.gate_for(HevyAccount(account_id, sessions, self.oauth, self.sealer, reads))
+        return self.gate_for(self.account(sessions, account_id))
 
 
 def door_to_hevy(oauth: HevyOAuth, sealer: TokenSealer) -> HevyDoor:

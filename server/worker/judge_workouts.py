@@ -11,22 +11,15 @@ from threading import Event
 
 from sqlalchemy.exc import SQLAlchemyError
 
-from server.api.app import hevy_for
+from server.api.app import hevy_door_for, hevy_for
 from server.config.settings import Settings
 from server.domain.accounts.sealing import TokenSealer
 from server.domain.database import session_factory
 from server.domain.workouts.draining import drain
-from server.hevy.api import HevyApi, HevyApiClient
-from server.hevy.api_stub import HevyApiStub
 
 logger = logging.getLogger(__name__)
 
 PAUSE_SECONDS = 5
-
-
-def hevy_reads_for(settings: Settings) -> HevyApi:
-    # The tokens of a local sign-in are made up, and are nothing to send to Hevy.
-    return HevyApiStub() if settings.hevy_client_id is None else HevyApiClient()
 
 
 def run(work: Callable[[datetime], None], stop: Event) -> None:
@@ -46,10 +39,8 @@ def main() -> None:
     for signal_number in (signal.SIGTERM, signal.SIGINT):
         signal.signal(signal_number, lambda *_: stop.set())
     sealer = TokenSealer(b64decode(settings.token_encryption_key.get_secret_value()))
-    work = partial(
-        drain, session_factory(settings), hevy_for(settings), sealer, hevy_reads_for(settings)
-    )
-    run(work, stop)
+    door = hevy_door_for(hevy_for(settings), sealer)
+    run(partial(drain, session_factory(settings), door), stop)
 
 
 if __name__ == "__main__":

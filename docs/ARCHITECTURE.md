@@ -153,10 +153,16 @@ Every table hangs off `accounts` through foreign keys that cascade, so deleting 
 
   An assistant's proposal changes its own workout only when it is applied, and none waits for it. A simulated workout is never queued again, because there is nothing to read: it ends `held` as `stale`, and the user simulates another one.
 - **The worker ends proposals too.** Each round begins with `mark_all_stale`, so a workout whose proposal expired is judged again although nobody opens the app.
-- **What is kept, and for how long.** A record of a workout from one of Ninety's routines stays as long as the account. A record of a workout from no such routine, or from before the program was created, only keeps a delivery from being read a second time. The daily clean-up deletes it once it is 14 days old and no recording of it is left, unless a proposal names it. A `failed` record holds an ID that nobody could read more about, and stays.
+- **What is kept, and for how long.** A record of a workout from one of Ninety's routines stays as long as the account. A record of a workout from no such routine, or from before the program was created, only keeps a delivery from being read a second time. The daily clean-up deletes it once it is 14 days old and no recording of it is left, unless a proposal names it. So is one that `failed` before it was ever read, because nobody knows whose workout it was.
 - **When Hevy does not answer,** the workout stays `queued` and waits as long again as it already has, from 1 minute to 1 hour, and at least as long as a rate limit asks. After 24 hours it is `failed`. It is `failed` at once when Hevy refuses the request, does not have the workout or no longer accepts the account's tokens.
 - **When the worker dies or fails,** the workout is free again 10 minutes after it was claimed, and `failed` after 5 attempts.
 - **At most 4 accounts are read at once** by one process. Each takes one connection from the pool at a time, and one outside it while its tokens are refreshed: 8 for one worker at the very most.
+
+### Asking about workouts
+
+- **Lists are sorted by Ninety's own ID,** the last recorded first, because a workout that was never read has no start.
+- **What is derived and not stored** (`viewing.py`): `proposal_id` is the newest pending or applied proposal of origin `workout` or `user` that names the workout. `can_count` needs a workout held as `partial`, `off_plan` or `not_ninety`, and a track of its routine (any track, when it is from none of ours) that nothing holds and that was opened before the workout started. `can_recalculate` is false while the workout is queued, proposed, counted or awaiting a decision, for a simulated one, and while the account is paused or has no program.
+- **`dry_run` is the same handling in a transaction that is always rolled back,** on a record made for it, so it cannot differ from what would happen and stores nothing.
 
 ## App (`app/`)
 
