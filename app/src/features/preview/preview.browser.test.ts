@@ -1,15 +1,14 @@
 import { expect, type Locator, type Page, type Route } from '@playwright/test';
 
 import type { components } from '@/api/schema';
-import { slugName } from '@/i18n/slugName';
 import { t } from '@/i18n/t';
 
+import { expectRoutine } from '../../../browser-tests/expectRoutine';
 import { test } from '../../../browser-tests/test';
 import { METHODS, type Offer, type PreviewRequest } from './draft';
 import { MOST_CHARACTERS } from './typedNumber';
 
 type ProgramPreview = components['schemas']['ProgramPreview'];
-type SetPlan = components['schemas']['SetPlan'];
 
 const PREVIEW = '/api/v1/preview';
 const PROGRAMS = '/api/v1/programs';
@@ -54,39 +53,10 @@ async function askDirectly(
   return answer.json();
 }
 
-const setLine = ({ role, reps, amrap, load }: SetPlan) => [
-  slugName('setRole', role),
-  amrap ? `${reps}+ reps (AMRAP)` : `${reps} ${reps === 1 ? 'rep' : 'reps'}`,
-  `${load.weight.amount} ${load.weight.unit}`,
-];
-
-/** Every string of the answer is on the screen as the API wrote it, in its order. */
 async function expectPlan(page: Page, { routines }: ProgramPreview) {
   await expect(plan(page)).toHaveCount(routines.length);
   for (const [index, routine] of routines.entries()) {
-    const card = plan(page).nth(index);
-    const exercises = routine.exercises;
-    const sets = exercises.flatMap((exercise) => exercise.sets);
-    await expect(card.getByRole('heading', { level: 2 })).toHaveText(routine.name);
-    for (const { training_max } of exercises) {
-      const { amount, unit } = training_max.weight;
-      await expect(
-        card.getByText(`Training max: ${amount} ${unit}`, { exact: true }),
-      ).toBeVisible();
-      await expect(card.getByText(training_max.explanation, { exact: true })).toBeVisible();
-    }
-    const rows = card.getByRole('button');
-    await expect(rows).toHaveText(sets.map((set) => setLine(set).join('')));
-    for (const [position, { load }] of sets.entries()) {
-      const line = card.getByText(load.explanation, { exact: true });
-      const shown = await line.count();
-      await expect(rows.nth(position)).toHaveAttribute('aria-expanded', 'false');
-      await rows.nth(position).tap();
-      await expect(rows.nth(position)).toHaveAttribute('aria-expanded', 'true');
-      await expect(line).toHaveCount(shown + 1);
-    }
-    const notes = await card.getByRole('note').evaluateAll((all) => all.map((e) => e.textContent));
-    expect(notes).toEqual(exercises.map(({ note }) => note.join('\n')));
+    await expectRoutine(plan(page).nth(index), routine, routine.name);
   }
 }
 
