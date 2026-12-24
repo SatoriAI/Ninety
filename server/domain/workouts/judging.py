@@ -1,13 +1,15 @@
-"""Judging one workout that was read from Hevy, and storing what came of it."""
+"""Judging one workout, and storing what came of it."""
 
 from datetime import datetime
 from typing import Any, cast
 
 from ninety_engine.codec import to_json
 from ninety_engine.core import advance
+from ninety_engine.state import WorkoutResult
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from server.domain.accounts.locking import lock_account
 from server.domain.hevy_routines.models import HevyExercise, HevyRoutine
 from server.domain.programs.reading import read_current_program
 from server.domain.proposals.calculating import JudgedWorkout
@@ -22,6 +24,12 @@ from server.hevy import api
 
 
 def judge_workout(session: Session, record: Workout, read: api.Workout, now: datetime) -> None:
+    lock_account(session, record.account_id)
+    routines, lifts = routines_of(session, record.account_id), lifts_of(session, record.account_id)
+    judge_result(session, record, as_result(read, routines, lifts), now)
+
+
+def judge_result(session: Session, record: Workout, result: WorkoutResult, now: datetime) -> None:
     """Hold the workout, or propose what it moves. Only a `queued` one is judged, so that whatever
     was decided about a workout stands, however often it arrives.
 
@@ -33,7 +41,6 @@ def judge_workout(session: Session, record: Workout, read: api.Workout, now: dat
     session.refresh(record)
     if record.status != "queued":
         return
-    result = as_result(read, routines_of(session, account_id), lifts_of(session, account_id))
     record.started_at, record.session = result.started_at, result.session
     if read_switches(session, account_id).paused:
         return settle(record, "held", "paused")

@@ -74,7 +74,7 @@ From `openapi.json`, the authentication page and the rate limit page of develope
   - **For the task that maps a workout to the engine:** a weight or reps that are `NOT_USABLE` become "no value" (`None`) in the engine's logged set, and never 0. A set without a value is left out when a session is judged, but a recorded 0 reps stays in and counts as a failed attempt (RULES-531, section 8.3), and a weight of 0 is a weight lighter than prescribed. In JSON the mark is the text `not_usable`.
   - Numbers are read without a float on the way.
 - **Workout IDs** are sent only when they are letters, digits, `-` and `_`, at most 64. The documentation shows UUIDs.
-- **Many workouts:** `GET /v1/workouts` takes `page`, from 1, and `pageSize`, at most 10, and answers `{page, page_count, workouts}` with whole workouts. 400 is an invalid page size. The order is not documented (that of `/v1/workouts/events` is, from newest to oldest). Ninety reads the first page only and takes it for the 10 newest.
+- **Many workouts:** `GET /v1/workouts` takes `page`, from 1, and `pageSize`, at most 10, and answers `{page, page_count, workouts}` with whole workouts. 400 is an invalid page size. The order is not documented (that of `/v1/workouts/events` is, from newest to oldest). Ninety reads the first page only and takes it for the 10 newest. One workout in it that has another shape is left out, and the others are read.
 - **To check on the first real read:**
   - whether the first page of `/v1/workouts` holds the newest workouts, by start or by when they were saved; otherwise `recalculate` without a workout finds nothing, and `dry_run` judges another one than the newest;
   - what Hevy answers to an expired, a revoked and an under-scoped access token;

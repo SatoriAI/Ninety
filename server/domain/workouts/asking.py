@@ -20,6 +20,7 @@ logger = logging.getLogger(__name__)
 class NotAnswered(Enum):
     NO_PROGRAM = "no_program"
     NOT_FOUND = "not_found"
+    CLOSED = "closed"
     NO_WORKOUT = "no_workout"
     HEVY_NOT_CONNECTED = "hevy_not_connected"
     HEVY_UNAVAILABLE = "hevy_unavailable"

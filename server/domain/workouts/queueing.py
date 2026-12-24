@@ -57,20 +57,26 @@ def queue_deliveries(sessions: sessionmaker[Session], now: datetime) -> None:
     for account_id, hevy_id in deliveries:
         with suppress(AccountGone), sessions.begin() as session:
             lock_account(session, account_id)
-            session.execute(
-                insert(Workout)
-                .values(
-                    account_id=account_id,
-                    source="hevy",
-                    hevy_id=hevy_id,
-                    status="queued",
-                    verdicts=[],
-                    recorded_at=now,
-                    queued_at=now,
-                    attempts=0,
-                )
-                .on_conflict_do_nothing(constraint="one_record_per_workout")
-            )
+            assert hevy_id is not None  # For the type checker: null matches no pattern.
+            add_record(session, account_id, hevy_id, now)
+
+
+def add_record(session: Session, account_id: int, hevy_id: str, now: datetime) -> None:
+    """`queued`, unless there is a record of the workout already. The account is locked."""
+    session.execute(
+        insert(Workout)
+        .values(
+            account_id=account_id,
+            source="hevy",
+            hevy_id=hevy_id,
+            status="queued",
+            verdicts=[],
+            recorded_at=now,
+            queued_at=now,
+            attempts=0,
+        )
+        .on_conflict_do_nothing(constraint="one_record_per_workout")
+    )
 
 
 def claim(session: Session, now: datetime) -> list[Claimed]:

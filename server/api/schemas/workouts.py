@@ -2,7 +2,7 @@
 
 from datetime import datetime
 from enum import StrEnum
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
@@ -33,6 +33,12 @@ class WorkoutHeld(StrEnum):
     PAUSED = "paused"
     AWAITING_DECISION = "awaiting_decision"
     NO_PROGRAM = "no_program"
+
+
+class SimulatedResult(StrEnum):
+    AS_PLANNED = "as_planned"
+    MISSED_REPS = "missed_reps"
+    PARTIAL = "partial"
 
 
 class Workout(BaseModel):
@@ -98,6 +104,35 @@ class WorkoutPage(BaseModel):
     next_cursor: Annotated[str | None, Field(description="`null` on the last page.")]
 
 
+class CountRequest(BaseModel):
+    track: Annotated[
+        str,
+        Field(
+            description="The track to move. For a workout started from a Ninety routine it is a "
+            "track of that routine."
+        ),
+    ]
+    outcome: Literal["complete", "complete_missed"]
+
+
+class RecalculationRequest(BaseModel):
+    workout_id: Annotated[
+        str | None,
+        Field(
+            description="A workout Ninety has recorded, to judge again. `null` asks Hevy for every "
+            "workout Ninety has not judged: only those started after the program was "
+            "created, and the 10 newest of them at most."
+        ),
+    ]
+
+
+class Recalculation(BaseModel):
+    workouts: Annotated[
+        list[Workout],
+        Field(description="Every workout that was judged, oldest first. Empty when Hevy had none."),
+    ]
+
+
 class DryRunRequest(BaseModel):
     workout_id: Annotated[
         str | None,
@@ -115,3 +150,14 @@ class DryRun(BaseModel):
     started_at: datetime
     held: WorkoutHeld | None
     effect: Effect
+
+
+class SimulationRequest(BaseModel):
+    track: str
+    result: Annotated[
+        SimulatedResult,
+        Field(
+            description="`as_planned`: every main set with its prescribed reps. `missed_reps`: the "
+            "last main set one rep short. `partial`: the last main set left out."
+        ),
+    ]

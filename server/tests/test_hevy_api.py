@@ -242,6 +242,12 @@ def test_the_newest_workouts_are_one_page_of_ten(hevy: Hevy) -> None:
     assert CLIENT.newest_workouts(ACCESS) == []
 
 
+def test_a_workout_of_the_list_in_another_shape_leaves_the_others(hevy: Hevy) -> None:
+    without_a_zone = WORKOUT | {"id": "bad", "start_time": "2026-12-03T18:00:00"}
+    hevy.lists("workouts", [without_a_zone, None, WORKOUT])
+    assert [one.id for one in CLIENT.newest_workouts(ACCESS)] == ["workout-1"]
+
+
 def test_a_uuid_is_the_id_of_a_workout(hevy: Hevy) -> None:
     hevy.answer = lambda *_: (404, "")
     workout_id = str(UUID(int=1))

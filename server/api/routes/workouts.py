@@ -2,6 +2,8 @@ from datetime import UTC, datetime
 from typing import Annotated, NoReturn
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from ninety_engine.program import TrackSlug
+from ninety_engine.state import Outcome
 
 from server.api.deps import (
     AccountRowsDep,
@@ -10,19 +12,28 @@ from server.api.deps import (
     HevyDoorDep,
     SessionDep,
     SessionFactoryDep,
+    UserCaller,
+    UserSession,
 )
 from server.api.errors import CodedError
 from server.api.routes.program import no_program
 from server.api.routes.programs import BoundedRoute, refuse
+from server.api.routes.proposals import described as described_proposal
 from server.api.routes.proposals import described_effect, read_id
 from server.api.routes.settings import forbid_storing
 from server.api.schemas import proposals as proposal_schemas
 from server.api.schemas import workouts as schemas
 from server.domain.hevy_routines.connected import HevyAccount
-from server.domain.proposals.proposing import mark_stale
+from server.domain.programs.previewing import Refused
+from server.domain.proposals.calculating import Missing
+from server.domain.proposals.models import Proposal
+from server.domain.proposals.proposing import Conflict, mark_stale
+from server.domain.workouts import simulating
 from server.domain.workouts.asking import NotAnswered
+from server.domain.workouts.counting import NotCounted, propose_count
 from server.domain.workouts.dry_running import dry_run as judge_only
 from server.domain.workouts.models import Workout
+from server.domain.workouts.recalculating import recalculate_new, recalculate_one
 from server.domain.workouts.viewing import WorkoutView, newest_workouts, view
 
 router = APIRouter(
@@ -53,12 +64,26 @@ def described(workout: WorkoutView) -> schemas.Workout:
     )
 
 
+def pending() -> CodedError:
+    return CodedError(
+        409,
+        "A proposal for this lift or this workout waits for a decision. Accept or reject it first.",
+        "proposal_pending",
+    )
+
+
+def closed() -> CodedError:
+    return CodedError(409, "This cannot be done with the workout as it stands.", "workout_closed")
+
+
 def refuse_reading(reason: NotAnswered) -> NoReturn:
     match reason:
         case NotAnswered.NO_PROGRAM:
             raise no_program()
         case NotAnswered.NOT_FOUND:
             raise HTTPException(404)
+        case NotAnswered.CLOSED:
+            raise closed()
         case NotAnswered.NO_WORKOUT:
             raise CodedError(404, "Hevy has no such workout.", "no_workout")
         case NotAnswered.HEVY_NOT_CONNECTED:
@@ -118,6 +143,66 @@ def read_workout(
     return described(answer)
 
 
+@router.post("/api/v1/workouts/{workout_id}/count", status_code=201)
+def propose_count_anyway(
+    workout_id: str, current: CurrentSession, asked: schemas.CountRequest, session: SessionDep
+) -> proposal_schemas.Proposal:
+    """Prepare counting a held workout anyway, with the outcome the user chose. The week is
+    then counted by hand: no logged set is stored or quoted.
+
+    Hevy: no call.
+    Errors: 401 `unauthorized`, 404 `no_program`, 404 `not_found`, 409 `proposal_pending`
+    (a pending proposal of origin `workout` or `user` holds the track), 409 `workout_closed`
+    (`can_count` is false for any other reason), 422 `invalid_request`."""
+    answer = propose_count(
+        session,
+        current.account_id,
+        current.kind,
+        read_id(workout_id),
+        TrackSlug(asked.track),
+        Outcome(asked.outcome),
+        datetime.now(UTC),
+    )
+    match answer:
+        case Proposal():
+            return described_proposal(answer)
+        case Refused(fields):
+            refuse("body", fields)
+        case Missing.PROGRAM:
+            raise no_program()
+        case NotCounted.CLOSED:
+            raise closed()
+        case Conflict.PENDING:
+            raise pending()
+        case NotCounted.NOT_FOUND | Missing.TRACK:
+            raise HTTPException(404)
+
+
+@router.post("/api/v1/recalculations")
+def recalculate(
+    _: UserCaller, account: HevyAccountDep, asked: schemas.RecalculationRequest
+) -> schemas.Recalculation:
+    """Recalculate now: judge workouts without waiting for Hevy to announce them. With a
+    workout it judges that one again, which Ninety never does by itself after a rejection or
+    an undo. Without one it asks Hevy for the workouts it has not judged.
+
+    Each workout is handled as if Hevy had just announced it: a workout that moves a track
+    gets a proposal, and in automatic mode the server then accepts that proposal.
+
+    Hevy: reads workouts. In automatic mode the accepted proposals write routines.
+    Errors: 401 `unauthorized`, 403 `assistant_not_allowed`, 403 `hevy_not_connected`,
+    404 `no_program`, 404 `not_found`, 409 `workout_closed` (`can_recalculate` is false),
+    422 `invalid_request`, 503 `hevy_unavailable`."""
+    now = datetime.now(UTC)
+    if asked.workout_id is None:
+        judged = recalculate_new(account, now)
+    else:
+        judged = recalculate_one(account, read_id(asked.workout_id), now)
+    if isinstance(judged, NotAnswered):
+        refuse_reading(judged)
+    return schemas.Recalculation(workouts=[described(one) for one in judged])
+
+
 @router.post("/api/v1/dry-runs")
 def dry_run(account: HevyAccountDep, asked: schemas.DryRunRequest) -> schemas.DryRun:
     """Judge a workout against the program as it stands and return what it would do, without
@@ -144,3 +229,35 @@ def dry_run(account: HevyAccountDep, asked: schemas.DryRunRequest) -> schemas.Dr
         held=None if judged.held is None else schemas.WorkoutHeld(judged.held),
         effect=effect,
     )
+
+
+@router.post("/api/v1/demo/workouts", status_code=201)
+def simulate_workout(
+    current: UserSession, asked: schemas.SimulationRequest, session: SessionDep
+) -> schemas.Workout:
+    """Demo mode: record a workout nobody trained, so that an account with no history can
+    walk the whole path. Only a demo program takes one. The server makes the logged sets
+    from the track's current plan and handles the workout as if Hevy had announced it, so
+    the proposal, the acceptance, the change log and undo are the real ones. No workout is
+    created in Hevy.
+
+    Hevy: no call. In automatic mode the accepted proposal writes a routine.
+    Errors: 401 `unauthorized`, 403 `assistant_not_allowed`, 404 `no_program`,
+    404 `not_found` (no such track), 409 `not_demo`, 422 `invalid_request`."""
+    answer = simulating.simulate(
+        session,
+        current.account_id,
+        TrackSlug(asked.track),
+        simulating.SimulatedResult(asked.result.value),
+        datetime.now(UTC),
+    )
+    match answer:
+        case Missing.PROGRAM:
+            raise no_program()
+        case Missing.TRACK:
+            raise HTTPException(404)
+        case simulating.NotSimulated.NOT_DEMO:
+            raise CodedError(409, "Only a demo program takes a simulated workout.", "not_demo")
+        case workout:
+            [recorded] = view(session, current.account_id, [workout])
+            return described(recorded)

@@ -40,7 +40,7 @@ def main() -> None:
         signal.signal(signal_number, lambda *_: stop.set())
     sealer = TokenSealer(b64decode(settings.token_encryption_key.get_secret_value()))
     door = hevy_door_for(hevy_for(settings), sealer)
-    run(partial(drain, session_factory(settings), door), stop)
+    run(partial(drain, session_factory(settings), door.account), stop)
 
 
 if __name__ == "__main__":

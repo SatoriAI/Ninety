@@ -37,7 +37,7 @@ from server.domain.accounts.models import SessionKind
 from server.domain.accounts.removing import remove_account
 from server.domain.base import Base
 from server.domain.hevy_routines.connected import HevyAccount
-from server.domain.hevy_routines.models import HevyExercise
+from server.domain.hevy_routines.models import HevyExercise, HevyRoutine
 from server.domain.programs.standing import standing
 from server.domain.proposals import proposing
 from server.domain.proposals.calculating import Asked, NewPreferences, Skip
@@ -53,8 +53,9 @@ from server.domain.settings.switches import Switches, replace_switches
 from server.domain.webhooks.models import WebhookRecording
 from server.domain.workouts.judging import judge_workout
 from server.domain.workouts.models import Workout
+from server.domain.workouts.queueing import queue_deliveries
 from server.hevy.api_stub import HevyApiStub
-from server.tests.accounts import NOW
+from server.tests.accounts import NOW, wait_for_a_blocked_query
 from server.tests.conftest import ALEMBIC_INI, empty_database
 from server.tests.workouts import (
     KG,
@@ -366,6 +367,28 @@ def test_an_earlier_workout_that_arrives_later_waits_and_is_stale_once_the_later
     late = deliver(account, hevy_workout("earliest", day(2), AS_PLANNED), day(7))
     assert held(late) == ("held", "stale")
     assert program_state(account).track(BENCH).week == 2
+
+
+def test_a_routine_that_is_recorded_while_a_workout_waits_to_be_judged_is_known(
+    account: HevyAccount, database: Engine
+) -> None:
+    """As when accepting a change made it again, under another ID."""
+    assert isinstance(account.reads, HevyApiStub)
+    account.reads.workouts.append(hevy_workout("w", day(1), AS_PLANNED, routine="made-again"))
+    announce(account.sessions, "w")
+    queue_deliveries(account.sessions, day(1))
+    with ThreadPoolExecutor(1) as pool:
+        with account.sessions.begin() as session:
+            lock_account(session, account.account_id)
+            session.execute(
+                update(HevyRoutine)
+                .where(HevyRoutine.account_id == account.account_id, HevyRoutine.session == BENCH)
+                .values(hevy_id="made-again")
+            )
+            judged = pool.submit(drain_for, account, day(2))
+            wait_for_a_blocked_query(database)
+        judged.result(timeout=10)
+    assert held(record(account, "w")) == ("proposed", None)
 
 
 def test_two_workers_that_read_the_same_workout_make_one_proposal(account: HevyAccount) -> None:

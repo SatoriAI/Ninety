@@ -398,6 +398,34 @@ def test_a_write_that_arrived_without_an_answer_keeps_what_it_replaced(world: Wo
     assert world.state().track(SQUAT).opened_at == world.now
 
 
+def test_what_a_routine_held_before_the_change_stays_in_the_record(world: World) -> None:
+    world.with_program()
+    squat = world.ours()["Squat"]
+    # The user's own exercise beside Ninety's.
+    theirs = squat.model_copy(update={"exercises": squat.exercises * 2})
+    world.hevy.stored_routines[world.hevy.stored_routines.index(squat)] = theirs
+    proposal = world.propose(Skip(SQUAT))
+    world.writes.fail_at[0] = ("after", SILENT)
+    world.accept(proposal)
+    trained = world.train("Squat")
+    world.now += MINUTE
+    assert world.accept(proposal) is None
+    [entry] = world.results(proposal).values()
+    assert entry.held_before == theirs.model_dump(mode="json")
+    assert (entry.replaced, entry.read_at) == (trained.model_dump(mode="json"), world.now)
+
+
+def test_what_was_first_found_missing_stays_missing_in_the_record(world: World) -> None:
+    proposal = world.propose(DEMO)
+    world.writes.fail_at[2] = ("before", SILENT)
+    world.accept(proposal)
+    [title] = [title for title in world.ours() if title.startswith("Overhead press")]
+    trained = world.train(title)
+    assert world.accept(proposal) is None
+    entry = world.results(proposal)[PRESS]
+    assert (entry.held_before, entry.replaced) == (None, trained.model_dump(mode="json"))
+
+
 def test_a_routine_removed_before_a_later_try_is_created_and_replaced_nothing(
     world: World,
 ) -> None:
@@ -478,10 +506,16 @@ class Steps:
         event.remove(self._sessions, "after_commit", self.step)
 
 
+def accept_again(world: World, proposal: int) -> None:
+    assert world.accept(proposal) is None
+
+
 def stop_everywhere(
-    make: Callable[[], tuple[World, int]], finished: Callable[[World, int], None]
+    make: Callable[[], tuple[World, int]],
+    finished: Callable[[World, int], None],
+    go_on: Callable[[World, int], None] = accept_again,
 ) -> None:
-    """Accept once for each step, dying there, and accept again after the holds ran out."""
+    """Accept once for each step, dying there, and go on after the holds ran out."""
     world, proposal = make()
     steps = Steps(world, 0)
     world.accept(proposal)
@@ -498,7 +532,7 @@ def stop_everywhere(
         steps.stop_counting()
         recorded(world)
         world.now += 16 * MINUTE
-        assert world.accept(proposal) is None
+        go_on(world, proposal)
         finished(world, proposal)
         recorded(world)
 
@@ -918,7 +952,13 @@ def test_only_the_newest_change_that_is_not_the_first_can_be_undone(world: World
         ("read_before_replaced", "UPDATE change_routines SET differed = NULL"),
         (
             "read_before_written",
-            "UPDATE change_routines SET read_at = NULL, differed = NULL, replaced = NULL",
+            "UPDATE change_routines SET read_at = NULL, differed = NULL, replaced = NULL,"
+            " held_before = NULL",
+        ),
+        (
+            "read_before_held",
+            "UPDATE change_routines SET hevy = 'pending', pending_since = now(), written_at = NULL,"
+            " created = NULL, read_at = NULL, differed = NULL, replaced = NULL",
         ),
         ("owed_by_a_change", "UPDATE program_routines SET change_id = 0"),
         (

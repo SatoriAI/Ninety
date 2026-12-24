@@ -122,7 +122,7 @@ def door_of(account: HevyAccount) -> HevyDoor:
 
 
 def drain_for(account: HevyAccount, now: datetime) -> None:
-    drain(account.sessions, door_of(account), now)
+    drain(account.sessions, door_of(account).account, now)
 
 
 def deliver(account: HevyAccount, workout: api.Workout, now: datetime | None = None) -> Workout:
