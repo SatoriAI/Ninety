@@ -26,4 +26,6 @@ class WebApp(StaticFiles):
         response.headers["cache-control"] = (
             "public, max-age=31536000, immutable" if hashed else "no-cache"
         )
+        # The browser returns from signing in to a page here, with a code in its address.
+        response.headers["referrer-policy"] = "no-referrer"
         return response

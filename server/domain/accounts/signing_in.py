@@ -64,14 +64,20 @@ def complete_authorization(
     sealer: TokenSealer,
     now: datetime,
     *,
-    state: str,
+    state: str | None,
     code: str | None,
     error: str | None,
 ) -> SecretStr | SignInError:
     """Return the code for `finish_sign_in`, or why there is none.
 
-    It opens transactions of its own, because no connection may wait for Hevy: `state` is spent
-    in one before the exchange, and what the exchange gave is stored in another."""
+    The one exception to "domain functions never commit": no connection may wait for Hevy, so
+    `state` is spent in a transaction before the exchange, and what the exchange gave is stored
+    in another."""
+    if state is None:
+        # Hevy does not document whether it sends `state` back with an error. Without it the
+        # sign-in cannot be found, and it stays until it expires.
+        denied = error == "access_denied"
+        return SignInError.ACCESS_DENIED if denied else SignInError.SIGN_IN_EXPIRED
     with sessions.begin() as session:
         sign_in_id = spend_state(session, state, now)
     if sign_in_id is None:

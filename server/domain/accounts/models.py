@@ -17,7 +17,13 @@ class Account(Base):
     hevy_user_id: Mapped[str] = mapped_column(unique=True)
 
 
-class HevyConnection(Base):
+class OwnedByAccount:
+    """What `AccountRows` can look up: a row that belongs to one account."""
+
+    account_id: Mapped[int]
+
+
+class HevyConnection(OwnedByAccount, Base):
     """The Hevy tokens of an account, or since when Hevy has not accepted them."""
 
     __tablename__ = "hevy_connections"
@@ -65,7 +71,7 @@ class SignIn(Base):
     access_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
-class AccountSession(Base):
+class AccountSession(OwnedByAccount, Base):
     __tablename__ = "sessions"
     __table_args__ = (CheckConstraint("kind IN ('user', 'assistant')", name="known_kind"),)
 

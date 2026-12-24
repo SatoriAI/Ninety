@@ -90,7 +90,7 @@ def start(sessions: sessionmaker[Session], hevy: HevyOAuthStub, now: datetime = 
 def complete(
     sessions: sessionmaker[Session],
     hevy: HevyOAuthStub,
-    state: str,
+    state: str | None,
     code: str | None = "hevy-code",
     error: str | None = None,
     now: datetime = NOW,
@@ -210,6 +210,17 @@ def test_a_failed_authorization_says_why_and_deletes_the_sign_in(
 def test_an_unknown_state_never_reaches_hevy(sessions: sessionmaker[Session]) -> None:
     hevy = failing(AssertionError("Hevy must not be asked"))
     assert complete(sessions, hevy, "made-up-state") is SignInError.SIGN_IN_EXPIRED
+
+
+@pytest.mark.parametrize(
+    ("error", "expected"),
+    [("access_denied", SignInError.ACCESS_DENIED), (None, SignInError.SIGN_IN_EXPIRED)],
+)
+def test_a_return_without_a_state_never_reaches_hevy(
+    sessions: sessionmaker[Session], error: str | None, expected: SignInError
+) -> None:
+    hevy = failing(AssertionError("Hevy must not be asked"))
+    assert complete(sessions, hevy, None, error=error) is expected
 
 
 def test_a_state_works_once(sessions: sessionmaker[Session], hevy: HevyOAuthStub) -> None:
