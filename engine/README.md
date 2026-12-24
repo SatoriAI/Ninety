@@ -50,9 +50,9 @@ CYCLE = Stage(
 
 - **Sets** in the order they are trained: warm-up if the preference is on, main, then the chosen supplemental variant. A week that does not list the variant, such as the deload, has none.
 - **Weights** rounded once, each with its line: `TM 95 kg x 85% = 80.75 -> 80 kg`.
-- **Note**, one line per entry: the position, the training max's own line in week 1, one line per main set, `Last set 5+ (AMRAP)`, one line for the supplemental weight. Warm-up lines are on the sets only.
+- **Note**, one line per entry: the position, the training max's own line in week 1, one line per main set, `Last main set 5+ (AMRAP)`, then one line per supplemental prescription: `Then 5 x 10: TM 95 kg x 50% = 47.5 kg`. Warm-up lines are on the sets only.
 
-`plan` raises `ValueError` for anything a validator reports, for a state in another unit than the preferences, for a plate with a counted number of pairs, and for a note line over 80 characters, which takes weights no person lifts. It never cuts a line.
+`plan` raises `ValueError` for anything a validator reports, for a state in another unit than the preferences, for a plate with a counted number of pairs, for a training max line that is not plain ASCII on one line, and for a note line over 80 characters, which takes weights no person lifts. It never cuts a line. `initial_state` already refuses such a training max line.
 
 `planning.py` builds the sets and `explaining.py` writes the text.
 

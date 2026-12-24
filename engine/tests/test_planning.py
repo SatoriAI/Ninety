@@ -3,6 +3,7 @@
 from dataclasses import replace
 from datetime import datetime
 from functools import lru_cache
+from typing import Any
 
 import pytest
 from hypothesis import given, settings
@@ -15,7 +16,7 @@ from ninety_engine.explaining import MOST_LINE_LENGTH
 from ninety_engine.five_three_one import FIVE_THREE_ONE
 from ninety_engine.plans import ExercisePlan, SetRole
 from ninety_engine.prefs import Plate, Rounding, UserPrefs, default_prefs
-from ninety_engine.program import ProgramDefinition, TrackSlug, TrainingMaxRule
+from ninety_engine.program import Prescription, ProgramDefinition, TrackSlug, TrainingMaxRule, Week
 from ninety_engine.state import ProgramState
 from ninety_engine.weights import Explained, Unit, Weight
 
@@ -85,6 +86,34 @@ def test_a_start_time_without_a_timezone_is_refused() -> None:
         initial_state(FIVE_THREE_ONE, maxes, datetime(2026, 3, 2))
 
 
+@pytest.mark.parametrize(
+    ("arguments", "message"),
+    [
+        ((None, {}, OPENED), "is ProgramDefinition, not NoneType"),
+        ((FIVE_THREE_ONE, None, OPENED), "are a mapping"),
+        ((FIVE_THREE_ONE, dict.fromkeys(DAYS), OPENED), "overhead_press is an Explained, not None"),
+        ((FIVE_THREE_ONE, dict.fromkeys(DAYS, kg(95)), OPENED), "is an Explained, not Weight"),
+        ((FIVE_THREE_ONE, dict.fromkeys((*DAYS, 5)), OPENED), "has no track 5"),
+        (
+            (FIVE_THREE_ONE, dict.fromkeys(DAYS, direct_training_max(kg(95))), "2026-03-02"),
+            "opened_at: is datetime, not str",
+        ),
+    ],
+    ids=["program", "no mapping", "no value", "bare weight", "slug", "time"],
+)
+def test_an_argument_of_another_type_is_refused_like_any_other(
+    arguments: tuple[Any, Any, Any], message: str
+) -> None:
+    with pytest.raises(ValueError, match=message):
+        initial_state(*arguments)
+
+
+def test_the_state_records_the_revision_of_its_definition() -> None:
+    maxes = dict.fromkeys(DAYS, direct_training_max(kg(95)))
+
+    assert initial_state(replace(FIVE_THREE_ONE, revision=7), maxes, OPENED).revision == 7
+
+
 def test_a_program_without_a_grid_starts_from_an_exact_training_max() -> None:
     exact = replace(FIVE_THREE_ONE, training_max=TrainingMaxRule(ratios=(90,), grid=()))
     tm = training_max_from_1rm(exact, KG_PREFS, kg(90), 5)
@@ -136,35 +165,114 @@ def test_a_weight_is_explained_as_section_9_1_writes_it(tm: int, percent: int, l
     assert [s.load.explanation for s in planned.sets if s.percent == percent] == [line]
 
 
-def test_the_note_of_week_1_has_the_training_max_line_after_the_position() -> None:
-    assert bench(at(STATE, BENCH, 2, 1), "fsl").note == (
-        "Cycle 2, week 1",
+# Copied whole from section 9.3; the deload note is the same for every variant.
+NOTES = {
+    ("none", 1): """
+Cycle 1, week 1
+TM 95 kg, entered directly
+TM 95 kg x 65% = 61.75 -> 62.5 kg
+TM 95 kg x 75% = 71.25 -> 70 kg
+TM 95 kg x 85% = 80.75 -> 80 kg
+Last main set 5+ (AMRAP)
+""",
+    ("bbb_50", 1): """
+Cycle 1, week 1
+TM 95 kg, entered directly
+TM 95 kg x 65% = 61.75 -> 62.5 kg
+TM 95 kg x 75% = 71.25 -> 70 kg
+TM 95 kg x 85% = 80.75 -> 80 kg
+Last main set 5+ (AMRAP)
+Then 5 x 10: TM 95 kg x 50% = 47.5 kg
+""",
+    ("bbb_60", 1): """
+Cycle 1, week 1
+TM 95 kg, entered directly
+TM 95 kg x 65% = 61.75 -> 62.5 kg
+TM 95 kg x 75% = 71.25 -> 70 kg
+TM 95 kg x 85% = 80.75 -> 80 kg
+Last main set 5+ (AMRAP)
+Then 5 x 10: TM 95 kg x 60% = 57 -> 57.5 kg
+""",
+    ("bbb_70", 1): """
+Cycle 1, week 1
+TM 95 kg, entered directly
+TM 95 kg x 65% = 61.75 -> 62.5 kg
+TM 95 kg x 75% = 71.25 -> 70 kg
+TM 95 kg x 85% = 80.75 -> 80 kg
+Last main set 5+ (AMRAP)
+Then 5 x 10: TM 95 kg x 70% = 66.5 -> 67.5 kg
+""",
+    ("fsl", 1): """
+Cycle 1, week 1
+TM 95 kg, entered directly
+TM 95 kg x 65% = 61.75 -> 62.5 kg
+TM 95 kg x 75% = 71.25 -> 70 kg
+TM 95 kg x 85% = 80.75 -> 80 kg
+Last main set 5+ (AMRAP)
+Then 5 x 5: TM 95 kg x 65% = 61.75 -> 62.5 kg
+""",
+    ("fsl_amrap", 1): """
+Cycle 1, week 1
+TM 95 kg, entered directly
+TM 95 kg x 65% = 61.75 -> 62.5 kg
+TM 95 kg x 75% = 71.25 -> 70 kg
+TM 95 kg x 85% = 80.75 -> 80 kg
+Last main set 5+ (AMRAP)
+Then 1 x 5+ (AMRAP): TM 95 kg x 65% = 61.75 -> 62.5 kg
+""",
+    ("fsl_amrap", 2): """
+Cycle 1, week 2
+TM 95 kg x 70% = 66.5 -> 67.5 kg
+TM 95 kg x 80% = 76 -> 75 kg
+TM 95 kg x 90% = 85.5 -> 85 kg
+Last main set 3+ (AMRAP)
+Then 1 x 5+ (AMRAP): TM 95 kg x 70% = 66.5 -> 67.5 kg
+""",
+    ("any", 4): """
+Cycle 1, week 4
+TM 95 kg x 40% = 38 -> 37.5 kg
+TM 95 kg x 50% = 47.5 kg
+TM 95 kg x 60% = 57 -> 57.5 kg
+""",
+}
+
+
+@pytest.mark.parametrize(
+    ("variant", "week", "note"),
+    [
+        (variant, week, note)
+        for (shown, week), note in NOTES.items()
+        for variant in (FIVE_THREE_ONE.supplementals if shown == "any" else (shown,))
+    ],
+)
+def test_the_whole_note_is_the_one_section_9_3_shows(variant: str, week: int, note: str) -> None:
+    planned = bench(at(STATE, BENCH, 1, week), variant)
+
+    assert "\n".join(planned.note) == note.strip()
+
+
+def test_a_supplemental_line_ends_with_the_line_its_sets_carry() -> None:
+    planned = bench(at(STATE, BENCH, 3, 3), "fsl")
+
+    *_, supplemental = planned.sets
+    assert supplemental.role is SetRole.SUPPLEMENTAL
+    assert planned.note[-1] == f"Then 5 x 5: {supplemental.load.explanation}"
+
+
+def test_the_marker_is_only_for_an_amrap_set_that_ends_the_main_work() -> None:
+    first, *others = FIVE_THREE_ONE.tracks
+    week = Week((Prescription(85, 5, amrap=True), Prescription(65, 5)))
+    stage = replace(first.stages[0], weeks=(week,))
+    program = replace(FIVE_THREE_ONE, tracks=(replace(first, stages=(stage,)), *others))
+
+    (press,) = plan(program, STATE, KG_PREFS)[0].exercises
+
+    assert [planned.amrap for planned in press.sets] == [True, False]
+    assert press.note == (
+        "Cycle 1, week 1",
         "TM 95 kg, entered directly",
-        "TM 95 kg x 65% = 61.75 -> 62.5 kg",
-        "TM 95 kg x 75% = 71.25 -> 70 kg",
         "TM 95 kg x 85% = 80.75 -> 80 kg",
-        "Last set 5+ (AMRAP)",
         "TM 95 kg x 65% = 61.75 -> 62.5 kg",
-    )
-
-
-def test_the_note_of_a_later_week_has_no_training_max_line() -> None:
-    assert bench(at(STATE, BENCH, 1, 3), "bbb_50").note == (
-        "Cycle 1, week 3",
-        "TM 95 kg x 75% = 71.25 -> 70 kg",
-        "TM 95 kg x 85% = 80.75 -> 80 kg",
-        "TM 95 kg x 95% = 90.25 -> 90 kg",
-        "Last set 1+ (AMRAP)",
-        "TM 95 kg x 50% = 47.5 kg",
-    )
-
-
-def test_the_note_of_a_deload_has_no_amrap_marker_and_no_supplemental_line() -> None:
-    assert bench(at(STATE, BENCH, 1, 4), "bbb_50").note == (
-        "Cycle 1, week 4",
-        "TM 95 kg x 40% = 38 -> 37.5 kg",
-        "TM 95 kg x 50% = 47.5 kg",
-        "TM 95 kg x 60% = 57 -> 57.5 kg",
     )
 
 
@@ -192,18 +300,45 @@ TM_LINES = [
 @pytest.mark.parametrize(("tm", "line"), TM_LINES)
 def test_the_training_max_line_is_copied_as_it_was_written(tm: str, line: str) -> None:
     unit = Unit.LB if line.endswith("lb") else Unit.KG
-    state = everyone_at(Explained(Weight(tm, unit), line))
+    training_max = Explained(Weight(tm, unit), line)
+    state = everyone_at(training_max)
 
     assert bench(state).note[1] == line
-    assert line not in bench(at(state, BENCH, 1, 2)).note
+    for week in (1, 2, 3, 4):
+        planned = bench(at(state, BENCH, 1, week))
+        assert planned.training_max == training_max
+        assert (line in planned.note) == (week == 1)
+
+
+def with_line(state: ProgramState, line: str) -> ProgramState:
+    bench_press = replace(state.track(BENCH), training_max=Explained(kg(95), line))
+    return with_track(state, bench_press)
 
 
 def test_a_line_of_exactly_80_characters_is_planned_and_a_longer_one_is_refused() -> None:
     line = "TM 95 kg".ljust(MOST_LINE_LENGTH, ".")
     assert bench(everyone_at(Explained(kg(95), line))).note[1] == line
 
-    with pytest.raises(ValueError, match="overhead_press has a line over 80 characters: TM 95 kg"):
-        exercises(everyone_at(Explained(kg(95), line + ".")))
+    too_long = "bench_press has a line over 80 characters: TM 95 kg"
+    with pytest.raises(ValueError, match=too_long):
+        exercises(with_line(STATE, line + "."))
+    maxes = {
+        **dict.fromkeys(DAYS, direct_training_max(kg(95))),
+        BENCH: Explained(kg(95), line + "."),
+    }
+    with pytest.raises(ValueError, match=too_long):
+        initial_state(FIVE_THREE_ONE, maxes, OPENED)
+
+
+@pytest.mark.parametrize("line", ["TM 95 kg\nentered", "TM 95 kg\r", "TM 95 kg \u2192 90 kg"])
+def test_a_training_max_line_that_is_not_plain_ascii_on_one_line_is_refused(line: str) -> None:
+    maxes = {**dict.fromkeys(DAYS, direct_training_max(kg(95))), BENCH: Explained(kg(95), line)}
+
+    with pytest.raises(ValueError, match="bench_press is not plain ASCII on one line"):
+        initial_state(FIVE_THREE_ONE, maxes, OPENED)
+    for week in (1, 2):
+        with pytest.raises(ValueError, match="bench_press is not plain ASCII on one line"):
+            exercises(at(with_line(STATE, line), BENCH, 1, week))
 
 
 def test_a_weight_line_that_does_not_fit_is_refused_and_never_cut() -> None:
@@ -276,8 +411,25 @@ def test_a_program_with_tiers_and_stages_is_planned_from_its_definition_alone() 
         "Cycle 4, week 1",
         "TM 61 kg, entered directly",
         *["TM 61 kg x 100% = 61 -> 60 kg"] * 6,
-        "Last set 2+ (AMRAP)",
+        "Last main set 2+ (AMRAP)",
     )
+
+
+def test_a_later_stage_is_planned_on_its_own_training_max_and_not_on_the_first_stages() -> None:
+    slugs = [track.slug for track in GZCLP.tracks]
+    state = initial_state(GZCLP, dict.fromkeys(slugs, direct_training_max(kg(60))), OPENED)
+    tier_two = state.track(TrackSlug("a1_bench_press"))
+    moved = replace(
+        tier_two, stage=3, training_max=direct_training_max(kg(75)), first_stage_tm=kg("62.5")
+    )
+
+    days = plan(GZCLP, with_track(state, moved), default_prefs(GZCLP, Unit.KG))
+
+    planned = days[0].exercises[1]
+    assert planned.track == "a1_bench_press"
+    assert [(one.load.weight, one.load.explanation) for one in planned.sets] == [
+        (kg(75), "TM 75 kg x 100% = 75 kg")
+    ] * 3
 
 
 # Properties.
