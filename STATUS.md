@@ -1,6 +1,6 @@
 # STATUS
 
-Ostatnia aktualizacja: 24.12.2026 (sesja 1 trwa). Scalone PR-y: #1-#5, #7-#20 (21, w tym #21 i #22). Otwarte: #38. Scalone 36 PR-ów (#1-#5, #7-#37). Następna migracja: 0005. Na `Ninety-API` ustawione też `PUBLIC_URL` i `BEHIND_PROXY=true`.
+Ostatnia aktualizacja: 24.12.2026 (sesja 1 trwa). Scalone PR-y: #1-#5, #7-#20 (21, w tym #21 i #22). Otwarte: #38, #39. Scalone 36 PR-ów (#1-#5, #7-#37). Następna migracja: 0005. Na `Ninety-API` ustawione też `PUBLIC_URL` i `BEHIND_PROXY=true`.
 
 ## Stan względem bramki
 
@@ -199,3 +199,5 @@ Kod przeczytany przez CTO (`accepting.py`, `finishing.py`, `opening_anew.py`). S
 PR #35 **scalony** 24.12 (CI zielone na 590139b, `main` zawarty). #37 i #38 muszą wciągnąć `main` (wspólne: `server/api/app.py`, `server/not_implemented_yet.txt`, `calculating.py`).
 
 PR #37 **scalony** 24.12 (`Review 2/3: APPROVED`, reviewer; CI zielone na b131329). #38: autor wciąga `main`, zmienia bazę na `main`, `drain` dostaje tylko `door.account`; potem krytyczne review.
+
+24.12 wieczór: PR #38 (head 8d93f08, baza `main`, CI zielone) w krytycznym review, runda 1 (a08ed0a). PR #39 (zadanie 033, head efee1cf, CI zielone) czeka na raport autora, potem krytyczne review. Zadanie 034 w toku. Zlecenia: 73, Fable 21.
