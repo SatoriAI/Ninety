@@ -1,6 +1,6 @@
 # STATUS
 
-Ostatnia aktualizacja: 24.12.2026 (sesja 1 trwa). Scalone PR-y: #1-#5, #7-#20 (21, w tym #21 i #22). Otwarte: #27, #28. Scalone 25 PR-ów (#1-#5, #7-#26). Następna migracja: 0005. Na `Ninety-API` ustawione też `PUBLIC_URL` i `BEHIND_PROXY=true`.
+Ostatnia aktualizacja: 24.12.2026 (sesja 1 trwa). Scalone PR-y: #1-#5, #7-#20 (21, w tym #21 i #22). Otwarte: #28, #29. Scalone 26 PR-ów (#1-#5, #7-#27). Następna migracja: 0005. Na `Ninety-API` ustawione też `PUBLIC_URL` i `BEHIND_PROXY=true`.
 
 ## Stan względem bramki
 
@@ -53,7 +53,7 @@ Uzupełniona 23.12 z odpowiedzi Dawida: testu technicznego nie było; Hevy Pro j
 | 019 | `list_programs`, `preview_program` (podgląd bez logowania) | C | Opus | **scalone** 24.12, PR #21, `Review 2/3: APPROVED` (reviewer), CI zielone na 4145084 (z wciągniętym `main`). Do reguł: linia dla przykładowych TM przed `propose_program`; przykładowe TM do potwierdzenia przez Dawida |
 | 020 | Logowanie w aplikacji: ekran, strona powrotu, sesja, wylogowanie | D | Opus | **scalone** 24.12, PR #23, `Review 2/3: APPROVED` (critical-reviewer), CI zielone na f86a4ed. `make test-app` wymaga teraz Postgresa (wiersz w `CLAUDE.md` poprawiony). Do zadania serwera: CSP i nagłówki stron aplikacji, limit długości `code`. Porządki aplikacji: po nieudanym „Sign out everywhere” odczytać sesję ponownie; powód przy odmowie ponownego połączenia; testy dwóch strażników proxy |
 | 021 | Uwierzytelniony klient Hevy (odczyty) i odświeżanie tokenów | B | Opus | **scalone** 24.12: (a) PR #22, (b) PR #26 (`Review 2/3: APPROVED`, critical-reviewer, CI zielone na fc6abba). Sugestie z rundy 2 w zadaniu 024 |
-| 024 | Poprawki po review klienta odczytów | B | Opus | PR #27, runda 1: CHANGES REQUESTED (trening bez `index`); poprawione w 8ca6255, CI zielone; `Review 2/3` u critical-reviewer w toku |
+| 024 | Poprawki po review klienta odczytów | B | Opus | **scalone** 24.12, PR #27, `Review 2/3: APPROVED` (critical-reviewer), CI zielone na 8ca6255. Dla zadania mapującego trening na silnik: `NotUsable` = brak wartości, nigdy 0; typ zestawu nie do użycia nie jest liczony. Pierwszy prawdziwy odczyt: czy każdy zestaw i ćwiczenie ma niepowtarzalny `index` |
 | 025 | Podgląd programu bez logowania w aplikacji | D | Opus | PR #29 (źródło +728, testy +558), CI zielone na 512ef87; `Review 1/3` u reviewer (Opus) w toku. Zrzuty: scratchpad `task-025/` |
 | 022 | `set_training_max`, `change_unit` w silniku | A | Opus | **scalone** 24.12, PR #24, `Review 1/3: APPROVED` (critical-reviewer), CI zielone na 5048427. Silnik kompletny dla 5/3/1. Dla serwera (`accept_proposal`): przesunąć `opened_at` przy zapisie; ocenić oczekujące treningi przed zastosowaniem zmiany; test na oba. Do decyzji Dawida: ostrzeżenie przy zmianie jednostki (tam i z powrotem zawsze zabiera 0,5 kg albo 1-2 lb). Porządki: README silnika (round trip nigdy nie jest tożsamością), linia >80 pod D11 (b), jedna funkcja na powtórzone kontrole |
 | 023 | Stan programu, ustawienia i propozycje w bazie (migracja 0004), dziesięć operacji bez zapisu do Hevy | C | Opus | (a) **scalone** 24.12, PR #25. (b) PR #28 (źródło +680, testy +635), CI zielone na 7061de0; `Review 1/3` u reviewer (Opus) w toku. Uwagi dla `accept_proposal` jak wyżej |
