@@ -95,7 +95,7 @@ WORKOUT = {
 READS: dict[str, Callable[[], object]] = {
     "exercise_templates": lambda: CLIENT.exercise_templates(ACCESS),
     "routine_folders": lambda: CLIENT.routine_folders(ACCESS),
-    "routine_folder": lambda: CLIENT.routine_folder(ACCESS, 42),
+    "routine_folder": lambda: CLIENT.routine_folder(ACCESS, "42"),
     "routines": lambda: CLIENT.routines(ACCESS),
     "workout": lambda: CLIENT.workout(ACCESS, "workout-1"),
 }
@@ -424,7 +424,6 @@ def routine_with(written: str) -> bytes:
     exercise = {name: number() for name in ("index", "rest_seconds", "superset_id")}
     sets = [ROUTINE_SET | changed | {"rep_range": limits}]
     record = ROUTINE | {
-        "folder_id": number(),
         "exercises": [ROUTINE_EXERCISE | exercise | {"sets": sets}],
     }
     return with_numbers({"page": 1, "page_count": 1, "routines": [record]}, numbers).encode()
@@ -439,11 +438,11 @@ def test_a_routine_keeps_every_number_as_hevy_sent_it(hevy: Hevy, written: str) 
     assert found.rep_range is not None
     kept = [
         *(getattr(found, name) for name in (*FIGURES_OF_A_SET, "custom_metric")),
-        *(found.rep_range.start, found.rep_range.end, routine.folder_id),
+        *(found.rep_range.start, found.rep_range.end),
         *(exercise.index, exercise.rest_seconds, exercise.superset_id),
     ]
     sent = json.loads(written, parse_float=Decimal)
-    assert [str(figure) for figure in kept] == [str(sent)] * 12
+    assert [str(figure) for figure in kept] == [str(sent)] * 11
     assert {type(figure) for figure in kept} == {type(sent)}
 
 
@@ -484,13 +483,13 @@ def test_a_workout_that_started_at_a_time_without_a_zone_is_refused(hevy: Hevy) 
 def test_a_workout_or_a_folder_that_is_gone_is_none(hevy: Hevy) -> None:
     hevy.answer = lambda *_: (404, {"error": "marker"})
     assert CLIENT.workout(ACCESS, "workout-1") is None
-    assert CLIENT.routine_folder(ACCESS, 42) is None
+    assert CLIENT.routine_folder(ACCESS, "42") is None
 
 
 def test_a_folder_that_is_there_is_read(hevy: Hevy) -> None:
     hevy.answer = lambda *_: (200, FOLDER)
-    folder = CLIENT.routine_folder(ACCESS, 42)
-    assert folder is not None and (folder.id, folder.title) == (42, "Push Pull")
+    folder = CLIENT.routine_folder(ACCESS, "42")
+    assert folder is not None and (folder.id, folder.title) == ("42", "Push Pull")
 
 
 @pytest.mark.parametrize("read", READS)
@@ -568,3 +567,50 @@ def test_the_stub_finds_a_workout_by_its_id() -> None:
     found = stub.workout(ACCESS, "workout-1")
     assert found is not None and found.id == "workout-1"
     assert stub.workout(ACCESS, "workout-2") is None
+
+
+# How a number can be written, and the ID it is.
+FOLDER_IDS = [
+    ("7", "7"),
+    ("7.0", "7"),
+    ("7e0", "7"),
+    ("70e-1", "7"),
+    ("0.7e1", "7"),
+    ("0", "0"),
+    ("9" * 30, "9" * 30),
+    (f"{'9' * 30}.0", "9" * 30),
+]
+NO_FOLDER_IDS = [
+    "7.5",
+    "7.0000000000000000000001",
+    "-1",
+    "-7.0",
+    "1e60",
+    '"7"',
+    "true",
+    "[]",
+    "null",
+]
+
+
+@pytest.mark.parametrize(("written", "folder_id"), FOLDER_IDS)
+def test_the_id_of_a_folder_has_one_form_however_hevy_writes_it(
+    hevy: Hevy, written: str, folder_id: str
+) -> None:
+    folder = with_numbers(FOLDER | {"id": 0.5}, {0.5: written})
+    page = f'{{"page": 1, "page_count": 1, "routine_folders": [{folder}]}}'
+    hevy.answer = lambda *_: (200, page.encode())
+    assert [found.id for found in CLIENT.routine_folders(ACCESS)] == [folder_id]
+    routine = with_numbers(ROUTINE | {"folder_id": 0.5}, {0.5: written})
+    page = f'{{"page": 1, "page_count": 1, "routines": [{routine}]}}'
+    hevy.answer = lambda *_: (200, page.encode())
+    assert [found.folder_id for found in CLIENT.routines(ACCESS)] == [folder_id]
+
+
+@pytest.mark.parametrize("written", NO_FOLDER_IDS)
+def test_what_is_no_id_of_a_folder_is_refused_and_never_rounded(hevy: Hevy, written: str) -> None:
+    folder = with_numbers(FOLDER | {"id": 0.5}, {0.5: written})
+    page = f'{{"page": 1, "page_count": 1, "routine_folders": [{folder}]}}'
+    hevy.answer = lambda *_: (200, page.encode())
+    with pytest.raises(HevyError, match=r"routine_folders\.0\.id"):
+        CLIENT.routine_folders(ACCESS)

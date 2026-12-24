@@ -27,5 +27,10 @@ class ExerciseContent:
 @dataclass(frozen=True)
 class RoutineContent:
     title: str
-    folder_id: int
+    # Digits, because it is written into the body as the number it is for Hevy.
+    folder_id: str
     exercises: tuple[ExerciseContent, ...]
+
+    def __post_init__(self) -> None:
+        if not (self.folder_id.isascii() and self.folder_id.isdigit()):
+            raise ValueError("The ID of a folder is digits")

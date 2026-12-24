@@ -6,7 +6,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from server.domain.hevy_routines.connected import HevyAccount
-from server.domain.hevy_routines.copying import folder_was_there_before, has_copy, was_there_before
+from server.domain.hevy_routines.copying import (
+    folder_was_there_before,
+    has_copy,
+    routine_was_there_before,
+)
 from server.domain.hevy_routines.models import HevyFolder, HevyRoutine
 from server.hevy.contents import RoutineContent
 from server.hevy.writing import HevyWrites
@@ -21,7 +25,7 @@ class WriteGate:
         self.account = account
         self._writes = writes
 
-    def new_folder(self, title: str, now: datetime) -> int:
+    def new_folder(self, title: str, now: datetime) -> str:
         with self.account.sessions.begin() as session:
             self._require_copy(session)
             folder = session.get(HevyFolder, self.account.account_id)
@@ -52,7 +56,7 @@ class WriteGate:
         if not has_copy(session, self.account.account_id):
             raise WriteRefused("There is no copy of what the user had before")
 
-    def _require_folder(self, session: Session, folder_id: int) -> None:
+    def _require_folder(self, session: Session, folder_id: str) -> None:
         account_id = self.account.account_id
         ours = select(HevyFolder.hevy_id).where(
             HevyFolder.account_id == account_id, HevyFolder.hevy_id == folder_id
@@ -66,7 +70,6 @@ class WriteGate:
             HevyRoutine.account_id == account_id, HevyRoutine.hevy_id == routine_id
         )
         # The second holds even if a row should ever name a routine of the user's own.
-        if session.scalar(ours) is None or was_there_before(
-            session, account_id, routine_id=routine_id
-        ):
+        recorded = session.scalar(ours) is not None
+        if not recorded or routine_was_there_before(session, account_id, routine_id):
             raise WriteRefused("This routine is not one that Ninety created for this account")

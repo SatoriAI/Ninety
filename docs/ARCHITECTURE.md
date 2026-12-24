@@ -71,16 +71,19 @@ Every table hangs off `accounts` through foreign keys that cascade, so deleting 
 
 | Table | One row per | Holds |
 | --- | --- | --- |
-| `hevy_copies` | account | All routines and folders as they were before the first write. Taken once and never changed. |
+| `hevy_before` | account | The IDs of the routines and folders the user had before the first write. Kept as long as the account, and read only to tell the user's from Ninety's. |
+| `hevy_copies` | account | The same routines and folders in full, for the user to have back if something goes wrong. Taken once, never changed, deleted after 30 days by the daily clean-up. Nothing in the product reads it yet. |
 | `hevy_folders` | account | The ID of Ninety's folder, or when creating it was attempted. |
 | `hevy_routines` | session of the program | The ID of the routine, its one-time code, when creating it was attempted, and when it first got its own name. |
 | `hevy_exercises` | lift | The ID of the exercise in Hevy, found by its title. |
 
-- **A routine is Ninety's only because `hevy_routines` names it.** The gate refuses, before anything is sent, a routine or folder ID that is not recorded for that account, one that is in the copy, and any write when there is no copy.
+- **A routine is Ninety's only because `hevy_routines` names it.** The gate refuses, before anything is sent, a routine or folder ID that is not recorded for that account, one the user had before, and any write when it is not known what the user had. IDs are compared as text in one form: a folder ID, which Hevy documents as a number, is its plain digits, and an answer with anything else in its place is refused.
 - **Creating is recorded before Hevy is asked.** The attempt is stored, the routine is created with a code in its title, for example `Squat (Ninety 4f7k2q9x)`, its ID is stored, and an update gives it its own name. A crash between any two of these steps is finished by the next call.
 - **When the answer to a creation is lost,** the next call looks for the code. Exactly one routine with exactly that title is ours. None: no other is created until 10 minutes have passed since the attempt, and the routine stays `pending`. Anything else is ambiguous: the write is `failed` and nothing is picked. A routine is never recognised by its content.
-- **A folder cannot carry a code,** because Hevy has no way to rename one. After a lost answer it is ours when exactly one folder is called `Ninety`, is not in the copy and was created after the attempt began. Ownership of routines does not depend on it.
-- **Limits.** A creation that Hevy finishes more than 10 minutes after the attempt, or lists later than that, is created twice; the first of the two keeps the code in its title and is recorded nowhere. Clocks that disagree can make a lost folder look older than its attempt, which ends as `failed`. An account that is deleted and signs in again starts with a new copy, in which its old Ninety routines are the user's own.
+- **A folder cannot carry a code,** because Hevy has no way to rename one. After a lost answer it is ours when exactly one folder is called `Ninety`, is not one the user had before and was created after the attempt began. Ownership of routines does not depend on it.
+- **Limits.** A creation that Hevy finishes more than 10 minutes after the attempt, or lists later than that, is created twice; the first of the two keeps the code in its title and is recorded nowhere. Clocks that disagree can make a lost folder look older than its attempt, which ends as `failed`. An account that is deleted and signs in again starts anew: its old Ninety routines are then the user's own, and on a free account they take the four places.
+- **What an update replaces.** The whole routine: its title, its folder, its exercises, their sets and their pinned notes. A name, an exercise, a set or a note the user added to a Ninety routine is gone after the next write. Ninety sends no rest time, no superset and no routine note, so what the user set there may be gone too: Hevy does not document what it does with what is left out. The user has to be told before accepting.
+- **Migration 0005 is not downgraded once anything was written.** Without `hevy_before` and `hevy_routines` Ninety would take its own routines for the user's, and create new ones.
 - **What was replaced is not recorded yet.** The table of changes comes with accepting a proposal, which reads and stores what a routine holds before it calls `write_routine`.
 
 ## App (`app/`)

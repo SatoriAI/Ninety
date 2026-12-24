@@ -21,10 +21,10 @@ DEADLINE_SECONDS = 20
 # Hevy counts in fixed windows of this length and sends no `Retry-After`.
 RATE_LIMIT_WINDOW = timedelta(minutes=5)
 # All that a request other than a GET can go to. A workout is not among them and never will be.
-CHANGEABLE = re.compile(
-    r"POST hevy\.com/api/token"
-    r"|POST api\.hevyapp\.com/v1/(routine_folders|routines)"
-    r"|PUT api\.hevyapp\.com/v1/routines/[A-Za-z0-9_-]{1,64}"
+CHANGEABLE = (
+    ("POST", "hevy.com", re.compile("/api/token")),
+    ("POST", "api.hevyapp.com", re.compile("/v1/(routine_folders|routines)")),
+    ("PUT", "api.hevyapp.com", re.compile("/v1/routines/[A-Za-z0-9_-]{1,64}")),
 )
 
 
@@ -42,7 +42,7 @@ def send(
     body: str | None = None,
     max_answer_bytes: int,
 ) -> tuple[int, bytes]:
-    if method != "GET" and CHANGEABLE.fullmatch(f"{method} {host}{path}") is None:
+    if method != "GET" and not may_change(method, host, path):
         raise ValueError("Ninety never changes this in Hevy")
     headers = {"Accept": "application/json", "User-Agent": "Ninety", **headers}
     started = time.monotonic()
@@ -81,6 +81,13 @@ def send(
     if failure is not None:
         raise HevyUnavailable(f"No answer from Hevy: {failure}")
     return status, answer
+
+
+def may_change(method: str, host: str, path: str) -> bool:
+    return any(
+        (method, host) == (verb, its_host) and its_path.fullmatch(path) is not None
+        for verb, its_host, its_path in CHANGEABLE
+    )
 
 
 def hang_up(connected: socket.socket, late: threading.Event) -> None:

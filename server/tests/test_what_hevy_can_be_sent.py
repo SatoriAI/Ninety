@@ -29,6 +29,7 @@ VERBS: dict[str, set[tuple[str, ...]]] = {
 # The one file that checks who owns what before anything is changed, and what only it may use.
 GATE = "server/domain/hevy_routines/gate.py"
 FOR_THE_GATE = {"create_folder", "create_routine", "update_routine"}
+THE_CLIENT_IN_THE_GATE = "_writes"
 REVIEW = (
     "What the server can send to Hevy is listed in VERBS in this file. Widening it is the review"
     " point for rules 3 and 4 of CLAUDE.md: only routines Ninety created, and never a workout."
@@ -92,7 +93,11 @@ def problems(path: str, source: str) -> list[str]:
     for node in ast.walk(tree):
         if isinstance(node, ast.Attribute) and node.attr in {"send", *CONNECTING}:
             found.append(f"uses {node.attr} of something")
-        if isinstance(node, ast.Attribute) and node.attr in FOR_THE_GATE and path != GATE:
+        if (
+            isinstance(node, ast.Attribute)
+            and path != GATE
+            and (node.attr in {*FOR_THE_GATE, THE_CLIENT_IN_THE_GATE})
+        ):
             found.append(f"uses {node.attr} without the gate")
         if expected and isinstance(node, ast.Name) and node.id == "send":
             call = called.get(id(node))
@@ -178,6 +183,7 @@ def public(client: type) -> set[str]:
             )
         ),
         *(("DELETE", "/v1/routines/routine-1"), ("PUT", "/v1/routines")),
+        *(("PUT", "/v1/routines/.."), ("PUT", "/v1/routines/a.b")),
         *(("PUT", "/v1/routine_folders/42"), ("POST", "/v1/routines/routine-1")),
     ],
 )
@@ -191,6 +197,42 @@ def test_the_transport_refuses_to_change_a_workout_or_anything_else_that_is_not_
 
 def test_the_transport_can_send_three_verbs() -> None:
     assert set(get_args(get_type_hints(transport.send)["method"])) == VERBS_OF_THE_TRANSPORT, REVIEW
+
+
+@pytest.mark.parametrize(
+    ("method", "host", "path"),
+    [
+        ("POST", "elsewhere.test", "/v1/routines"),
+        ("PUT", "elsewhere.test", "/v1/routines/routine-1"),
+        ("POST", "hevy.com", "/v1/routines"),
+        ("POST", "api.hevyapp.com", "/api/token"),
+        # The right text, cut in the wrong place.
+        *(
+            ("POST", whole[:cut], whole[cut:])
+            for whole, cut in (
+                *(("api.hevyapp.com/v1/routines", 14), ("api.hevyapp.com/v1/routines", 27)),
+                ("hevy.com/api/token", 7),
+            )
+        ),
+    ],
+)
+def test_the_transport_changes_nothing_at_another_host(
+    monkeypatch: pytest.MonkeyPatch, method: Any, host: str, path: str
+) -> None:
+    monkeypatch.setattr(transport, "connect", lambda _: pytest.fail("Nobody must be asked"))
+    with pytest.raises(ValueError, match="never changes"):
+        transport.send(method, host, path, {}, max_answer_bytes=1)
+
+
+def test_only_the_file_that_keeps_them_knows_the_copy_and_what_the_user_had() -> None:
+    users = {
+        path.name
+        for path in SERVER.rglob("*.py")
+        if ".venv" not in path.parts
+        and not path.is_relative_to(SERVER / "tests")
+        and re.search(r"\bHevy(Copy|Before)\b", path.read_text())
+    }
+    assert users == {"models.py", "copying.py"}
 
 
 API = "server/hevy/api.py"
@@ -254,6 +296,7 @@ SEND = 'send("PUT", HOST, "/v1/routines/1", {}, max_answer_bytes=1)'
         (DOMAIN, "from server.hevy.writing import HevyWritesClient"),
         (DOMAIN, "from server.hevy import writing"),
         (DOMAIN, "gate._writes.update_routine(access, 'routine-1', content)"),
+        (DOMAIN, "client = gate._writes"),
         (DOMAIN, "HevyWritesStub(hevy).create_routine(access, content)"),
         ("server/api/app.py", "from server.hevy.writing import HevyWritesClient"),
         (OAUTH, 'send("GET", HOST, TOKEN_PATH, {}, max_answer_bytes=1)'),

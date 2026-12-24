@@ -13,9 +13,10 @@ from sqlalchemy import ColumnElement, update
 from server.domain.accounts.hevy_access import NotConnected
 from server.domain.accounts.locking import lock_account
 from server.domain.hevy_routines.connected import HevyAccount
-from server.domain.hevy_routines.copying import folder_was_there_before, was_there_before
+from server.domain.hevy_routines.copying import folder_was_there_before, routine_was_there_before
 from server.domain.hevy_routines.gate import WriteGate
 from server.domain.hevy_routines.models import HevyFolder, HevyRoutine
+from server.hevy.api import PATH_ID
 from server.hevy.contents import RoutineContent
 from server.hevy.errors import HevyError, HevyUnavailable
 
@@ -23,7 +24,7 @@ FOLDER_TITLE = "Ninety"
 # After an attempt nobody knows the end of, and that left nothing to be found. Hevy may still be at
 # it, and its lists may be late.
 WAIT_AFTER_A_LOST_ANSWER = timedelta(minutes=10)
-# Without the letters and digits that look alike.
+# Without the letters and digits that look alike. The table holds codes to it.
 CODE_ALPHABET = "23456789abcdefghjkmnpqrstuvwxyz"
 CODE_LENGTH = 8
 
@@ -38,7 +39,7 @@ def title_with_code(name: str, code: str) -> str:
     return f"{name} (Ninety {code})"
 
 
-def own_folder(gate: WriteGate, now: datetime) -> int:
+def own_folder(gate: WriteGate, now: datetime) -> str:
     """Return the ID of Ninety's folder. It is created when there is none, also when it is gone."""
     account = gate.account
     row = read_or_add(account, HevyFolder(account_id=account.account_id))
@@ -82,10 +83,12 @@ def lost_routine(account: HevyAccount, title: str, code: str, now: datetime) -> 
     if len(carriers) > 1 or carriers[0].title != title:
         # A copy the user made, or a name the user gave. Which one is ours cannot be told.
         raise HevyError("What the lost creation of a routine left is ambiguous")
+    if PATH_ID.fullmatch(carriers[0].id) is None:
+        raise HevyError("The ID of the lost routine cannot be asked for")
     return carriers[0].id
 
 
-def lost_folder(account: HevyAccount, began: datetime, now: datetime) -> int | None:
+def lost_folder(account: HevyAccount, began: datetime, now: datetime) -> str | None:
     """A folder cannot carry a code, because Hevy documents no way to rename one."""
     folders = account.ask(now, account.reads.routine_folders)
     with account.sessions.begin() as session:
@@ -93,23 +96,23 @@ def lost_folder(account: HevyAccount, began: datetime, now: datetime) -> int | N
             folder
             for folder in folders
             if folder.title == FOLDER_TITLE
-            and not folder_was_there_before(session, account.account_id, int(folder.id))
+            and not folder_was_there_before(session, account.account_id, folder.id)
         ]
     if not namesakes:
         return None
     if len(namesakes) > 1 or namesakes[0].created_at < began:
         raise HevyError("What the lost creation of the folder left is ambiguous")
-    return int(namesakes[0].id)
+    return namesakes[0].id
 
 
-def create[Id: (int, str)](
+def create(
     account: HevyAccount,
     row: Row,
     now: datetime,
     *,
-    look: Callable[[datetime], Id | None],
-    send: Callable[[], Id],
-) -> Id:
+    look: Callable[[datetime], str | None],
+    send: Callable[[], str],
+) -> str:
     began = row.attempted_at
     if began is not None:
         found = look(began)
@@ -137,13 +140,14 @@ def begin_attempt(account: HevyAccount, row: Row, now: datetime) -> None:
         raise HevyUnavailable("Somebody else is creating this")
 
 
-def record(account: HevyAccount, row: Row, hevy_id: int | str) -> None:
+def record(account: HevyAccount, row: Row, hevy_id: str) -> None:
     with account.sessions.begin() as session:
-        if isinstance(row, HevyFolder):
-            before = folder_was_there_before(session, account.account_id, int(hevy_id))
-        else:
-            before = was_there_before(session, account.account_id, routine_id=str(hevy_id))
+        was_there_before = (
+            folder_was_there_before if isinstance(row, HevyFolder) else routine_was_there_before
+        )
+        before = was_there_before(session, account.account_id, hevy_id)
     if before:
+        read(account, row)  # Raises for an account that was removed, about which nobody knows.
         raise HevyError("Hevy says it created something that the user had before")
     model = type(row)
     if change(account, row, model.hevy_id.is_(None), hevy_id=hevy_id, attempted_at=None):

@@ -4,9 +4,9 @@ updated. Only `server/domain/hevy_routines/gate.py` may use it."""
 import json
 from typing import Annotated, Protocol
 
-from pydantic import BeforeValidator, SecretStr, StringConstraints
+from pydantic import SecretStr, StringConstraints
 
-from server.hevy.api import HOST, PATH_ID, HevyRecord, as_figure, exactly
+from server.hevy.api import HOST, PATH_ID, FolderId, HevyRecord, exactly
 from server.hevy.contents import RoutineContent, SetContent
 from server.hevy.errors import (
     HevyAccessRefused,
@@ -27,7 +27,7 @@ class HevyWrites(Protocol):
     """Raises `HevyError` when Hevy refused, so nothing was changed, and `HevyUnavailable` when it
     may or may not have done it. Neither carries a value."""
 
-    def create_folder(self, access: SecretStr, title: str) -> int:
+    def create_folder(self, access: SecretStr, title: str) -> str:
         """Return its ID."""
         ...
 
@@ -40,15 +40,8 @@ class HevyWrites(Protocol):
         ...
 
 
-def whole_id(value: object) -> int:
-    figure = as_figure(value)
-    if not 0 < figure < 2**63 or figure != int(figure):
-        raise ValueError("Not an ID")
-    return int(figure)
-
-
 class CreatedFolder(HevyRecord):
-    id: Annotated[int, BeforeValidator(whole_id)]
+    id: FolderId
 
 
 class RoutineIdentity(HevyRecord):
@@ -60,7 +53,7 @@ class CreatedRoutine(HevyRecord):
 
 
 class HevyWritesClient:
-    def create_folder(self, access: SecretStr, title: str) -> int:
+    def create_folder(self, access: SecretStr, title: str) -> str:
         body = json.dumps({"routine_folder": {"title": title}})
         answer = send(
             "POST", HOST, FOLDERS_PATH, bearer(access), body=body, max_answer_bytes=MAX_ANSWER_BYTES

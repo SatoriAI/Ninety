@@ -20,7 +20,7 @@ class HevyApiStub:
     def routine_folders(self, access: SecretStr) -> list[RoutineFolder]:
         return list(self.folders)
 
-    def routine_folder(self, access: SecretStr, folder_id: int) -> RoutineFolder | None:
+    def routine_folder(self, access: SecretStr, folder_id: str) -> RoutineFolder | None:
         return next((found for found in self.folders if found.id == folder_id), None)
 
     def routines(self, access: SecretStr) -> list[Routine]:

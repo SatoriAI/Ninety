@@ -69,6 +69,15 @@ def as_figure(value: object) -> int | Decimal:
     return value
 
 
+def as_folder_id(value: object) -> str:
+    """The one form in which an ID of a folder is kept and compared: its plain digits, however Hevy
+    wrote the number. Never cut or rounded, which would make it the ID of another folder."""
+    figure = as_figure(value)
+    if figure < 0 or figure != int(figure):
+        raise ValueError("Not an ID")
+    return str(int(figure))
+
+
 def usable(value: object, most: int) -> int | Decimal | NotUsable:
     """The number if a set can be judged by it. Nothing in a workout fails the read for its value:
     it can be in an exercise that Ninety does not track."""
@@ -120,6 +129,7 @@ def count_of_pages(value: object) -> int:
 
 # As Hevy sent it: an `int` where it wrote one.
 Figure = Annotated[int | Decimal, BeforeValidator(as_figure)]
+FolderId = Annotated[str, BeforeValidator(as_folder_id)]
 Weight = Annotated[Decimal | NotUsable | None, BeforeValidator(usable_weight)]
 Reps = Annotated[int | NotUsable | None, BeforeValidator(usable_reps)]
 Index = Annotated[int | NotUsable | None, BeforeValidator(usable_index)]
@@ -144,7 +154,7 @@ class ExerciseTemplate(HevyRecord):
 
 
 class RoutineFolder(HevyRecord):
-    id: Figure
+    id: FolderId
     index: Figure
     title: str
     created_at: AwareDatetime
@@ -187,7 +197,7 @@ class Routine(HevyRecord):
 
     id: Identifier
     title: str
-    folder_id: Figure | None = None
+    folder_id: FolderId | None = None
     created_at: AwareDatetime
     updated_at: AwareDatetime
     exercises: tuple[RoutineExercise, ...]
@@ -255,7 +265,7 @@ class HevyApi(Protocol):
 
     def routine_folders(self, access: SecretStr) -> list[RoutineFolder]: ...
 
-    def routine_folder(self, access: SecretStr, folder_id: int) -> RoutineFolder | None:
+    def routine_folder(self, access: SecretStr, folder_id: str) -> RoutineFolder | None:
         """None when it is gone."""
         ...
 
@@ -273,7 +283,7 @@ class HevyApiClient:
     def routine_folders(self, access: SecretStr) -> list[RoutineFolder]:
         return read_pages(FolderPage, access, "/v1/routine_folders", FOLDERS_PER_PAGE)
 
-    def routine_folder(self, access: SecretStr, folder_id: int) -> RoutineFolder | None:
+    def routine_folder(self, access: SecretStr, folder_id: str) -> RoutineFolder | None:
         status, body = get(access, f"/v1/routine_folders/{folder_id}")
         if status == 404:
             return None

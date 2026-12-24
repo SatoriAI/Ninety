@@ -1,4 +1,5 @@
 import json
+import re
 from collections.abc import Callable
 from decimal import Decimal
 
@@ -14,7 +15,7 @@ from server.hevy.errors import (
     HevyRoutineLimit,
     HevyUnavailable,
 )
-from server.hevy.writing import HevyWritesClient
+from server.hevy.writing import HevyWritesClient, as_json, set_as_json
 from server.tests.hevy_server import Hevy
 from server.tests.test_hevy_oauth import assert_nothing_of_hevys
 
@@ -22,7 +23,7 @@ ACCESS = SecretStr("marker-token")
 CLIENT = HevyWritesClient()
 CONTENT = RoutineContent(
     title='Bench "press"\\ é',
-    folder_id=42,
+    folder_id="42",
     exercises=(
         ExerciseContent(
             template_id="79D0BB3A",
@@ -45,7 +46,7 @@ CREATES = ("folder", "routine")
 
 def test_a_folder_is_created_with_its_title(hevy: Hevy) -> None:
     hevy.answer = lambda *_: (201, {"id": 42, "title": "Ninety", "index": 0})
-    assert CLIENT.create_folder(ACCESS, "Ninety") == 42
+    assert CLIENT.create_folder(ACCESS, "Ninety") == "42"
     [(method, path, headers)] = hevy.asked
     assert (method, path) == ("POST", "/v1/routine_folders")
     assert headers["Content-Type"] == "application/json"
@@ -81,6 +82,21 @@ def test_a_routine_is_created_and_updated_with_the_documented_body(hevy: Hevy) -
             ],
         }
     }
+
+
+def test_the_body_has_the_digits_of_each_weight_and_of_the_folder() -> None:
+    # As text: read back as numbers, 100 is equal to the 100.0 that a float would leave.
+    body = as_json(CONTENT)
+    assert re.findall(r'"weight_kg": ([^,]+),', body) == ["37.5", "122.47", "100"]
+    assert '"folder_id": 42,' in body
+    long = Weight("61.234969950000001", Unit.KG)
+    assert '"weight_kg": 61.234969950000001,' in set_as_json(SetContent("normal", long, 5))
+
+
+@pytest.mark.parametrize("folder_id", ["", "-1", "7.0", "7e0", "42, 7", "\u0664"])
+def test_a_folder_id_that_is_not_digits_is_never_put_in_a_body(folder_id: str) -> None:
+    with pytest.raises(ValueError, match="digits"):
+        RoutineContent("x", folder_id, ())
 
 
 def test_a_weight_in_pounds_is_never_sent() -> None:
@@ -148,9 +164,9 @@ def test_only_a_201_says_that_something_was_created(hevy: Hevy, write: str) -> N
         b"marker",
         {},
         {"id": None, "routine": {"id": None}},
-        {"id": 0, "routine": {"id": ""}},
+        {"id": -1, "routine": {"id": ""}},
         {"id": 1.5, "routine": {"id": "a/b"}},
-        {"id": 2**63, "routine": {"id": "a" * 65}},
+        {"id": 10**60, "routine": {"id": "a" * 65}},
         {"id": "42", "routine": {"id": 42}},
     ],
 )

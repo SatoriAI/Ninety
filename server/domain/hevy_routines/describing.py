@@ -14,7 +14,7 @@ def name_of(definition: ProgramDefinition, plan: RoutinePlan) -> str:
 
 
 def describe(
-    plan: RoutinePlan, title: str, folder_id: int, templates: Mapping[str, str]
+    plan: RoutinePlan, title: str, folder_id: str, templates: Mapping[str, str]
 ) -> RoutineContent:
     """Section 2 of the rules for the types of the sets, 7.4 for the weights, 9.3 for the note. Hevy
     has no type for an AMRAP set: the note says which one it is."""

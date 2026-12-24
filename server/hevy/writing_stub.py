@@ -24,13 +24,13 @@ class HevyWritesStub:
     most_routines: int = 4
     folder_ids: list[int] = field(default_factory=lambda: list(range(9000, 9100)))
 
-    def create_folder(self, access: SecretStr, title: str) -> int:
+    def create_folder(self, access: SecretStr, title: str) -> str:
         folder_id = self.folder_ids.pop(0)
         folder = RoutineFolder(
             id=folder_id, index=0, title=title, created_at=now(), updated_at=now()
         )
         self.account.folders.insert(0, folder)
-        return folder_id
+        return folder.id
 
     def create_routine(self, access: SecretStr, content: RoutineContent) -> str:
         if len(self.account.stored_routines) >= self.most_routines:
@@ -58,7 +58,7 @@ def as_stored(routine_id: str, created_at: datetime, content: RoutineContent) ->
     return Routine(
         id=routine_id,
         title=content.title,
-        folder_id=content.folder_id,
+        folder_id=int(content.folder_id),  # As Hevy writes it.
         created_at=created_at,
         updated_at=now(),
         exercises=tuple(
