@@ -53,6 +53,7 @@ Uzupełniona 23.12 z odpowiedzi Dawida: testu technicznego nie było; Hevy Pro j
 | 019 | `list_programs`, `preview_program` (podgląd bez logowania) | C | Opus | PR #21, `Review 1/3: CHANGES REQUESTED` (reviewer): jedno żądanie bez sesji mogło zająć proces na ok. 20 s (nieograniczona lista talerzy); brak testu jednostki przykładowych TM. Autor poprawia: limity w schemacie (422) i limit treści (413). Do reguł: linia dla przykładowych TM przed `propose_program` |
 | 020 | Logowanie w aplikacji: ekran, strona powrotu, sesja, wylogowanie | D | Opus | PR #23 (źródło +503, testy +603), CI zielone na 0493f00; `Review 1/3` u critical-reviewer (Fable) w toku. Po scaleniu: wiersz `make test-app` w `CLAUDE.md` (wymaga Postgresa); istniejące `.env` wymagają ręcznej zmiany `EXPO_PUBLIC_API_URL=` i `PUBLIC_URL=http://localhost:8081` |
 | 021 | Uwierzytelniony klient Hevy (odczyty) i odświeżanie tokenów | B | Opus | podzielone: (a) odświeżanie = PR #22 (źródło +301, testy +470), CI zielone na 010b7fa, `Review 1/3` u critical-reviewer (Fable) w toku; (b) klient odczytów na gałęzi `task/021b-hevy-reads`, PR po scaleniu #22. Do sprawdzenia przy pierwszym prawdziwym odświeżeniu: status i treść odrzuconego tokenu odświeżania i błędnego client secret, obecność `expires_in` |
+| 022 | `set_training_max`, `change_unit` w silniku | A | Opus | w toku; review: critical-reviewer (Fable) |
 | 016 | Tekst strony prywatności wg kontraktu + własny port testów przeglądarkowych | D/G | Opus | **scalone** 23.12, PR #17, `Review 2/3: APPROVED`, CI zielone na 28d97a6. Do sprawdzenia przez Dawida w aplikacji Hevy: ekran połączonych aplikacji. Sugestie na później: "can never change your settings" a preferencje przez propozycję; czas życia tokenu asystenta |
 | 017a | Konta, tokeny Hevy szyfrowane (AES-256-GCM), klient OAuth Hevy (prawdziwy + zastępczy), migracja 0003 | B/C | Opus | **scalone** 24.12, PR #18, `Review 2/3: APPROVED` (critical-reviewer), CI zielone na 59202f3 |
 | 017b | Sześć operacji sesji, zależność uwierzytelniająca, limit zapytań, webhook bez konta, przejście lokalne | C | Opus | **scalone** 24.12, PR #19, `Review 3/3: APPROVED` (critical-reviewer, trzy rundy), CI zielone na 5e6cab4. Do zadania porządkowego: odrzucić `%00` w użytkowniku i haśle `DATABASE_URL`; powtórzony klucz parametru; uwierzytelnianie bez trzymania transakcji przez całą trasę; bogatsze `AccountRows` |
@@ -81,7 +82,7 @@ Brak.
 
 ## Licznik Fable
 
-Zadania zlecone: 43 (z review). Na Fable: 11 (projekt typów, review typów, review webhooka, review arytmetyki, projekt kontraktu, review `plan`, review 017a, review 017b, review `advance`, review odświeżania tokenów, review logowania w aplikacji). To 26%: zgłoszone Dawidowi 23.12.
+Zadania zlecone: 44 (z review). Na Fable: 11 (projekt typów, review typów, review webhooka, review arytmetyki, projekt kontraktu, review `plan`, review 017a, review 017b, review `advance`, review odświeżania tokenów, review logowania w aplikacji). To 26%: zgłoszone Dawidowi 23.12.
 
 ## Odpowiedzi Dawida 23.12 (wieczór)
 
