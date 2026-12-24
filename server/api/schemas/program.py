@@ -51,8 +51,9 @@ class ProgramRoutine(RoutinePlan):
     hevy: Annotated[
         HevyWrite,
         Field(
-            description="`written`: Hevy holds this plan. `pending`: Hevy did not answer and the "
-            "server is still writing; it stops after 24 hours. `failed`: the write ended without "
+            description="`written`: Hevy holds this plan or, after an undo, what the record of the "
+            "undone change kept of the routine. `pending`: Hevy did not answer and the server is "
+            "still writing; it stops after 24 hours. `failed`: the write ended without "
             "Hevy holding the plan, and `failure` says why."
         ),
     ]

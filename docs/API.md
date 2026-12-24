@@ -59,7 +59,7 @@ A proposal that becomes `stale` decided nothing, so its workout is not left behi
 
 A workout held as `awaiting_decision` waits for the proposal that holds its track. When that proposal is rejected or becomes `stale`, the workout is judged again like a new one. When it is accepted, the workout is judged again too, and what comes of it follows from one rule: accepting a change opens anew every track whose routine the change plans (`docs/RULES-531.md` 8.7), at the time of acceptance and again when the routine is written. A workout that waited on such a track started before that, so it is `stale`: it moves nothing and cannot be counted by hand, and `can_count` is false for it. A workout that waited on a track the change held but did not plan anew is judged like a new one.
 
-Accepting or undoing a change makes `stale` the pending proposals that touch the same tracks. Pending proposals for other tracks are recalculated in the same transaction and stay pending: the same ID, the same origin, a new effect.
+Accepting or undoing a change makes `stale` the pending proposals that touch the same tracks. Pending proposals for other tracks are recalculated in the same transaction and stay pending: the same ID, the same origin, a new effect. A proposal calculated from a workout that started between the acceptance of a change and the write of its routine becomes `stale` too, because the write opens the track once more.
 
 `recalculate` without a workout asks Hevy only for workouts started after the program was created, the 10 newest at most, so it never records older history. `dry_run` judges a workout the same way and stores nothing, not even the record.
 

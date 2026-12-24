@@ -1670,9 +1670,10 @@ components:
           type: array
         hevy:
           $ref: '#/components/schemas/HevyWrite'
-          description: '`written`: Hevy holds this plan. `pending`: Hevy did not answer and the server
-            is still writing; it stops after 24 hours. `failed`: the write ended without Hevy holding
-            the plan, and `failure` says why.'
+          description: '`written`: Hevy holds this plan or, after an undo, what the record of the undone
+            change kept of the routine. `pending`: Hevy did not answer and the server is still writing;
+            it stops after 24 hours. `failed`: the write ended without Hevy holding the plan, and `failure`
+            says why.'
         failure:
           anyOf:
           - $ref: '#/components/schemas/RoutineFailure'
@@ -1765,9 +1766,10 @@ components:
         status:
           $ref: '#/components/schemas/ProposalStatus'
           description: '`stale` when a change that touches one of its tracks was accepted or undone,
-            when an assistant''s proposal was displaced, or 30 days after it was made when nobody accepted
-            or rejected it, whatever its origin: it can no longer be accepted. A change to other tracks
-            leaves it `pending` with a new effect.'
+            when an assistant''s proposal was displaced, when it was calculated from a workout that started
+            between the acceptance of a change and the write of its routine, which opens the track once
+            more, or 30 days after it was made when nobody accepted or rejected it, whatever its origin:
+            it can no longer be accepted. A change to other tracks leaves it `pending` with a new effect.'
         kind:
           $ref: '#/components/schemas/ProposalKind'
           description: What it would do.
@@ -1894,9 +1896,10 @@ components:
       description: |-
         A routine before and after. `before` is the plan Ninety last wrote to Hevy, as Ninety
         stored it, not the routine read back: Hevy copies a finished workout's values into its
-        routine. Writing `after` replaces the whole routine, so what the user changed in it in
-        Hevy is no longer there afterwards. The change record keeps what the routine held just
-        before the write, and undoing the change writes that back, as `RoutineWrite` says.
+        routine. Writing `after` replaces the whole routine in Hevy, with what the user changed
+        in it there. Undoing the change brings back its title, exercises, sets and pinned notes
+        as they were just before the write; its own notes, rest times and supersets may be lost
+        for good, as `RoutineWrite` says.
     RoutineFailure:
       type: string
       enum:
@@ -1923,9 +1926,10 @@ components:
           type: string
         hevy:
           $ref: '#/components/schemas/HevyWrite'
-          description: '`written`: Hevy holds this plan. `pending`: Hevy did not answer and the server
-            is still writing; it stops after 24 hours. `failed`: the write ended without Hevy holding
-            the plan, and `failure` says why.'
+          description: '`written`: Hevy holds this plan or, after an undo, what the record of the undone
+            change kept of the routine. `pending`: Hevy did not answer and the server is still writing;
+            it stops after 24 hours. `failed`: the write ended without Hevy holding the plan, and `failure`
+            says why.'
         failure:
           anyOf:
           - $ref: '#/components/schemas/RoutineFailure'
@@ -1956,8 +1960,9 @@ components:
           - type: 'null'
           description: True when the routine in Hevy, read just before the write, no longer held what
             Ninety had written (Hevy copies a finished workout's values into it, and a user can edit it).
-            The change record keeps what it held, and undoing the change writes that back. `null` until
-            it is written.
+            The change record keeps its title, exercises, sets and pinned notes as they were, and undoing
+            the change writes those back and nothing else, as `RoutineWrite` says. `null` until it is
+            written.
       type: object
       required: [session, hevy, failure, written_at, created, differed]
       description: |-
@@ -1987,10 +1992,15 @@ components:
         to finish a change, and it works whatever has been accepted or undone since for other
         routines.
 
-        What it replaces. An update replaces the whole routine, with its title, exercises, sets
-        and pinned notes, so what the user changed in a Ninety routine in Hevy is no longer in
-        Hevy afterwards. The change record keeps what the routine held just before the write,
-        read from Hevy at that moment, and undoing the change writes that back.
+        What it replaces. An update replaces the whole routine in Hevy. The change record keeps
+        what Ninety can read and write of the routine as it was just before the write: its
+        title, its exercises, their sets and their pinned notes. Undoing the change writes that
+        back. What Ninety cannot read or does not write is neither recorded nor restored: the
+        routine's own notes, which Hevy does not return, rest times and supersets. Do not expect
+        those to stay on a Ninety routine, after a change or after an undo. So what the user
+        changed in Hevy in the title, exercises, sets or pinned notes of a Ninety routine is
+        gone from Hevy after an update and comes back only by undoing that change; the rest may
+        be lost for good.
 
         What is gone. A routine Ninety owns that is no longer in Hevy is created again in
         Ninety's folder, and the folder too when it is gone. It is still a routine Ninety
@@ -2309,9 +2319,8 @@ components:
           description: '`queued`: waiting to be judged. `held`: it moved no track. `proposed`: a proposal
             of origin `workout` or `user` for it waits. `counted`: its proposal was applied. `rejected`,
             `undone`: its proposal was rejected, its change undone. `failed`: it could not be read from
-            Hevy. A proposal that becomes `stale`, because it expired or a change of its tracks was
-            accepted or undone, decided nothing: a workout that was being counted by hand is `held` again
-            with the reason it had, and a workout that had moved a track is `queued` and judged again
+            Hevy. A proposal that becomes `stale`, as `Proposal.status` says, decided nothing: a workout
+            that was being counted by hand is `held` again with the reason it had, and a workout that had moved a track is `queued` and judged again
             without being asked for. A workout held as `awaiting_decision` is judged again the same way
             once the proposal it waited for is accepted, is rejected or becomes `stale`.
             An assistant''s proposal to count a workout does not change the status:
