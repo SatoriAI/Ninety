@@ -17,3 +17,7 @@
 **Constraints.** No training logic and no Hevy token in the app. English UI strings through the existing i18n module. About 400 changed lines of source. Technical content only.
 
 **Done when** `make check` passes and CI is green on the pull request.
+
+## Addendum (24.12): shared files assigned to this task
+
+The browser tests need the real API, so this task also changes, and only as far as that needs: `.github/workflows/ci.yml` (job `app`: the Postgres service and the uv step the `server` job has), `Makefile` (target `test-app`: an empty `EXPO_PUBLIC_API_URL`, its comment; `make test-app` then needs `make db` like `make test-server`), `.env.example` and `README.md` (development defaults so that `make dev` plus `npm start` can complete a sign-in through the dev-server proxy), `CLAUDE.md` (the `make test-app` row of Commands). `app/metro.config.js` is in scope. The token is kept in memory plus `sessionStorage`. The test API runs with its own database per checkout, never the development database.
