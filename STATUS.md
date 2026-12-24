@@ -91,7 +91,7 @@ Brak.
 
 ## Licznik Fable
 
-Zadania zlecone: 69 (z review). Na Fable: 19 (projekt typów, review typów, review webhooka, review arytmetyki, projekt kontraktu, review `plan`, review 017a, review 017b, review `advance`, review odświeżania tokenów, review logowania w aplikacji, review zmiany TM i jednostki, review klienta odczytów, review poprawek klienta, review klienta zapisu, review dopuszczania żądań, review porządków aplikacji, review treningów, review przyjęcia propozycji). To 29%: zgłoszone Dawidowi 23.12.
+Zadania zlecone: 70 (z review), Fable 20. Na Fable: 19 (projekt typów, review typów, review webhooka, review arytmetyki, projekt kontraktu, review `plan`, review 017a, review 017b, review `advance`, review odświeżania tokenów, review logowania w aplikacji, review zmiany TM i jednostki, review klienta odczytów, review poprawek klienta, review klienta zapisu, review dopuszczania żądań, review porządków aplikacji, review treningów, review przyjęcia propozycji). To 29%: zgłoszone Dawidowi 23.12.
 
 ## Odpowiedzi Dawida 23.12 (wieczór)
 
@@ -183,3 +183,7 @@ Blokujące: (1) przy ponowieniu `replaced` nie zawsze jest tym, co Hevy trzymał
 Decyzje CTO przekazane autorowi jako wiążące: `opened_at` przesuwa się przy przyjęciu i przy zapisie dla bojów z `result.plans`; pozostałe propozycje innych bojów są przeliczane z nową wersją (ani `mark_stale`, ani worker ich nie kończy); czekające treningi oceniane przed zmianą ręczną i zmianą jednostki przez kod z zadania 029; `mcp_writes` sprawdzane pod blokadą na początku każdego żądania asystenta, a zmiana przyjęta przy włączonym przełączniku jest dokańczana przez to żądanie; migracja 0007 po 0006.
 Do workera ponowień i cofnięcia: 24 h liczone od `pending_since`; starsza zmiana, której rutynę przejęła nowsza, zostaje `pending` na zawsze, jeśli worker jej nie zakończy; blokada martwego procesu 15 min, utracone utworzenie 10 min; `changes.undoes` z kontem; cofnięcie przywraca tytuł, ćwiczenia, zestawy i przypięte notatki (szerszy kształt w `server/hevy/contents.py`).
 Staging przed pierwszym prawdziwym przyjęciem: czy Hevy kopiuje wartości ukończonego treningu do rutyny i nie rusza `pinned_notes`; czy lista rutyn zwraca te same ciężary (np. `52.163`) i typy zestawów; obciążenie odczytami: 16 żądań na nowy program, 4 na aktualizację rutyny.
+
+### 24.12, PR #35 po poprawkach (head 590139b), runda 2 u critical-reviewer
+
+Trzy blokujące naprawione wg autora; ok. 1360 linii źródeł (przyjęte). **Decyzja CTO:** ocena treningów czekających w kolejce przed zmianą ręczną lub zmianą jednostki (reguły 8.7) nie wchodzi w #35 - osobne zadanie po #37/#38 (funkcja dla jednego konta w `server/domain/workouts/`: zapisuje dostawy, bierze treningi z kolejki bez względu na `not_before`, czyta i ocenia; `accept` woła ją między dotarciem do Hevy a `apply`). Gdy treningu nie da się odczytać, przyjęcie odpowiada 503. Do tego czasu luka: propozycja asystenta (TM lub preferencje) przyjęta, gdy trening tego boju jest jeszcze w kolejce, czyni trening `stale` zamiast wyprzeć propozycję. Zadanie numer 032.
