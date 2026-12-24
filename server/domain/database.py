@@ -28,10 +28,13 @@ def remove_values(context: ExceptionContext) -> None:
         context.sqlalchemy_exception.args = (f"({name}) {message}",)
 
 
-def session_factory(settings: Settings) -> sessionmaker[Session]:
+def session_factory(settings: Settings, connections: int = 15) -> sessionmaker[Session]:
     """One per process: it owns the connection pool. Connects on first use, not here."""
     engine = create_engine(
         settings.database_url.get_secret_value(),
+        pool_size=connections,
+        # As many as `server/api/admission.py` lets in, so the API never needs one more.
+        max_overflow=0,
         # A database restart leaves dead connections in the pool, and the next request gets one.
         pool_pre_ping=True,
         # SQLAlchemy adds the parameters to a message by itself; `remove_values` does the rest.
