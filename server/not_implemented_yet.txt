@@ -2,9 +2,6 @@
 # The task that implements an operation removes its line. `make contract-check` fails on a line
 # for an operation the app serves, and on a line the contract does not have, so nothing is added.
 accept_proposal
-propose_count_anyway
-recalculate
-simulate_workout
 list_changes
 read_change
 undo_last_change
