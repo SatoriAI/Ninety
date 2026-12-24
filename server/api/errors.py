@@ -9,6 +9,7 @@ from starlette.exceptions import HTTPException
 from starlette.requests import ClientDisconnect
 
 from server.api.schemas.errors import ErrorBody
+from server.domain.accounts.locking import AccountGone
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +59,12 @@ async def handle_invalid_request(_: Request, error: RequestValidationError) -> J
     return error_response(422, "The request is not valid.", "invalid_request", fields)
 
 
+async def handle_account_gone(_: Request, __: Exception) -> JSONResponse:
+    """The answer the next request with this session gets."""
+    headers = {"WWW-Authenticate": "Bearer"}
+    return error_response(401, "Sign in to continue.", "unauthorized", headers=headers)
+
+
 async def handle_disconnect(_: Request, __: Exception) -> JSONResponse:
     # Nobody receives this answer. Unhandled, a caller who hangs up would log an error each time.
     return error_response(499, NEUTRAL_SENTENCE, "client_disconnected")
@@ -74,5 +81,6 @@ async def handle_unexpected_error(request: Request, _: Exception) -> JSONRespons
 def install_error_handlers(app: FastAPI) -> None:
     app.exception_handler(HTTPException)(handle_http_error)
     app.exception_handler(RequestValidationError)(handle_invalid_request)
+    app.exception_handler(AccountGone)(handle_account_gone)
     app.exception_handler(ClientDisconnect)(handle_disconnect)
     app.exception_handler(Exception)(handle_unexpected_error)

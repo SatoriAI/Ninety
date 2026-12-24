@@ -8,6 +8,9 @@ from server.config.settings import Settings
 # The models are imported for the tables they declare: one not listed is invisible to Alembic.
 from server.domain.accounts import models as accounts  # noqa: F401
 from server.domain.base import Base
+from server.domain.programs import models as programs  # noqa: F401
+from server.domain.proposals import models as proposals  # noqa: F401
+from server.domain.settings import models as settings  # noqa: F401
 from server.domain.webhooks import models as webhooks  # noqa: F401
 
 logging.basicConfig(level=logging.INFO)
