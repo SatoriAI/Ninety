@@ -1,8 +1,9 @@
 import json
 import socket
 import threading
+import time
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from http.client import HTTPConnection, HTTPSConnection
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import Any, ClassVar
@@ -29,6 +30,13 @@ ANSWER = {
 CLIENT = HevyOAuthClient(
     "client-1", SecretStr("marker-secret"), "https://ninety.test/api/v1/auth/hevy/callback"
 )
+
+
+def assert_nothing_of_hevys(error: BaseException) -> None:
+    """Neither in what is printed nor in what a debugger or an error reporter would find."""
+    assert error.__cause__ is None
+    assert error.__context__ is None
+    assert "marker" not in f"{error!r} {error.args}"
 
 
 class TokenEndpoint(BaseHTTPRequestHandler):
@@ -114,6 +122,76 @@ def test_a_silent_hevy_is_unavailable(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(oauth, "connect", lambda: impatient)
         with pytest.raises(HevyUnavailable, match="TimeoutError"):
             CLIENT.exchange("code-1")
+    assert impatient.sock is None
+
+
+@contextmanager
+def hevy_that_sends(
+    monkeypatch: pytest.MonkeyPatch, *pieces: bytes, pause: float = 0
+) -> Iterator[None]:
+    """Sends the pieces as they are, after the request arrived, and hangs up."""
+
+    def send_all() -> None:
+        # The client hangs up first where that is what is tested.
+        with suppress(OSError), listener.accept()[0] as caller:
+            request = b""
+            # To its last byte: hanging up on an unread request resets the connection instead.
+            while not request.endswith(b"client_secret=marker-secret"):
+                request += caller.recv(1024)
+            for piece in pieces:
+                caller.sendall(piece)
+                time.sleep(pause)
+
+    with socket.create_server(("127.0.0.1", 0)) as listener:
+        port = listener.getsockname()[1]
+        monkeypatch.setattr(oauth, "connect", lambda: HTTPConnection("127.0.0.1", port, timeout=5))
+        thread = threading.Thread(target=send_all)
+        thread.start()
+        yield
+        thread.join()
+
+
+@pytest.mark.parametrize(
+    ("answer", "name"),
+    [
+        (b"marker-status-line\r\n\r\n", "BadStatusLine"),
+        (b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nff\r\nmarker", "IncompleteRead"),
+        (b"HTTP/1.1 200 OK\r\n" + b"marker: a\r\n" * 200 + b"\r\n", "HTTPException"),
+        (b"", "RemoteDisconnected"),
+    ],
+)
+def test_an_answer_that_is_not_http_is_unavailable_and_not_quoted(
+    monkeypatch: pytest.MonkeyPatch, answer: bytes, name: str
+) -> None:
+    with hevy_that_sends(monkeypatch, answer), pytest.raises(HevyUnavailable) as failure:
+        CLIENT.exchange("code-1")
+    assert str(failure.value) == f"No answer from Hevy: {name}"
+    assert_nothing_of_hevys(failure.value)
+
+
+@pytest.mark.parametrize("head", [b"HTTP/1.1 200 OK\r\nx: ", b"HTTP/1.1 200 OK\r\n\r\n"])
+def test_a_hevy_that_drips_is_given_up_at_the_deadline(
+    monkeypatch: pytest.MonkeyPatch, head: bytes
+) -> None:
+    monkeypatch.setattr(oauth, "DEADLINE_SECONDS", 0.2)
+    before = time.monotonic()
+    with (
+        hevy_that_sends(monkeypatch, head, *[b" "] * 100, pause=0.05),
+        pytest.raises(HevyUnavailable, match="deadline"),
+    ):
+        CLIENT.exchange("code-1")
+    # Dripping to the end would take 5 seconds.
+    assert time.monotonic() - before < 2
+
+
+def test_no_more_than_64_kb_of_an_answer_is_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    head = b"HTTP/1.1 200 OK\r\n\r\n"
+    # Valid JSON, but only to somebody who reads past the spaces.
+    body = json.dumps(ANSWER).encode()
+    with hevy_that_sends(monkeypatch, head, b" " * 1024, body):
+        CLIENT.exchange("code-1")
+    with hevy_that_sends(monkeypatch, head, b" " * 64 * 1024, body), pytest.raises(HevyError):
+        CLIENT.exchange("code-1")
 
 
 def test_hevy_is_asked_over_https_with_a_timeout() -> None:
@@ -124,14 +202,16 @@ def test_hevy_is_asked_over_https_with_a_timeout() -> None:
 
 @pytest.mark.parametrize("status", [429, 500, 503])
 def test_an_overloaded_hevy_is_unavailable(status: int) -> None:
-    with pytest.raises(HevyUnavailable, match=str(status)):
-        read_grant(status, b"")
+    with pytest.raises(HevyUnavailable, match=str(status)) as refusal:
+        read_grant(status, json.dumps(ANSWER).encode())
+    assert_nothing_of_hevys(refusal.value)
 
 
 @pytest.mark.parametrize("status", [201, 302, 400, 401, 403])
 def test_any_other_status_is_a_refusal(status: int) -> None:
-    with pytest.raises(HevyError, match=str(status)):
+    with pytest.raises(HevyError, match=str(status)) as refusal:
         read_grant(status, json.dumps(ANSWER).encode())
+    assert_nothing_of_hevys(refusal.value)
 
 
 @pytest.mark.parametrize(
@@ -150,8 +230,7 @@ def test_an_answer_without_usable_tokens_is_refused_without_quoting_it(
 ) -> None:
     with pytest.raises(HevyError) as refusal:
         read_grant(200, json.dumps(ANSWER | changes).encode())
-    assert refusal.value.__suppress_context__
-    assert "marker" not in f"{refusal.value} {refusal.value.__context__}"
+    assert_nothing_of_hevys(refusal.value)
 
 
 def test_a_grant_never_prints_its_tokens() -> None:

@@ -150,7 +150,8 @@ def finish_sign_in(
     if sign_in is None or sign_in.expires_at <= now:
         return None
     # Constant time, so the answer does not say how much of a guess was right. No test sees that.
-    if not hmac.compare_digest(challenge_of(verifier), sign_in.challenge):
+    # Bytes, because the comparison raises for text outside ASCII, which would undo the deletion.
+    if not hmac.compare_digest(challenge_of(verifier).encode(), sign_in.challenge.encode()):
         return None
     account_id = attach_tokens(session, sign_in)
     token = new_secret()

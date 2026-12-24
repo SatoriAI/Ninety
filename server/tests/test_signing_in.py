@@ -1,5 +1,5 @@
 import logging
-from base64 import urlsafe_b64encode
+from base64 import b64encode, urlsafe_b64encode
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
@@ -13,8 +13,10 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from server.config.settings import Settings
 from server.domain.accounts.models import Account, AccountSession, HevyConnection, SignIn
+from server.domain.accounts.removing import remove_account
 from server.domain.accounts.sealing import SealedTokens, TokenSealer
 from server.domain.accounts.sessions import (
+    delete_expired_sessions,
     end_all_sessions,
     end_session,
     find_session,
@@ -26,8 +28,9 @@ from server.domain.accounts.signing_in import (
     start_sign_in,
 )
 from server.domain.database import session_factory
+from server.domain.webhooks.models import WebhookRecording
 from server.hevy.errors import HevyError, HevyUnavailable
-from server.hevy.oauth import Grant, HevyTokens
+from server.hevy.oauth import Grant, HevyTokens, read_grant
 from server.hevy.oauth_stub import HevyOAuthStub
 from server.worker import clean_up
 
@@ -35,7 +38,8 @@ NOW = datetime.now(UTC)
 MINUTE = timedelta(minutes=1)
 SECOND = timedelta(seconds=1)
 VERIFIER = "v" * 43
-SEALER = TokenSealer(b"a" * 32)
+KEY = b"a" * 32
+SEALER = TokenSealer(KEY)
 
 
 class ScriptedHevy(HevyOAuthStub):
@@ -195,7 +199,7 @@ def test_two_hevy_users_have_two_accounts(
         (HevyUnavailable("silent"), "hevy-code", None, SignInError.HEVY_UNAVAILABLE),
     ],
 )
-def test_a_failed_authorization_says_why_and_deletes_the_sign_in(
+def test_a_failed_authorization_says_why_and_deletes_that_sign_in_only(
     sessions: sessionmaker[Session],
     answer: Exception | None,
     code: str | None,
@@ -203,8 +207,11 @@ def test_a_failed_authorization_says_why_and_deletes_the_sign_in(
     expected: SignInError,
 ) -> None:
     hevy = failing(answer or AssertionError("Hevy must not be asked"))
+    other = start(sessions, hevy)
     assert complete(sessions, hevy, start(sessions, hevy), code, error) is expected
-    assert count(sessions, SignIn) == 0
+    with sessions() as session:
+        left = session.scalars(select(SignIn.state_digest)).all()
+    assert left == [sha256(other.encode()).digest()]
 
 
 def test_an_unknown_state_never_reaches_hevy(sessions: sessionmaker[Session]) -> None:
@@ -311,6 +318,18 @@ def test_a_wrong_verifier_spends_the_code_and_deletes_the_tokens(
     assert count(sessions, Account) == 0
 
 
+def test_a_challenge_or_verifier_outside_ascii_is_refused_and_spends_the_code(
+    sessions: sessionmaker[Session], hevy: HevyOAuthStub
+) -> None:
+    code = returned_code(sessions, hevy)
+    assert finish(sessions, code, verifier="é" * 43) is None
+    code = returned_code(sessions, hevy)
+    with sessions.begin() as session:
+        session.execute(update(SignIn).values(challenge="é" * 43))
+    assert finish(sessions, code) is None
+    assert count(sessions, SignIn) == 0
+
+
 def test_a_made_up_code_leaves_the_sign_ins_of_others_alone(
     sessions: sessionmaker[Session], hevy: HevyOAuthStub
 ) -> None:
@@ -333,7 +352,8 @@ def test_no_token_code_or_state_can_be_read_in_the_database(
     assert token is not None
     stored += everything_stored(sessions)
     assert "user-1" in stored
-    for value in ("marker", state, code.get_secret_value(), token):
+    key = (KEY.decode(), KEY.hex(), b64encode(KEY).decode())
+    for value in ("marker", state, code.get_secret_value(), token, *key):
         assert value not in stored
 
 
@@ -348,6 +368,17 @@ def test_a_failed_exchange_is_logged_without_the_code_or_the_state(
     assert str(error) in caplog.text
     assert "marker" not in caplog.text
     assert state not in caplog.text
+
+
+@pytest.mark.parametrize("status", [200, 400, 503])
+def test_a_refusal_is_logged_without_what_hevy_wrote(
+    sessions: sessionmaker[Session], caplog: pytest.LogCaptureFixture, status: int
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    hevy = ScriptedHevy(lambda: read_grant(status, b'{"error": "marker-of-hevy"}'))
+    complete(sessions, hevy, start(sessions, hevy))
+    assert str(status) in caplog.text
+    assert "marker" not in caplog.text
 
 
 @pytest.mark.parametrize(("left", "works"), [(SECOND, True), (0 * SECOND, False)])
@@ -395,6 +426,37 @@ def test_ending_all_sessions_ends_those_of_assistants_and_of_nobody_else(
         assert find_session(session, theirs, NOW) is not None
 
 
+def test_a_session_is_cleaned_up_from_the_moment_it_ends(
+    sessions: sessionmaker[Session], hevy: HevyOAuthStub
+) -> None:
+    sign_in(sessions, hevy)
+    end = NOW + timedelta(days=30)
+    for now, left in ((end - SECOND, 1), (end, 0)):
+        with sessions.begin() as session:
+            delete_expired_sessions(session, now)
+        assert count(sessions, AccountSession) == left
+
+
+def test_removing_an_account_leaves_nothing_about_the_user_and_everything_about_others(
+    sessions: sessionmaker[Session], hevy: HevyOAuthStub
+) -> None:
+    for user in ("user-1", "user-2"):
+        sign_in(sessions, hevy, user)
+        returned_code(sessions, hevy, user)
+        with sessions.begin() as session:
+            session.add(WebhookRecording(body=b"", headers=[], hevy_user_id=user))
+    with sessions.begin() as session:
+        remove_account(session, "user-1")
+    tables = (Account, HevyConnection, AccountSession, SignIn, WebhookRecording)
+    with sessions.begin() as session:
+        remaining = everything_stored(sessions)
+        recorded = session.scalars(select(WebhookRecording.hevy_user_id)).all()
+        assert [count(sessions, table) for table in tables] == [1] * 5
+        session.execute(delete(WebhookRecording))
+    assert "user-1" not in remaining
+    assert recorded == ["user-2"]
+
+
 def test_starting_a_sign_in_deletes_the_expired_ones(
     sessions: sessionmaker[Session], hevy: HevyOAuthStub
 ) -> None:
@@ -434,6 +496,32 @@ NEW_SIGN_IN = "INSERT INTO sign_ins (challenge, expires_at,"
             "state_before_code",
             f"{NEW_SIGN_IN} state_digest, code_digest, hevy_user_id, sealed_tokens, key_id,"
             " access_expires_at) VALUES ('', now(), 'x', 'x', 'x', 'x', 'x', now())",
+        ),
+        (
+            "sign_ins_state_digest_key",
+            f"{NEW_SIGN_IN} state_digest) VALUES ('', now(), 'x'), ('', now(), 'x')",
+        ),
+        (
+            "sign_ins_code_digest_key",
+            f"{NEW_SIGN_IN} code_digest, hevy_user_id, sealed_tokens, key_id, access_expires_at)"
+            " SELECT '', now(), 'x', 'x', 'x', 'x', now() FROM generate_series(1, 2)",
+        ),
+        (
+            "sessions_token_digest_key",
+            "INSERT INTO sessions (account_id, token_digest, kind, expires_at)"
+            " SELECT account_id, token_digest, kind, expires_at FROM sessions",
+        ),
+        ("hevy_user_id_not_empty", "UPDATE accounts SET hevy_user_id = ''"),
+        (
+            "hevy_user_id_not_empty",
+            f"{NEW_SIGN_IN} code_digest, hevy_user_id, sealed_tokens, key_id, access_expires_at)"
+            " VALUES ('', now(), 'x', '', 'x', 'x', now())",
+        ),
+        ("tokens_not_empty", "UPDATE hevy_connections SET sealed_tokens = ''"),
+        (
+            "tokens_not_empty",
+            f"{NEW_SIGN_IN} code_digest, hevy_user_id, sealed_tokens, key_id, access_expires_at)"
+            " VALUES ('', now(), 'x', 'x', '', 'x', now())",
         ),
         ("known_kind", "UPDATE sessions SET kind = 'admin'"),
     ],
