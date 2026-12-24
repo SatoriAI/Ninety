@@ -1,6 +1,6 @@
 # STATUS
 
-Ostatnia aktualizacja: 24.12.2026 (sesja 1 trwa). Scalone PR-y: #1-#5, #7-#20 (21, w tym #21 i #22). Otwarte: #23, #24. Na `Ninety-API` ustawione też `PUBLIC_URL` i `BEHIND_PROXY=true`.
+Ostatnia aktualizacja: 24.12.2026 (sesja 1 trwa). Scalone PR-y: #1-#5, #7-#20 (21, w tym #21 i #22). Otwarte: #23, #24, #25, #26. Na `Ninety-API` ustawione też `PUBLIC_URL` i `BEHIND_PROXY=true`.
 
 ## Stan względem bramki
 
@@ -52,7 +52,7 @@ Uzupełniona 23.12 z odpowiedzi Dawida: testu technicznego nie było; Hevy Pro j
 | 018 | `advance`, `skip`, `count_anyway` w silniku | A | Opus | **scalone** 24.12, PR #20, `Review 2/3: APPROVED` (critical-reviewer), CI zielone na b9e2b81. Dla serwera: ręczne zaliczenie przeterminowanego treningu to `ValueError` (zmapować na odmowę); skip dostarczony dwa razy przesuwa dwa razy (serwer stosuje jeden raz) |
 | 019 | `list_programs`, `preview_program` (podgląd bez logowania) | C | Opus | **scalone** 24.12, PR #21, `Review 2/3: APPROVED` (reviewer), CI zielone na 4145084 (z wciągniętym `main`). Do reguł: linia dla przykładowych TM przed `propose_program`; przykładowe TM do potwierdzenia przez Dawida |
 | 020 | Logowanie w aplikacji: ekran, strona powrotu, sesja, wylogowanie | D | Opus | PR #23, `Review 1/3: CHANGES REQUESTED` (critical-reviewer): proxy deweloperskie wystawia lokalne API na wszystkie interfejsy; nieudane wylogowanie zostawia sesję; cztery zachowania bez testu. Decyzja CTO: „Sign out” kończy sesję w aplikacji zawsze; „Sign out everywhere” przy błędzie zostawia sesję i mówi o tym. Odstępstwo od procesu: sesji autora nie da się wznowić (podmieniony worktree), poprawki robi nowy wykonawca (`briefs/020-fixes-round-1.md`). Do zadania serwera: CSP i nagłówki stron aplikacji, limit długości `code` |
-| 021 | Uwierzytelniony klient Hevy (odczyty) i odświeżanie tokenów | B | Opus | (a) **scalone** 24.12, PR #22, `Review 2/3: APPROVED` (critical-reviewer), CI zielone na 371b16c. Dla workera: ograniczyć liczbę kont odświeżanych naraz (jedno połączenie spoza puli na konto). (b) klient odczytów: gałąź `task/021b-hevy-reads`, autor wciąga `main` i otwiera PR |
+| 021 | Uwierzytelniony klient Hevy (odczyty) i odświeżanie tokenów | B | Opus | (a) **scalone** 24.12, PR #22. Dla workera: ograniczyć liczbę kont odświeżanych naraz. (b) klient odczytów = PR #26 (źródło +366, testy +527), CI zielone na e3c2de5; `Review 1/3` u critical-reviewer (Fable) w toku |
 | 022 | `set_training_max`, `change_unit` w silniku | A | Opus | PR #24 (źródło +102, testy +565), CI zielone na cc0f830; `Review 1/3` u critical-reviewer (Fable) w toku. Dla serwera: po obu zmianach serwer przesuwa `opened_at` na czas zapisu |
 | 023 | Stan programu, ustawienia i propozycje w bazie (migracja 0004), dziesięć operacji bez zapisu do Hevy | C | Opus | (a) PR #25 (źródło +884, testy +755), CI zielone na fa89e77; `Review 1/3` u reviewer (Opus) w toku. (b) osiem operacji na gałęzi `task/023b-proposal-routes`, PR po scaleniu #25. Decyzje CTO: propozycja wygasa po 30 dniach (zdanie w `docs/API.md`); przyjęcie propozycji jednego boju nie unieważnia pozostałych - `accept_proposal` przeliczy je z `asked` |
 | 016 | Tekst strony prywatności wg kontraktu + własny port testów przeglądarkowych | D/G | Opus | **scalone** 23.12, PR #17, `Review 2/3: APPROVED`, CI zielone na 28d97a6. Do sprawdzenia przez Dawida w aplikacji Hevy: ekran połączonych aplikacji. Sugestie na później: "can never change your settings" a preferencje przez propozycję; czas życia tokenu asystenta |
@@ -83,7 +83,7 @@ Brak.
 
 ## Licznik Fable
 
-Zadania zlecone: 48 (z review). Na Fable: 12 (projekt typów, review typów, review webhooka, review arytmetyki, projekt kontraktu, review `plan`, review 017a, review 017b, review `advance`, review odświeżania tokenów, review logowania w aplikacji, review zmiany TM i jednostki). To 26%: zgłoszone Dawidowi 23.12.
+Zadania zlecone: 49 (z review). Na Fable: 13 (projekt typów, review typów, review webhooka, review arytmetyki, projekt kontraktu, review `plan`, review 017a, review 017b, review `advance`, review odświeżania tokenów, review logowania w aplikacji, review zmiany TM i jednostki, review klienta odczytów). To 27%: zgłoszone Dawidowi 23.12.
 
 ## Odpowiedzi Dawida 23.12 (wieczór)
 
