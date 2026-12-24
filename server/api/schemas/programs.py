@@ -3,7 +3,24 @@
 from enum import StrEnum
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from ninety_engine.explaining import MOST_LINE_LENGTH
+from ninety_engine.validating import MOST_PLATE_SIZES
+from pydantic import BaseModel, BeforeValidator, Field
+from pydantic_core import PydanticCustomError
+
+from server.domain.programs.catalogue import PROGRAMS
+
+
+def at_most(limit: int, what: str) -> BeforeValidator:
+    """Refuses a longer value before anything in it is read. Without it a stranger decides how
+    much work the items are. A `Field` limit would come after them, and into the contract."""
+
+    def refuse_longer(value: object) -> object:
+        if isinstance(value, (str, list, dict)) and len(value) > limit:
+            raise PydanticCustomError("too_long", f"has at most {limit} {what}")
+        return value
+
+    return BeforeValidator(refuse_longer)
 
 
 class Unit(StrEnum):
@@ -46,6 +63,8 @@ class Weight(BaseModel):
             description="Plain digits with an optional fraction: no sign and no exponent.",
             examples=["82.5"],
         ),
+        # Longer, it fits no line that derives a weight, and the engine refuses such a plan.
+        at_most(MOST_LINE_LENGTH, "characters"),
     ]
     unit: Unit
 
@@ -77,7 +96,7 @@ class Preferences(BaseModel):
     preferences, is in it."""
 
     bar: Weight
-    plates: Annotated[list[Plate], Field(min_length=1)]
+    plates: Annotated[list[Plate], Field(min_length=1), at_most(MOST_PLATE_SIZES, "sizes")]
     tm_ratio: Annotated[
         int,
         Field(
@@ -201,6 +220,7 @@ class PreviewRequest(BaseModel):
             description="One entry per track of the program, keyed by track slug. `null` takes "
             "the program's sample training maxes."
         ),
+        at_most(max(len(program.tracks) for program in PROGRAMS.values()), "tracks"),
     ]
     week: Annotated[
         int,

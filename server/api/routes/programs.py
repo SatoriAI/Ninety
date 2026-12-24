@@ -1,13 +1,15 @@
-from collections.abc import Mapping
+from collections.abc import Callable, Coroutine, Mapping
 from datetime import UTC, datetime
 from typing import Annotated, Any, NoReturn
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
+from fastapi.routing import APIRoute
 from ninety_engine import prefs as engine_prefs
 from ninety_engine import weights
 from ninety_engine.codec import from_json, to_json
 from ninety_engine.program import ProgramDefinition
+from starlette.types import Message
 
 from server.api.rate_limit import RateLimit
 from server.api.schemas import programs as schemas
@@ -15,7 +17,55 @@ from server.domain.programs.catalogue import PROGRAMS, first_weeks
 from server.domain.programs.previewing import Entered, OneRepMax, Preview, Refused
 from server.domain.programs.previewing import preview_program as preview
 
-router = APIRouter(tags=["onboarding"])
+# Twelve plates and four estimated one-rep maxes, indented, are under 3 KB.
+MAX_BODY_BYTES = 8 * 1024
+# What a refusal says at most. The longest path of the contract has 57 characters.
+MOST_PROBLEMS = 20
+MOST_PATH_LENGTH = 80
+MOST_MESSAGE_LENGTH = 200
+
+
+def cut(text: str, length: int) -> str:
+    return text if len(text) <= length else f"{text[: length - 3]}..."
+
+
+def cut_problem(problem: dict[str, Any]) -> dict[str, Any]:
+    part, *path = problem["loc"]
+    return problem | {
+        "loc": (part, cut(".".join(map(str, path)), MOST_PATH_LENGTH)),
+        "msg": cut(problem["msg"], MOST_MESSAGE_LENGTH),
+    }
+
+
+class BoundedRoute(APIRoute):
+    """Bounds what a stranger can make us read, and what a refusal repeats of it."""
+
+    def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
+        handle = super().get_route_handler()
+
+        async def handle_within_bounds(request: Request) -> Response:
+            read = 0
+
+            # Not a dependency, which would run after FastAPI has read and parsed the body. Counted
+            # as it arrives: `Content-Length` can be absent.
+            async def receive() -> Message:
+                nonlocal read
+                message = await request.receive()
+                read += len(message.get("body", b""))
+                if read > MAX_BODY_BYTES:
+                    raise HTTPException(413, "The request body is too large.")
+                return message
+
+            try:
+                return await handle(Request(request.scope, receive))
+            except RequestValidationError as error:
+                problems = [cut_problem(problem) for problem in error.errors()[:MOST_PROBLEMS]]
+                raise RequestValidationError(problems) from error
+
+        return handle_within_bounds
+
+
+router = APIRouter(tags=["onboarding"], route_class=BoundedRoute)
 
 
 def refuse(part: str, fields: Mapping[str, list[str]]) -> NoReturn:

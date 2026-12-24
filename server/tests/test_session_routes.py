@@ -411,12 +411,20 @@ def test_the_operations_without_a_session_allow_20_requests_a_minute(
     assert client.post(path, json={}).status_code == 422
 
 
-def test_one_operation_does_not_use_up_the_limit_of_another(client: TestClient) -> None:
+def test_one_operation_does_not_use_up_the_limit_of_another(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Or the minute could turn between two of the requests.
+    monkeypatch.setattr("time.monotonic", lambda: 600.0)
     assert ask_until_limited(client, "/api/v1/sign-ins", {}) == 20
     assert create(client, "made-up").status_code == 409
 
 
-def test_a_forwarded_address_is_not_believed_without_the_setting(client: TestClient) -> None:
+def test_a_forwarded_address_is_not_believed_without_the_setting(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Or the minute could turn between two of the requests.
+    monkeypatch.setattr("time.monotonic", lambda: 600.0)
     ask_until_limited(client, "/api/v1/session", {"x-real-ip": "192.0.2.1"})
     other = client.post("/api/v1/session", json={}, headers={"x-real-ip": "192.0.2.2"})
     assert other.status_code == 429

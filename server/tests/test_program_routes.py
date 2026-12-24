@@ -1,7 +1,10 @@
 """The programs on offer and a planned week over HTTP, held to the tables and the notes that
 `docs/RULES-531.md` holds."""
 
+import json
 import re
+import time
+from collections.abc import Iterator
 from dataclasses import replace
 from typing import Any
 
@@ -13,6 +16,7 @@ from ninety_engine.program import Track
 from sqlalchemy import Engine, func, select
 
 from server.api.rate_limit import REQUESTS_PER_WINDOW
+from server.api.routes.programs import MAX_BODY_BYTES
 from server.config.settings import REPOSITORY_ROOT
 from server.domain.base import Base
 from server.domain.programs.catalogue import PROGRAMS
@@ -301,14 +305,20 @@ def test_a_deload_the_previewed_week_comes_after_is_not_among_the_results(
     assert [result["week"] for result in planned["tracks"][0]["results"]] == [2]
 
 
-@pytest.mark.parametrize("unit", ["kg", "lb"])
+@pytest.mark.parametrize(
+    ("unit", "press", "deadlift", "bench", "squat"),
+    [("kg", "45", "130", "75", "110"), ("lb", "100", "285", "165", "240")],
+)
 def test_without_training_maxes_the_samples_are_planned_in_the_unit_of_the_bar(
-    client: TestClient, unit: str
+    client: TestClient, unit: str, press: str, deadlift: str, bench: str, squat: str
 ) -> None:
     planned = preview(client, request(preferences(unit, supplemental="bbb_70")))
-    maxes = [track["training_max"]["weight"] for track in planned["tracks"]]
-    assert {tm["unit"] for tm in maxes} == {unit}
-    assert len({tm["amount"] for tm in maxes}) == 4
+    assert {track["track"]: track["training_max"]["weight"] for track in planned["tracks"]} == {
+        "overhead_press": weight(press, unit),
+        "deadlift": weight(deadlift, unit),
+        "bench_press": weight(bench, unit),
+        "squat": weight(squat, unit),
+    }
 
 
 def test_the_preferences_change_the_plan(client: TestClient) -> None:
@@ -378,12 +388,11 @@ def test_a_request_that_does_not_fit_the_program_names_the_field(
     [
         (direct("0"), "A training max is greater than 0"),
         (direct("95.125"), "A training max has at most 2 decimal places, not 95.125"),
-        (direct("95", "lb"), "tracks: has training maxes in two units"),
-        (direct("9" * 5000), "The note of squat has a line over 80 characters"),
+        (direct("95", "lb"), "The training max is in lb, the bar is in another unit"),
+        (direct("9" * 60), "The note of squat has a line over 80 characters"),
         (lifted("0"), "0 kg is too light for a training max"),
         (lifted("95.125"), "A 1RM has at most 2 decimal places, not 95.125"),
         (lifted("317", "lb"), "The 1RM is in lb, the user's unit is another"),
-        (lifted("9" * 5000), "A weight has too many digits to be calculated exactly"),
         (estimated("90", 11), "A 1RM cannot be estimated from 11 reps"),
         (estimated("90", 10**30), "A 1RM cannot be estimated from"),
     ],
@@ -396,7 +405,9 @@ def test_a_training_max_the_engine_refuses_is_named_by_its_lift(
     assert fields["training_maxes.squat"][0].startswith(message)
 
 
-@pytest.mark.parametrize("amount", ["", "-5", "+5", "1e3", "NaN", "Infinity", "9,5", "٩", "5\n", 5])
+@pytest.mark.parametrize(
+    "amount", ["", "9" * 81, "-5", "+5", "1e3", "NaN", "Infinity", "9,5", "٩", "5\n", 5]
+)
 def test_a_malformed_weight_is_refused_wherever_it_stands(
     client: TestClient, amount: object
 ) -> None:
@@ -416,11 +427,11 @@ def plates(*amounts: str, unit: str = "kg", pairs: int | None = None) -> list[Js
     [
         ({"bar": weight("0")}, "bar"),
         ({"bar": weight("20.125")}, "bar"),
-        ({"bar": weight("9" * 5000)}, "bar"),
+        ({"bar": weight("9" * 60)}, "bar"),
         ({"plates": []}, "plates"),
         ({"plates": plates("0")}, "plates"),
         ({"plates": plates("101")}, "plates"),
-        ({"plates": plates("9" * 5000)}, "plates"),
+        ({"plates": plates("9" * 60)}, "plates"),
         ({"plates": plates("5", "5")}, "plates"),
         ({"plates": plates("5", unit="lb")}, "plates"),
         ({"plates": plates(*map(str, range(1, 14)))}, "plates"),
@@ -451,3 +462,116 @@ def test_a_combination_that_only_fails_together_is_still_refused(client: TestCli
     preview(client, request(training_maxes=four(entry)))
     preview(client, request(fine))
     assert list(refused(client, request(fine, training_maxes=four(entry)))) == ["training_maxes"]
+
+
+def test_every_lift_to_blame_is_named_and_none_with_a_sentence_about_the_samples(
+    client: TestClient,
+) -> None:
+    heavy = direct("9" * 60)
+    fields = refused(
+        client, request(training_maxes=four(direct("95"), deadlift=heavy, squat=heavy))
+    )
+    assert list(fields) == ["training_maxes.deadlift", "training_maxes.squat"]
+    assert fields["training_maxes.deadlift"][0].startswith("The note of deadlift has a line")
+    assert fields["training_maxes.squat"] == ["cannot be planned with"]
+
+
+def test_a_bar_to_blame_is_not_explained_with_a_sample_training_max(client: TestClient) -> None:
+    asked = request(preferences(bar=weight("9" * 60)), training_maxes=four(direct("100")))
+    assert refused(client, asked) == {"preferences.bar": ["cannot be planned with"]}
+
+
+def test_a_lift_is_to_blame_under_the_variant_and_the_week_that_were_asked_for(
+    client: TestClient,
+) -> None:
+    # Too long only behind the words of a supplemental line.
+    entries = four(direct("95"), squat=direct("9" * 16 + ".99"))
+    preview(client, request(training_maxes=entries))
+    asked = request(preferences(supplemental="bbb_70"), training_maxes=entries)
+    assert list(refused(client, asked)) == ["training_maxes.squat"]
+    # Its 95% of week 3 has a digit more than its 85% of week 1.
+    entries = four(direct("95"), squat=direct("10600000000000000.11"))
+    preview(client, request(training_maxes=entries))
+    assert list(refused(client, request(training_maxes=entries, week=3))) == [
+        "training_maxes.squat"
+    ]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        *(request(preferences(plates=plates(*["5"] * n))) for n in (1_000, 10_000, 100_000)),
+        request(training_maxes=four(direct("9" * 5_000_000))),
+        request() | {"program": "x" * MAX_BODY_BYTES},
+    ],
+    ids=["1,000 plates", "10,000 plates", "100,000 plates", "5,000,000 digits", "one long text"],
+)
+def test_a_body_over_the_limit_is_refused_before_it_is_parsed(
+    client: TestClient, body: Json
+) -> None:
+    content = json.dumps(body)
+    headers = {"Content-Type": "application/json"}
+    started = time.perf_counter()
+    response = client.post("/api/v1/preview", content=content, headers=headers)
+    assert time.perf_counter() - started < 1
+    assert (response.status_code, response.json()) == (
+        413,
+        {"detail": "The request body is too large.", "codes": ["content_too_large"], "fields": {}},
+    )
+
+
+def test_a_body_that_does_not_say_its_length_has_the_same_limit(client: TestClient) -> None:
+    def chunks() -> Iterator[bytes]:
+        for _ in range(MAX_BODY_BYTES // 1000 + 1):
+            yield b" " * 1000
+
+    response = client.post("/api/v1/preview", content=chunks())
+    assert "content-length" not in response.request.headers
+    assert response.status_code == 413
+
+
+def test_the_largest_request_somebody_would_send_is_far_below_the_limit(client: TestClient) -> None:
+    prefs = preferences(plates=plates(*(f"{number}.25" for number in range(1, 13))))
+    content = json.dumps(request(prefs, training_maxes=four(estimated("102.25", 10))), indent=2)
+    assert len(content) < MAX_BODY_BYTES / 2
+    headers = {"Content-Type": "application/json"}
+    assert client.post("/api/v1/preview", content=content, headers=headers).status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("body", "fields"),
+    [
+        (request(preferences(plates=[0] * 2000)), {"preferences.plates": ["has at most 12 sizes"]}),
+        (
+            request(training_maxes={str(number): 0 for number in range(700)}),
+            {"training_maxes": ["has at most 4 tracks"]},
+        ),
+        (
+            request(preferences(bar=weight("9" * 7000))),
+            {"preferences.bar.amount": ["has at most 80 characters"]},
+        ),
+    ],
+)
+def test_a_list_or_a_number_that_is_too_long_is_refused_before_its_parts_are_read(
+    client: TestClient, body: Json, fields: dict[str, list[str]]
+) -> None:
+    assert refused(client, body) == fields
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        request(training_maxes={"squat": {"method": "m" * 7000}}),
+        request(training_maxes={"k" * 7000: {"method": "estimated_1rm"}}),
+        request(training_maxes=four(estimated("90", 10**1500))),
+        request(
+            preferences(plates=[{"weight": {}, "pairs": 0}] * 12, bar={}),
+            training_maxes=four({"method": "estimated_1rm", "weight": {}, "reps": 0}),
+        ),
+    ],
+    ids=["a long method", "a long track", "long reps", "everything wrong"],
+)
+def test_a_refusal_does_not_repeat_much_of_what_was_sent(client: TestClient, body: Json) -> None:
+    response = client.post("/api/v1/preview", json=body)
+    assert response.status_code == 422
+    assert len(response.content) < 2048

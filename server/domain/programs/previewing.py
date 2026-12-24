@@ -23,6 +23,9 @@ class OneRepMax:
     reps: int | None = None
 
 
+# For a field found by a retry, whose own sentence would be about values nobody sent.
+UNPLANNABLE = "cannot be planned with"
+
 # A bare weight is a training max as entered.
 type Entered = Weight | OneRepMax
 
@@ -77,7 +80,7 @@ def preview_program(
     try:
         return _planned(program, prefs, training_maxes, week, now)
     except ValueError as error:
-        blamed = _blamed(program, prefs, training_maxes, week, now)
+        blamed = _blamed(program, prefs, training_maxes, week, now, str(error))
         # Nothing on its own when only the combination is refused.
         return Refused(blamed or {"training_maxes": [str(error)]})
 
@@ -85,6 +88,8 @@ def preview_program(
 def _training_max(program: ProgramDefinition, prefs: UserPrefs, entered: Entered) -> Explained:
     if isinstance(entered, OneRepMax):
         return training_max_from_1rm(program, prefs, entered.weight, entered.reps)
+    if entered.unit is not prefs.unit:
+        raise ValueError(f"The training max is in {entered.unit.value}, the bar is in another unit")
     return direct_training_max(entered)
 
 
@@ -114,9 +119,12 @@ def _blamed(
     training_maxes: Mapping[TrackSlug, Explained],
     week: int,
     now: datetime,
+    sentence: str,
 ) -> dict[str, list[str]]:
     """The engine refuses a plan as a whole and names no field. A field is to blame when it is
-    refused on its own too, with sample training maxes and a gym's equipment for the rest."""
+    refused on its own too, with sample training maxes and a gym's equipment for the rest. The
+    engine's `sentence` is kept only by a field that gives the same one alone: any other would
+    be about the samples."""
     defaults = default_prefs(program, prefs.unit)
     usual = replace(prefs, bar=defaults.bar, plates=defaults.plates)
     samples = {
@@ -134,5 +142,5 @@ def _blamed(
         try:
             _planned(program, with_prefs, with_maxes, week, now)
         except ValueError as error:
-            fields[field] = [str(error)]
+            fields[field] = [sentence if str(error) == sentence else UNPLANNABLE]
     return fields
