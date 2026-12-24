@@ -2,10 +2,10 @@ import { defineConfig } from '@playwright/test';
 
 import { testPort } from './browser-tests/testPort';
 
-if (!process.env.EXPO_PUBLIC_API_URL) {
+if (process.env.EXPO_PUBLIC_API_URL !== '') {
   throw new Error(
-    'EXPO_PUBLIC_API_URL is not set. The browser tests answer for the address the web build was ' +
-      'made with. Run `make test-app` from the repository root, which sets it for both.',
+    'EXPO_PUBLIC_API_URL is not empty. The web build under test has to call the address it is ' +
+      'served from. Run `make test-app` from the repository root, which sets it for both.',
   );
 }
 

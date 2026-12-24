@@ -1,7 +1,9 @@
-import { expect, test, vi } from 'vitest';
+import { MutationObserver, onlineManager } from '@tanstack/react-query';
+import { expect, onTestFinished, test, vi } from 'vitest';
 
 import { ApiError, UnreachableError } from './errors';
 import { createQueryClient } from './queryClient';
+import { endSession } from './session';
 
 async function attemptsWhenFailingWith(error: Error): Promise<number> {
   const queryFn = vi.fn<() => Promise<never>>(() => Promise.reject(error));
@@ -22,4 +24,19 @@ test('a failed connection is retried three times', async () => {
   expect(
     await attemptsWhenFailingWith(new UnreachableError(new TypeError('Failed to fetch'))),
   ).toBe(4);
+});
+
+test('what one session was shown is forgotten when it ends', () => {
+  const client = createQueryClient();
+  client.setQueryData(['anything'], 'of this account');
+  endSession();
+  expect(client.getQueryData(['anything'])).toBeUndefined();
+});
+
+test('a write without a connection fails instead of being sent later', async () => {
+  onlineManager.setOnline(false);
+  onTestFinished(() => onlineManager.setOnline(true));
+  const mutationFn = vi.fn<() => Promise<void>>(async () => {});
+  await new MutationObserver(createQueryClient(), { mutationFn }).mutate();
+  expect(mutationFn).toHaveBeenCalled();
 });
