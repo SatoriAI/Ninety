@@ -23,7 +23,7 @@ const LIFTS = ['Overhead press', 'Deadlift', 'Bench press', 'Squat'];
 const button = (page: Page, key: MessageKey) =>
   page.getByRole('button', { name: t(key), exact: true });
 const written = (page: Page, lift: string) =>
-  page.getByRole('article', { name: t('write.name', { name: lift }), exact: true });
+  page.getByRole('article', { name: lift, exact: true });
 const state = (page: Page, status: Schemas['ProposalStatus']) =>
   page.getByText(t(`proposalState.${status}`));
 const top = async (element: Locator) => (await element.boundingBox())?.y ?? NaN;

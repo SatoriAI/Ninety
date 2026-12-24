@@ -53,7 +53,7 @@ function Writes({ change, program }: WritesProps) {
       </View>
       <Cards>
         {routines.map(({ session, name, sentences, takenBy }) => (
-          <Card key={session} name={t('write.name', { name })}>
+          <Card key={session} name={name}>
             {sentences.map((sentence) => (
               <Body key={sentence}>{sentence}</Body>
             ))}

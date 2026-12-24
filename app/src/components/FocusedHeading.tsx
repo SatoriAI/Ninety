@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ComponentRef } from 'react';
-import { View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { showAtTop } from '@/lib/showAtTop';
 
@@ -10,8 +10,13 @@ export function FocusedHeading({ children }: { children: string }) {
   const heading = useRef<ComponentRef<typeof View>>(null);
   useEffect(() => showAtTop(heading.current), []);
   return (
-    <View ref={heading} tabIndex={-1}>
+    <View ref={heading} tabIndex={-1} style={styles.heading}>
       <Heading>{children}</Heading>
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  // Nothing can be done with it, and after a reload the browser would draw a ring around it.
+  heading: { outlineWidth: 0 },
+});

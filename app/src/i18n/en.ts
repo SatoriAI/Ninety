@@ -245,7 +245,6 @@ export const en = {
   'write.created': 'Written into Hevy as a new routine.',
   'write.differed':
     'The routine in Hevy was no longer as Ninety had written it. That version was replaced.',
-  'write.name': '{name}, in Hevy',
   'write.pending':
     'Not in Hevy yet, because Hevy did not answer. Ninety keeps trying for up to 24 hours.',
   'write.replaced': 'Written into Hevy. It replaced the routine that was there.',
