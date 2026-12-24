@@ -302,6 +302,22 @@ A `partial` or `off_plan` result leaves no trace in the state, so repeating it c
 
 > **DECISION NEEDED D21: workouts edited or deleted after they were counted.** (a) Ignore; the user can undo and recalculate by hand; (b) poll the Hevy events list and re-evaluate. **Recommend (a).** Hevy sends no webhook for edits or deletions. Under (b), a changed result would also have to be carried through every later week of that lift, some of it already trained.
 
+### 8.7 Rules for the options and the edges
+
+These complete sections 6 and 8 where an option other than the recommended one, or an edge, needs a rule.
+
+- **D10 (a), section 6.2.** The estimate is made from the logged weight as it is quoted (section 7.5), in the user's unit, within the limits of D3: one rep is a tested 1RM where the program says so, and more reps than an estimate accepts fall back to (b). An estimate above the current TM leaves the TM unchanged, and the line says so. The line of (a) can pass 80 characters; the option is not offered until it has a shorter form.
+- **D10 (d), section 6.2.** A result of 0 or less leaves the TM unchanged, and the line says so.
+- **D11 (b), section 6.2.** The change is made when the lift leaves the first missed week of its cycle, and only then. When the lift leaves the last week, the TM and its line stay as they are, and a change of stage happens there.
+- **First-stage TM, section 8.1.** A TM changed as the lift leaves the first stage was never held there: the first-stage TM keeps the earlier value, under D11 (a) and (b) alike.
+- **Held reasons, section 8.2.** Only `partial` carries a line (section 9.1), and only when fewer sets than main sets were logged. `not_ninety`, `stale`, `off_plan` and `missed_reps` carry none.
+- **Pound users, section 8.3.** The prescribed weight is the planned pounds x 0.45359237, exact, not the 3-decimal value sent to Hevy (section 7.4). The two differ by at most 0.0005 kg.
+- **D17 (b), section 8.3.** The reason is `missed_reps`. With D18 (b), sets that are too light are held as `missed_reps` too: a miss repeats the session.
+- **D18 (c), section 8.3.** The week is stored as `complete` with no logged sets, whatever the reps, because no set was matched.
+- **D19 (b), section 8.3.** The supplemental sets of the plan must follow the last matched main set, in order, each at least its prescribed weight minus the tolerance. Their reps are not judged. Otherwise the result is `partial`, without a line.
+- **Count it anyway, section 8.3.** In the deload week the week is `complete` whichever outcome was chosen. A workout that started at or before the lift's `opened_at` is `stale` and cannot be counted by hand; counting one moves `opened_at` to its start, so it cannot be counted twice.
+- **Skip, section 8.6.** A skip never moves `opened_at` back: when the time supplied is earlier, `opened_at` stays. A skip is not idempotent in the engine; the server applies one skip once.
+
 ## 9. Explanations
 
 ### 9.1 Weights and results
@@ -349,6 +365,20 @@ The TM carries one line that says how it got its current value. It is written wh
 - An estimate from one rep, where the program does not treat one rep as a tested 1RM (D3 option a), reads `x 1 reps`: `100 kg x 1 reps: e1RM 103.33 kg x 90% = 92.997 -> TM 92.5 kg`.
 - Under D18 option (b) the state does not tell a week missed by weight from one counted by hand, so one wording covers both.
 - A TM that stays the same after a skip still gets the new line.
+
+Lines for the options and the edges of section 8.7:
+
+- D10 (a): `Missed: 2 of 3 reps at 85 kg; e1RM 90.661 x 90% = 81.5949 -> TM 81.5 kg`
+- D10 (a), one rep as a tested 1RM: `Missed: 1 of 3 reps at 85 kg; 1RM 85 x 90% = TM 76.5 kg`
+- D10 (a), estimate above the TM: `Missed: 4 of 5 reps at 100 kg; re-estimate -> 101.5: TM stays 95 kg`
+- D10 (c): `Missed: 2 of 3 reps at 85 kg; TM stays 95 kg`
+- D10 (d): `Missed: 2 of 3 reps at 85 kg; TM 95 - 3 x 2.5 = 87.5 kg`
+- D10 (d), 0 or less: `Missed: 2 of 3 reps at 20 kg; TM 5 - 3 x 2.5 -> 0: TM stays 5 kg`
+- D20 (b): `Week 2 skipped: TM 95 -> 97.5 kg`
+- `FromFirstStage`: `Missed: 5 of 6 reps at 70 kg; first-stage TM 62.5 + 3 x 2.5 = 70 kg`
+- A drop that is cut to the grid: `Missed: 0 of 1 reps at 270 lb; TM 285 x 90% = 256.5 -> 256 lb`
+
+One rep reads `1 reps` in every line: `AMRAP 1 reps at 57.5 kg`. The progression line quotes the AMRAP set of the last judged week; where that week stored none, it starts `Cycle complete:`. In the not-advanced line of section 9.1 the lift is the track's name in lower case.
 
 ### 9.3 The note in Hevy
 

@@ -33,6 +33,8 @@ make migrate
 
 The API answers on `http://localhost:8810/health`.
 
+Without `HEVY_CLIENT_ID`, signing in goes through a stand-in for Hevy's consent page that the API serves itself. No Hevy account is involved.
+
 To run the app in a browser with reload, start it beside the API with `cd app && npm start`. It reads `EXPO_PUBLIC_API_URL` from `.env`.
 
 ## Deploy it
@@ -46,6 +48,8 @@ To run the app in a browser with reload, start it beside the API with `cd app &&
 | Start command | None: the image's own command listens on `0.0.0.0:$PORT` |
 | Health check path | `/health` |
 | Daily job | `python -m server.worker.clean_up`: deletes webhook recordings older than 14 days, expired sessions and expired sign-ins. Nothing else deletes recordings and sessions, so without it they stay |
-| Variables | `ENVIRONMENT`, `DATABASE_URL` and `HEVY_CLIENT_SECRET`, described in `.env.example` |
+| Variables | `ENVIRONMENT`, `DATABASE_URL`, `PUBLIC_URL`, `HEVY_CLIENT_ID`, `HEVY_CLIENT_SECRET`, `TOKEN_ENCRYPTION_KEY` and, behind a proxy that sets `X-Real-IP`, `BEHIND_PROXY=true`; described in `.env.example`. A missing one of the first six stops the start. `ENVIRONMENT` must be `production`: a local run signs anybody in through the stand-in for Hevy. It refuses a public `PUBLIC_URL` and a database on another machine, but where the database is on the same machine, or reachable as `db`, nothing stops a deployment that says it is `local` |
+| Hevy OAuth app | Redirect URI `<PUBLIC_URL>/api/v1/auth/hevy/callback`, webhook URL `<PUBLIC_URL>/webhooks/hevy` |
+| Processes | One. The rate limit of the operations that need no session is counted in the process: 20 requests a minute for each operation and client address |
 
 `/api`, `/mcp` and `/webhooks` belong to the API: an unknown path below them is a JSON 404. Any other unknown `GET` is the web app's page.

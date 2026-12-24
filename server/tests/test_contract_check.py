@@ -145,7 +145,8 @@ def test_the_script_fails_with_a_diff_and_leaves_the_contract_and_the_list_alone
 
 def test_the_script_reads_the_list_past_its_comments(tmp_path: Path) -> None:
     contract = yaml.safe_load((REPOSITORY_ROOT / "server" / "openapi.yaml").read_text())
-    contract["paths"] = {"/health": contract["paths"]["/health"]} | TO_COME
+    contract["paths"] |= TO_COME
     contract["components"]["schemas"]["Detail"] = DETAIL
+    listed = (REPOSITORY_ROOT / "server" / "not_implemented_yet.txt").read_text()
 
-    assert run_a_copy(tmp_path, contract, "# Still to come.\nread_thing  # soon\n") == 0
+    assert run_a_copy(tmp_path, contract, f"{listed}# Still to come.\nread_thing  # soon\n") == 0

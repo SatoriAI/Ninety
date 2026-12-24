@@ -1,11 +1,28 @@
+from base64 import b64decode
+
 from fastapi import FastAPI
 
 from server.api.errors import install_error_handlers
-from server.api.routes import health, webhooks
+from server.api.rate_limit import RateLimiter
+from server.api.routes import health, hevy_stub, session, webhooks
 from server.api.schemas.errors import ErrorBody
 from server.api.web_app import WebApp
 from server.config.settings import Settings
+from server.domain.accounts.sealing import TokenSealer
 from server.domain.database import session_factory
+from server.hevy.oauth import HevyOAuth, HevyOAuthClient
+from server.hevy.oauth_stub import HevyOAuthStub
+
+
+def hevy_for(settings: Settings) -> HevyOAuth:
+    if settings.hevy_client_id is None or settings.hevy_client_secret is None:
+        # Only a local run gets here: `Settings` requires both everywhere else.
+        return HevyOAuthStub(f"{settings.public_url}{hevy_stub.CONSENT_PATH}")
+    return HevyOAuthClient(
+        settings.hevy_client_id,
+        settings.hevy_client_secret,
+        redirect_uri=f"{settings.public_url}{session.CALLBACK_PATH}",
+    )
 
 
 def create_app() -> FastAPI:
@@ -14,14 +31,22 @@ def create_app() -> FastAPI:
         title="Ninety API",
         version="1",
         generate_unique_id_function=lambda route: route.name,
+        # The contract is the documentation. These pages are a convenience for a local run.
+        openapi_url="/openapi.json" if settings.environment == "local" else None,
         # A `default` response also keeps FastAPI's own 422 schema out of the contract.
         responses={"default": {"model": ErrorBody, "description": "Any error"}},
     )
     app.state.settings = settings
     app.state.sessions = session_factory(settings)
+    app.state.hevy = hevy_for(settings)
+    app.state.sealer = TokenSealer(b64decode(settings.token_encryption_key.get_secret_value()))
+    app.state.rate_limiter = RateLimiter()
     install_error_handlers(app)
     app.include_router(health.router)
+    app.include_router(session.router)
     app.include_router(webhooks.router)
+    if isinstance(app.state.hevy, HevyOAuthStub):
+        app.include_router(hevy_stub.router)
     if settings.web_app_directory is not None:
         # The router's fallback and not a mount at "/", which would take over its 405 answers.
         app.router.default = WebApp(directory=settings.web_app_directory)

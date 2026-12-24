@@ -50,6 +50,13 @@ def test_tokens_cut_short_do_not_open(length: int) -> None:
         SEALER.open(replace(sealed, ciphertext=sealed.ciphertext[:length]), "user-1")
 
 
+def test_the_error_about_another_key_quotes_nothing_from_the_row() -> None:
+    sealed = replace(SEALER.seal(TOKENS, "user-1"), key_id="marker\nforged line")
+    with pytest.raises(SealedWithAnotherKey) as refusal:
+        SEALER.open(sealed, "user-1")
+    assert "marker" not in f"{refusal.value!r}"
+
+
 def test_the_id_of_a_key_gives_no_part_of_the_key_away() -> None:
     key = bytes(range(100, 132))
     key_id = TokenSealer(key).seal(TOKENS, "user-1").key_id

@@ -27,5 +27,6 @@ ENV PATH="/srv/server/.venv/bin:$PATH" PYTHONUNBUFFERED=1 WEB_APP_DIRECTORY=/srv
 RUN useradd --system ninety
 USER ninety
 # A shell only to read $PORT; `exec` hands its place to the server, so SIGTERM arrives there.
-# No access log: it prints paths and query strings, which can carry tokens.
-CMD ["sh", "-c", "exec uvicorn server.api.app:create_app --factory --host 0.0.0.0 --port \"$PORT\" --no-access-log"]
+# No access log: it prints paths and query strings, which can carry tokens. No proxy headers: the
+# app itself reads the one header it trusts, and only with BEHIND_PROXY.
+CMD ["sh", "-c", "exec uvicorn server.api.app:create_app --factory --host 0.0.0.0 --port \"$PORT\" --no-access-log --no-proxy-headers"]

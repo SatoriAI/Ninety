@@ -14,6 +14,7 @@ from starlette.types import Message
 from server.api.app import create_app
 from server.api.routes.webhooks import MAX_BODY_BYTES
 from server.config.settings import Settings
+from server.domain.accounts.models import Account
 from server.domain.webhooks.models import WebhookRecording
 from server.worker import clean_up
 
@@ -30,9 +31,12 @@ def signed(body: bytes, secret: str = SECRET) -> dict[str, str]:
 @pytest.fixture
 def stored(database: Engine) -> Iterator[Session]:
     with Session(database) as session:
+        session.add(Account(hevy_user_id="user-1"))
+        session.commit()
         yield session
         session.rollback()
         session.execute(delete(WebhookRecording))
+        session.execute(delete(Account))
         session.commit()
 
 
@@ -96,6 +100,15 @@ def test_without_a_secret_a_delivery_is_recorded_as_unchecked(
     assert (response.status_code, response.json()) == (200, {})
     [row] = recordings(stored)
     assert (row.body, row.signature_valid) == (BODY, None)
+
+
+def test_a_delivery_about_somebody_without_an_account_is_confirmed_and_not_recorded(
+    client: TestClient, stored: Session
+) -> None:
+    body = BODY.replace(b"user-1", b"user-2")
+    response = client.post("/webhooks/hevy", content=body, headers=signed(body))
+    assert (response.status_code, response.json()) == (200, {})
+    assert recordings(stored) == []
 
 
 def test_only_headers_on_the_list_are_recorded(client: TestClient, stored: Session) -> None:
