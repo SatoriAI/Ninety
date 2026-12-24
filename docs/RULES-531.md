@@ -361,7 +361,7 @@ The TM carries one line that says how it got its current value. It is written wh
   5. One line per supplemental prescription of the chosen variant: `Then`, the number of sets, `x`, the reps, `+ (AMRAP)` when the reps are a minimum, a colon, and the weight line exactly as the set itself carries it.
 - A deload week has no marker and no `Then` line.
 - In weeks 2-4 the TM's line is shown in the app only, also when the TM was changed by hand in the middle of a cycle (section 6.4). Warm-up lines are always shown in the app only.
-- An AMRAP main set that is not the last main set gets no marker of its own. 5/3/1 has none.
+- 5/3/1 has no AMRAP main set other than the last, so every AMRAP set of a plan is marked (section 4). The engine writes no marker for an AMRAP main set that is not the last one; a program that has such a set needs a rule for it in its own rules document before it is published.
 - Each line is at most 80 characters, for reading on a phone. A line is never cut or dropped: a plan whose note would need a longer line is refused.
 - Writing `pinned_notes` replaces every pinned note on that exercise in the routine, including one the user added there.
 
