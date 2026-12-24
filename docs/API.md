@@ -61,6 +61,8 @@ A workout held as `awaiting_decision` can be counted by hand once its track is f
 
 `recalculate` without a workout asks Hevy only for workouts started after the program was created, the 10 newest at most, so it never records older history. `dry_run` judges a workout the same way and stores nothing, not even the record.
 
+A proposal that nobody accepts or rejects becomes `stale` 30 days after it was made, whatever its origin, and lets go of its tracks. A workout whose proposal expired this way is counted again by `recalculate`.
+
 ## Writing to Hevy
 
 `accept_proposal` and `undo_last_change` follow one rule, written in the contract at `RoutineWrite`. Nothing else adds a condition to it.
