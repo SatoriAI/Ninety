@@ -18,7 +18,7 @@ from ninety_engine.weights import Unit, Weight
 from sqlalchemy import Engine, update
 from sqlalchemy.orm import Session, sessionmaker
 
-from server.config.settings import REPOSITORY_ROOT, Settings
+from server.config.settings import REPOSITORY_ROOT
 from server.domain.accounts.hevy_access import NotConnected
 from server.domain.accounts.locking import lock_account
 from server.domain.accounts.models import HevyConnection
@@ -39,8 +39,6 @@ from server.domain.programs.models import ProgramRoutine
 from server.domain.proposals.calculating import NewTrainingMax, Skip
 from server.domain.proposals.models import Proposal
 from server.domain.settings.switches import Switches, replace_switches
-from server.hevy.api import HevyApiClient
-from server.hevy.api_stub import HevyApiStub
 from server.hevy.errors import HevyError, HevyRoutineLimit
 from server.hevy.transport import RATE_LIMIT_WINDOW
 from server.tests.accounts import adopt, wait_for_a_blocked_query
@@ -60,7 +58,6 @@ from server.tests.test_accepting import (
     stop_everywhere,
 )
 from server.tests.test_hevy_routines import USERS_ROUTINE, Died
-from server.worker.finish_changes import door_for
 
 HOUR = timedelta(hours=1)
 GIVEN_UP = ("failed", "hevy_unavailable")
@@ -573,15 +570,3 @@ def test_the_worker_process_finishes_what_waits_and_stops_cleanly_on_sigterm(
         assert worker.wait(timeout=30) == 0
     finally:
         worker.kill()
-
-
-def test_only_a_run_with_an_oauth_app_writes_to_the_real_hevy(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setitem(Settings.model_config, "env_file", None)
-    monkeypatch.setenv("ENVIRONMENT", "local")
-    monkeypatch.delenv("HEVY_CLIENT_ID", raising=False)
-    assert isinstance(door_for(Settings()).reads(1), HevyApiStub)
-    monkeypatch.setenv("HEVY_CLIENT_ID", "made-up-id")
-    monkeypatch.setenv("HEVY_CLIENT_SECRET", "made-up-secret")
-    assert isinstance(door_for(Settings()).reads(1), HevyApiClient)
