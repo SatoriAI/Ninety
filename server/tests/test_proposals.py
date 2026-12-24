@@ -1,10 +1,11 @@
 """Calculating, holding, superseding and rejecting proposals, and the tables under them."""
 
-import time
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import datetime, timedelta
+from threading import Barrier
+from typing import Any
 
 import pytest
 from alembic import command
@@ -21,13 +22,14 @@ from sqlalchemy import URL, Engine, create_engine, delete, func, inspect, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from server.domain.accounts.locking import AccountGone
 from server.domain.accounts.models import Account, SessionKind
 from server.domain.accounts.removing import remove_account
 from server.domain.base import Base
 from server.domain.programs.catalogue import PROGRAMS
 from server.domain.programs.models import Program, ProgramRoutine
-from server.domain.programs.previewing import Entered, OneRepMax, Refused
-from server.domain.programs.reading import CurrentProgram
+from server.domain.programs.previewing import UNPLANNABLE, Entered, OneRepMax, Refused
+from server.domain.programs.reading import BrokenProgram, CurrentProgram
 from server.domain.proposals.calculating import (
     Asked,
     Calculated,
@@ -38,12 +40,13 @@ from server.domain.proposals.calculating import (
     Skip,
     calculate,
 )
+from server.domain.proposals.deciding import NotRejected, reject
 from server.domain.proposals.models import Proposal, ProposalTrack
 from server.domain.proposals.proposing import PROPOSAL_LIFETIME, Conflict, mark_stale, propose
-from server.domain.proposals.rejecting import NotRejected, reject
 from server.domain.settings.switches import Switches, replace_switches
-from server.tests.accounts import NOW, add_account, adopt
+from server.tests.accounts import NOW, add_account, add_token, adopt, wait_for_a_blocked_query
 from server.tests.conftest import ALEMBIC_INI, empty_database
+from server.tests.test_program_routes import direct, estimated, lifted, preferences
 
 KG = default_prefs(FIVE_THREE_ONE, Unit.KG)
 LB = default_prefs(FIVE_THREE_ONE, Unit.LB)
@@ -51,12 +54,6 @@ LIFTS = [track.slug for track in FIVE_THREE_ONE.tracks]
 SQUAT, BENCH = TrackSlug("squat"), TrackSlug("bench_press")
 LATER = NOW + timedelta(hours=1)
 DEMO = NewProgram("531", KG, None)
-
-not_in_the_engine_yet = pytest.mark.xfail(
-    raises=NotImplementedError,
-    reason="`set_training_max` and `change_unit` are a task of the engine's own",
-    strict=False,
-)
 
 
 @pytest.fixture
@@ -188,7 +185,6 @@ def test_a_preference_that_alters_no_routine_is_still_a_proposal(
     assert result_of(proposal).plans == ()
 
 
-@not_in_the_engine_yet
 @pytest.mark.usefixtures("program")
 def test_a_bar_in_another_unit_converts_every_training_max(session: Session, account: int) -> None:
     result = result_of(proposed(session, account, NewPreferences(LB)))
@@ -196,7 +192,6 @@ def test_a_bar_in_another_unit_converts_every_training_max(session: Session, acc
     assert len(result.plans) == 4
 
 
-@not_in_the_engine_yet
 @pytest.mark.usefixtures("program")
 @pytest.mark.parametrize(
     ("entered", "training_max"),
@@ -214,6 +209,60 @@ def test_a_new_training_max_keeps_the_position_of_its_lift(
     assert (squat.training_max.weight.digits, squat.cycle, squat.week) == (training_max, 1, 1)
     assert [exercise.track for routine in result.plans for exercise in routine.exercises] == [SQUAT]
     assert result.verdicts == ()
+
+
+LB_REQUEST = preferences("lb", supplemental="fsl")
+
+
+@pytest.mark.usefixtures("program")
+@pytest.mark.parametrize(
+    ("asked", "stored"),
+    [
+        (Skip(SQUAT), {"track": "squat"}),
+        (NewPreferences(replace(LB, supplemental="fsl")), LB_REQUEST),
+        (DEMO, {"program": "531", "preferences": preferences(), "training_maxes": None}),
+        (
+            NewProgram(
+                "531",
+                LB,
+                {
+                    "overhead_press": Weight("100.5", Unit.LB),
+                    "deadlift": OneRepMax(Weight(300, Unit.LB)),
+                    "bench_press": OneRepMax(Weight(200, Unit.LB), 1),
+                    "squat": OneRepMax(Weight(250, Unit.LB), 7),
+                },
+            ),
+            {
+                "program": "531",
+                "preferences": preferences("lb"),
+                "training_maxes": {
+                    "overhead_press": direct("100.5", "lb"),
+                    "deadlift": lifted("300", "lb"),
+                    "bench_press": estimated("200", 1, "lb"),
+                    "squat": estimated("250", 7, "lb"),
+                },
+            },
+        ),
+        (
+            NewTrainingMax(SQUAT, Weight(100, Unit.KG)),
+            {"track": "squat", "training_max": direct("100")},
+        ),
+        (
+            NewTrainingMax(BENCH, OneRepMax(Weight(80, Unit.KG))),
+            {"track": "bench_press", "training_max": lifted("80")},
+        ),
+        (
+            NewTrainingMax(SQUAT, OneRepMax(Weight("100.5", Unit.KG), 5)),
+            {"track": "squat", "training_max": estimated("100.5", 5)},
+        ),
+    ],
+)
+def test_what_was_asked_is_kept_whole_in_the_form_of_the_contract(
+    session: Session, account: int, asked: Asked, stored: object
+) -> None:
+    proposal = proposed(session, account, asked)
+    session.refresh(proposal)
+    assert proposal.asked == stored
 
 
 def test_what_hevy_held_before_is_the_plan_it_last_took(
@@ -238,6 +287,16 @@ def test_what_hevy_held_before_is_the_plan_it_last_took(
     one = proposed(session, account, Skip(SQUAT))
     [touched] = result_of(one).plans
     assert one.routines_before == {touched.session: written[touched.session]}
+
+
+def test_what_hevy_holds_for_somebody_else_is_not_shown(session: Session, account: int) -> None:
+    other = add_account(session, "user-2")
+    adopt(session, proposed(session, other, DEMO))
+    adopt(session, proposed(session, account, DEMO))
+    theirs = {"change_id": 1, "hevy": "written", "written_plan": {}, "written_at": NOW}
+    session.add(ProgramRoutine(account_id=other, session="squat", **theirs))
+    session.flush()
+    assert proposed(session, account, Skip(SQUAT)).routines_before == {}
 
 
 # What is refused
@@ -273,7 +332,6 @@ def test_preferences_that_cannot_be_planned_with_name_the_field(
     assert session.scalars(select(Proposal.status)).all() == ["applied"]
 
 
-@not_in_the_engine_yet
 @pytest.mark.usefixtures("program")
 @pytest.mark.parametrize(
     ("entered", "field"),
@@ -289,6 +347,73 @@ def test_a_training_max_the_engine_refuses_names_the_field(
     session: Session, account: int, entered: Weight | OneRepMax, field: str
 ) -> None:
     assert list(refused(session, account, NewTrainingMax(SQUAT, entered))) == [field]
+
+
+def with_training_max(session: Session, account: int, amount: str, prefs: UserPrefs = KG) -> None:
+    """A program at the edge of what a line of 80 characters holds."""
+    maxes: dict[str, Entered] = {lift: Weight(amount, Unit.KG) for lift in LIFTS}
+    assert adopt(session, proposed(session, account, NewProgram("531", prefs, maxes)))
+
+
+HUNDREDTH = (Plate(Weight("0.01", Unit.KG)),)
+
+
+@pytest.mark.parametrize(
+    ("amount", "changes", "fields"),
+    [
+        # Each is fine alone.
+        ("9" * 12 + ".37", {"plates": HUNDREDTH, "supplemental": "bbb_70"}, True),
+        ("9" * 16 + ".5", {"supplemental": "fsl", "warmup": False}, {"supplemental": True}),
+        (
+            "100",
+            {"bar": Weight("9" * 60, Unit.KG), "plates": (Plate(Weight(20, Unit.KG), 2),)},
+            {"bar": False, "plates": True},
+        ),
+    ],
+)
+def test_a_preference_is_blamed_with_the_engines_sentence_only_when_it_is_its_own(
+    session: Session, account: int, amount: str, changes: dict[str, Any], fields: Any
+) -> None:
+    with_training_max(session, account, amount)
+    blamed = refused(session, account, NewPreferences(replace(KG, **changes)))
+    if fields is True:
+        fields = dict.fromkeys(changes, True)
+    assert {name: messages != [UNPLANNABLE] for name, messages in blamed.items()} == fields
+
+
+def test_a_program_too_light_for_the_new_unit_is_blamed_on_the_bar(
+    session: Session, account: int
+) -> None:
+    with_training_max(session, account, "0.01")
+    fields = refused(session, account, NewPreferences(replace(LB, warmup=False)))
+    assert list(fields) == ["bar"]
+    assert "too light to convert" in fields["bar"][0]
+
+
+def test_a_skip_into_a_week_that_cannot_be_planned_is_refused(
+    session: Session, account: int
+) -> None:
+    with_training_max(session, account, "1" * 18, replace(KG, plates=HUNDREDTH))
+    assert adopt(session, proposed(session, account, Skip(SQUAT)))
+    assert list(refused(session, account, Skip(SQUAT))) == ["track"]
+
+
+@pytest.mark.usefixtures("program")
+@pytest.mark.parametrize(
+    "damage",
+    [
+        "state = jsonb_set(state, '{revision}', '2')",
+        "state = state - 'tracks'",
+        "preferences = jsonb_set(preferences, '{tm_ratio}', '91')",
+    ],
+)
+@pytest.mark.parametrize("asked", [Skip(SQUAT), NewPreferences(LB)])
+def test_a_stored_program_that_is_broken_is_never_blamed_on_the_request(
+    session: Session, account: int, damage: str, asked: Asked
+) -> None:
+    session.execute(text(f"UPDATE programs SET {damage}"))
+    with pytest.raises(BrokenProgram):
+        propose(session, account, "user", asked, NOW)
 
 
 # Holding tracks, and giving way
@@ -354,10 +479,7 @@ def test_replacing_a_program_touches_the_tracks_of_both() -> None:
 def test_a_proposal_is_stale_once_the_program_has_moved(session: Session, account: int) -> None:
     squat, bench = proposed(session, account, Skip(SQUAT)), proposed(session, account, Skip(BENCH))
     assert adopt(session, squat)
-    # Before anything has marked it: the version alone refuses it.
-    assert status(session, bench) == "pending"
     assert not adopt(session, bench)
-    mark_stale(session, account, NOW)
     assert (status(session, squat), status(session, bench)) == ("applied", "stale")
     again = proposed(session, account, Skip(BENCH))
     assert again.program_version == 2
@@ -365,13 +487,55 @@ def test_a_proposal_is_stale_once_the_program_has_moved(session: Session, accoun
     assert adopt(session, again)
 
 
-def test_a_second_first_program_cannot_replace_the_one_that_was_accepted(
-    session: Session, account: int
+@pytest.mark.parametrize("ended", ["rejected", "displaced", "expired"])
+def test_a_proposal_that_ended_cannot_be_applied_although_the_version_is_still_its_own(
+    session: Session, account: int, program: Program, ended: str
 ) -> None:
-    first = proposed(session, account, DEMO, "assistant")
-    second = proposed(session, account, DEMO, "assistant")
-    assert adopt(session, second)
-    assert not adopt(session, first)
+    proposal = proposed(session, account, Skip(SQUAT), "assistant")
+    now = NOW
+    if ended == "rejected":
+        assert reject(session, proposal, "user", now) is None
+    elif ended == "displaced":
+        proposed(session, account, Skip(SQUAT))
+    else:
+        now += PROPOSAL_LIFETIME
+    before = program.state
+    assert not adopt(session, proposal, now)
+    session.refresh(program)
+    assert (program.version, program.state) == (1, before)
+    assert status(session, proposal) == ("rejected" if ended == "rejected" else "stale")
+
+
+@pytest.mark.usefixtures("program")
+def test_of_an_accept_and_a_rejection_at_once_one_wins(
+    session: Session, account: int, engine: Engine
+) -> None:
+    session.commit()
+
+    def accept(proposal_id: int) -> bool:
+        with Session(engine) as own, own.begin():
+            proposal = own.get_one(Proposal, proposal_id)
+            together.wait()
+            return adopt(own, proposal)
+
+    def refuse(proposal_id: int) -> bool:
+        with Session(engine) as own, own.begin():
+            proposal = own.get_one(Proposal, proposal_id)
+            together.wait()
+            return reject(own, proposal, "user", NOW) is None
+
+    version = 1
+    with ThreadPoolExecutor(2) as pool:
+        for _ in range(40):
+            proposal = proposed(session, account, Skip(SQUAT))
+            session.commit()
+            together = Barrier(2, timeout=10)
+            applied, rejected = pool.submit(accept, proposal.id), pool.submit(refuse, proposal.id)
+            assert applied.result() != rejected.result()
+            version += applied.result()
+            assert status(session, proposal) == ("applied" if applied.result() else "rejected")
+            assert session.scalars(select(Program.version)).one() == version
+            session.commit()
 
 
 @pytest.mark.usefixtures("program")
@@ -391,19 +555,6 @@ def test_the_proposals_of_another_account_are_left_alone(session: Session, accou
     assert adopt(session, mine)
     mark_stale(session, account, NOW + 2 * PROPOSAL_LIFETIME)
     assert status(session, theirs) == "pending"
-
-
-def wait_for_a_blocked_query(engine: Engine) -> None:
-    blocked = text(
-        "SELECT count(*) FROM pg_stat_activity"
-        " WHERE datname = current_database() AND wait_event_type = 'Lock'"
-    )
-    for _ in range(500):
-        with engine.connect() as connection:
-            if connection.scalar(blocked):
-                return
-        time.sleep(0.01)
-    raise AssertionError("nothing waited")
 
 
 @pytest.mark.usefixtures("program")
@@ -445,6 +596,24 @@ def test_a_crowd_of_proposals_for_one_lift_leaves_one(
         assert sorted(pool.map(ask, range(16))) == [False] * 15 + [True]
 
 
+def test_a_sign_in_does_not_wait_for_a_proposal(
+    session: Session, account: int, engine: Engine
+) -> None:
+    session.commit()
+    mark_stale(session, account, NOW)
+    with Session(engine) as other, other.begin():
+        other.execute(text("SET LOCAL lock_timeout = '1s'"))
+        add_token(other, account)
+
+
+def test_nothing_is_proposed_for_an_account_that_was_removed(
+    session: Session, account: int
+) -> None:
+    remove_account(session, "user-1")
+    with pytest.raises(AccountGone):
+        propose(session, account, "user", DEMO, NOW)
+
+
 # Rejecting
 
 
@@ -472,6 +641,26 @@ def test_an_applied_proposal_cannot_be_rejected(session: Session, account: int) 
     adopt(session, proposal)
     assert reject(session, proposal, "user", LATER) is NotRejected.APPLIED
     assert status(session, proposal) == "applied"
+
+
+@pytest.mark.usefixtures("program")
+def test_a_rejection_sees_what_was_decided_after_the_proposal_was_read(
+    session: Session, account: int, engine: Engine
+) -> None:
+    proposal = proposed(session, account, Skip(SQUAT))
+    session.commit()
+    assert proposal.status == "pending"
+    with Session(engine) as other, other.begin():
+        assert adopt(other, other.get_one(Proposal, proposal.id))
+    assert reject(session, proposal, "user", NOW) is NotRejected.APPLIED
+
+
+def test_an_assistant_is_refused_before_it_learns_what_became_of_a_users_proposal(
+    session: Session, account: int
+) -> None:
+    proposal = proposed(session, account, DEMO)
+    adopt(session, proposal)
+    assert reject(session, proposal, "assistant", NOW) is NotRejected.NOT_THE_ASSISTANTS
 
 
 @pytest.mark.usefixtures("program")
