@@ -15,7 +15,13 @@ export type Method = Entry['method'] & (typeof METHODS)[number];
 
 /** One lift as typed. The reps are kept while a method that does not use them is chosen. */
 export type TypedLift = { method: Method; weight: string; reps: string };
-export type Draft = { unit: Schemas['Unit']; week: number; lifts: Record<string, TypedLift> };
+export type Draft = {
+  unit: Schemas['Unit'];
+  week: number;
+  lifts: Record<string, TypedLift>;
+  /** Whether the lifts are the samples of the API and nobody has changed them since. */
+  samples: boolean;
+};
 
 const NOTHING_TYPED: TypedLift = { method: 'direct', weight: '', reps: '' };
 
@@ -25,11 +31,11 @@ export function typedLift(draft: Draft, track: string): TypedLift {
 
 export function withLift(draft: Draft, track: string, change: Partial<TypedLift>): Draft {
   const lift = { ...typedLift(draft, track), ...change };
-  return { ...draft, lifts: { ...draft.lifts, [track]: lift } };
+  return { ...draft, lifts: { ...draft.lifts, [track]: lift }, samples: false };
 }
 
-/** The training maxes of a plan, entered as they are written there. */
-export function withTrainingMaxesOf(
+/** The training maxes of a plan made from samples, entered as they are written there. */
+export function withSamplesOf(
   draft: Draft,
   plan: { tracks: Pick<Schemas['TrackPosition'], 'track' | 'training_max'>[] },
 ): Draft {
@@ -37,7 +43,7 @@ export function withTrainingMaxesOf(
     track,
     { ...NOTHING_TYPED, weight: training_max.weight.amount },
   ]);
-  return { ...draft, lifts: Object.fromEntries(lifts) };
+  return { ...draft, lifts: Object.fromEntries(lifts), samples: true };
 }
 
 /** The program's defaults for the chosen unit. The contract has an entry for each. */

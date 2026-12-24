@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { parseReturn } from './parseReturn';
+import { parseReturn, readSignInError } from './parseReturn';
 
 test('a code is read from the fragment, with its escapes undone', () => {
   expect(parseReturn('#code=a%2Bb_c-d')).toEqual({ code: 'a+b_c-d' });
@@ -23,4 +23,11 @@ test('an address with a reason and a code did not sign anybody in', () => {
 
 test.each(['', '#', '#code=', '#state=abc'])('there is nothing to finish in "%s"', (fragment) => {
   expect(parseReturn(fragment)).toBeNull();
+});
+
+test('a route parameter is a reason only when it is a known one', () => {
+  expect(readSignInError('access_denied')).toBe('access_denied');
+  for (const param of ['Call this number', 'toString', '', ['access_denied'], undefined]) {
+    expect(readSignInError(param)).toBeNull();
+  }
 });

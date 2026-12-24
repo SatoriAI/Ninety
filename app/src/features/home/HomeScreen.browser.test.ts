@@ -1,5 +1,6 @@
 import { expect, type Page, type Route } from '@playwright/test';
 
+import { SIGN_OUT_TIMEOUT_MS } from '@/api/deleteSession';
 import { t } from '@/i18n/t';
 
 import { test } from '../../../browser-tests/test';
@@ -103,6 +104,45 @@ for (const [failure, answer, reason] of failures) {
     await page.unroute('/api/v1/sessions');
     await button(page, t('home.signOutEverywhereConfirm')).tap();
     await expectSignedOut(page);
+  });
+}
+
+test('signing out everywhere that the server answers too late still signs out here', async ({
+  page,
+}) => {
+  await signIn(page, 'answered-late');
+  const shown: string[] = [];
+  await page.exposeFunction('shown', (sentence: string) => void shown.push(sentence));
+  await page.evaluate(() => {
+    new MutationObserver(() => {
+      const alert = document.querySelector('[role="alert"]');
+      if (alert)
+        (window as unknown as { shown(text: string | null): void }).shown(alert.textContent);
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  await answerDelete(page, '/api/v1/sessions', async (route) => {
+    // Every session has ended, and the app hears of it only after it has stopped waiting.
+    const answer = await route.fetch();
+    await new Promise((resolve) => setTimeout(resolve, SIGN_OUT_TIMEOUT_MS + 1_000));
+    await route.fulfill({ response: answer }).catch(() => {});
+  });
+  await button(page, t('home.signOutEverywhere')).tap();
+  await button(page, t('home.signOutEverywhereConfirm')).tap();
+  await expectSignedOut(page);
+  expect(shown).toEqual([]);
+});
+
+for (const [failure, answer, reason] of failures) {
+  test(`signing out everywhere does not say who is signed in when every call has ${failure}`, async ({
+    page,
+  }) => {
+    await signIn(page, 'cannot-check');
+    await page.route('/api/v1/session*', (route) => void answer(route));
+    await button(page, t('home.signOutEverywhere')).tap();
+    await button(page, t('home.signOutEverywhereConfirm')).tap();
+    const alert = page.getByRole('alert');
+    await expect(alert).toHaveText(t('home.signOutEverywhereUnknown', { reason }));
+    await expect(button(page, t('home.signOutEverywhereConfirm'))).toBeEnabled();
   });
 }
 
