@@ -845,7 +845,8 @@ export interface components {
          *     - `proposal_stale` (409): the proposal is `stale`, as `Proposal.status` says. Ask again.
          *     - `proposal_rejected` (409): the proposal was rejected and cannot be accepted.
          *     - `proposal_applied` (409): the proposal was applied and cannot be rejected. Undo its change.
-         *     - `workout_closed` (409): the workout is queued, waits on a proposal or is counted.
+         *     - `workout_closed` (409): the workout is queued, waits on a proposal or is counted, or it
+         *       is `stale` and was to be counted by hand (`can_count` is false).
          *     - `change_not_undoable` (409): only the newest change that has not been undone can be
          *       undone, and never the one that first created the routines. A change that is already
          *       undone is not this case: undoing it again answers with its undo.
