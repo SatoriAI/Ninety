@@ -52,7 +52,7 @@ Uzupełniona 23.12 z odpowiedzi Dawida: testu technicznego nie było; Hevy Pro j
 | 018 | `advance`, `skip`, `count_anyway` w silniku | A | Opus | PR #20, runda 1: CHANGES REQUESTED; poprawione w b9e2b81, CI zielone; `Review 2/3` u critical-reviewer w toku. Decyzje CTO w `RULES-531` 8.7 |
 | 019 | `list_programs`, `preview_program` (podgląd bez logowania) | C | Opus | PR #21 (źródło +628, testy +455), CI zielone na 88a57f2; `Review 1/3` u reviewer (Opus) w toku. Do decyzji Dawida: przykładowe TM 45/130/75/110 kg i 100/285/165/240 lb |
 | 020 | Logowanie w aplikacji: ekran, strona powrotu, sesja, wylogowanie | D | Opus | w toku; zadaniu przypisano pliki wspólne (CI `app`, `Makefile` `test-app`, `.env.example`, README); token w `sessionStorage` |
-| 021 | Uwierzytelniony klient Hevy (odczyty) i odświeżanie tokenów | B | Opus | w toku; review: critical-reviewer (Fable) |
+| 021 | Uwierzytelniony klient Hevy (odczyty) i odświeżanie tokenów | B | Opus | podzielone: (a) odświeżanie = PR #22 (źródło +301, testy +470), CI zielone na 010b7fa, `Review 1/3` u critical-reviewer (Fable) w toku; (b) klient odczytów na gałęzi `task/021b-hevy-reads`, PR po scaleniu #22. Do sprawdzenia przy pierwszym prawdziwym odświeżeniu: status i treść odrzuconego tokenu odświeżania i błędnego client secret, obecność `expires_in` |
 | 016 | Tekst strony prywatności wg kontraktu + własny port testów przeglądarkowych | D/G | Opus | **scalone** 23.12, PR #17, `Review 2/3: APPROVED`, CI zielone na 28d97a6. Do sprawdzenia przez Dawida w aplikacji Hevy: ekran połączonych aplikacji. Sugestie na później: "can never change your settings" a preferencje przez propozycję; czas życia tokenu asystenta |
 | 017a | Konta, tokeny Hevy szyfrowane (AES-256-GCM), klient OAuth Hevy (prawdziwy + zastępczy), migracja 0003 | B/C | Opus | **scalone** 24.12, PR #18, `Review 2/3: APPROVED` (critical-reviewer), CI zielone na 59202f3 |
 | 017b | Sześć operacji sesji, zależność uwierzytelniająca, limit zapytań, webhook bez konta, przejście lokalne | C | Opus | **scalone** 24.12, PR #19, `Review 3/3: APPROVED` (critical-reviewer, trzy rundy), CI zielone na 5e6cab4. Do zadania porządkowego: odrzucić `%00` w użytkowniku i haśle `DATABASE_URL`; powtórzony klucz parametru; uwierzytelnianie bez trzymania transakcji przez całą trasę; bogatsze `AccountRows` |
@@ -81,7 +81,7 @@ Brak.
 
 ## Licznik Fable
 
-Zadania zlecone: 41 (z review). Na Fable: 9 (projekt typów, review typów, review webhooka, review arytmetyki, projekt kontraktu, review `plan`, review 017a, review 017b, review `advance`). To 24%: zgłoszone Dawidowi 23.12.
+Zadania zlecone: 42 (z review). Na Fable: 10 (projekt typów, review typów, review webhooka, review arytmetyki, projekt kontraktu, review `plan`, review 017a, review 017b, review `advance`, review odświeżania tokenów). To 24%: zgłoszone Dawidowi 23.12.
 
 ## Odpowiedzi Dawida 23.12 (wieczór)
 
