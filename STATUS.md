@@ -1,6 +1,6 @@
 # STATUS
 
-Ostatnia aktualizacja: 24.12.2026 (sesja 1 trwa). Scalone PR-y: #1-#5, #7-#20 (19). Otwarte: #21, #22, #23. Na `Ninety-API` ustawione też `PUBLIC_URL` i `BEHIND_PROXY=true`.
+Ostatnia aktualizacja: 24.12.2026 (sesja 1 trwa). Scalone PR-y: #1-#5, #7-#20 (20, w tym #21). Otwarte: #22, #23. Na `Ninety-API` ustawione też `PUBLIC_URL` i `BEHIND_PROXY=true`.
 
 ## Stan względem bramki
 
@@ -50,7 +50,7 @@ Uzupełniona 23.12 z odpowiedzi Dawida: testu technicznego nie było; Hevy Pro j
 | 014 | Pierwsza pełna wersja `server/openapi.yaml` (30 operacji) + kontrola kontraktu na czas budowy | C | **Fable** | **scalone** 23.12, PR #15, `Review 3/3: APPROVED` (trzy rundy, limit wykorzystany, bez otwartych uwag), CI zielone na 52da578. Kontrakt ZAMROŻONY (wpis w `docs/DECISIONS.md`). CTO przeczytał `docs/API.md` w całości i zarys kontraktu (operacje, zabezpieczenia, schematy), nie każdą linię 2342-liniowego YAML-a |
 | 015 | `plan` i `initial_state` w silniku | A | Opus | **scalone** 24.12, PR #16, `Review 2/3: APPROVED` (critical-reviewer), CI zielone na 4feb9db. Do następnego zadania silnika: test notatki tygodnia 3 (znacznik `1+`), jedna funkcja `refuse` |
 | 018 | `advance`, `skip`, `count_anyway` w silniku | A | Opus | **scalone** 24.12, PR #20, `Review 2/3: APPROVED` (critical-reviewer), CI zielone na b9e2b81. Dla serwera: ręczne zaliczenie przeterminowanego treningu to `ValueError` (zmapować na odmowę); skip dostarczony dwa razy przesuwa dwa razy (serwer stosuje jeden raz) |
-| 019 | `list_programs`, `preview_program` (podgląd bez logowania) | C | Opus | PR #21, `Review 1/3: CHANGES REQUESTED` (reviewer): jedno żądanie bez sesji mogło zająć proces na ok. 20 s (nieograniczona lista talerzy); brak testu jednostki przykładowych TM. Autor poprawia: limity w schemacie (422) i limit treści (413). Do reguł: linia dla przykładowych TM przed `propose_program` |
+| 019 | `list_programs`, `preview_program` (podgląd bez logowania) | C | Opus | **scalone** 24.12, PR #21, `Review 2/3: APPROVED` (reviewer), CI zielone na 4145084 (z wciągniętym `main`). Do reguł: linia dla przykładowych TM przed `propose_program`; przykładowe TM do potwierdzenia przez Dawida |
 | 020 | Logowanie w aplikacji: ekran, strona powrotu, sesja, wylogowanie | D | Opus | PR #23 (źródło +503, testy +603), CI zielone na 0493f00; `Review 1/3` u critical-reviewer (Fable) w toku. Po scaleniu: wiersz `make test-app` w `CLAUDE.md` (wymaga Postgresa); istniejące `.env` wymagają ręcznej zmiany `EXPO_PUBLIC_API_URL=` i `PUBLIC_URL=http://localhost:8081` |
 | 021 | Uwierzytelniony klient Hevy (odczyty) i odświeżanie tokenów | B | Opus | (a) PR #22, `Review 1/3: CHANGES REQUESTED` (critical-reviewer): reguła odmowy była listą wykluczeń (dowolne 400/401 czyściło tokeny); odpowiedź 200 bez `expires_in` była odrzucana po zużyciu tokenu. Decyzja CTO: utrata połączenia tylko przy `invalid_grant`; brak `expires_in` = godzina. Autor poprawia. (b) gałąź `task/021b-hevy-reads` (4aecf37), PR po scaleniu #22; 401 z API na świeżo odświeżonym tokenie niczego nie oznacza. Wdrożenie: baza bez poolera w trybie transakcyjnym (blokady doradcze) |
 | 022 | `set_training_max`, `change_unit` w silniku | A | Opus | w toku; review: critical-reviewer (Fable) |
