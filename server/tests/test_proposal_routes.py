@@ -12,7 +12,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from ninety_engine.codec import from_json
 from ninety_engine.plans import Advance, RoutinePlan
-from sqlalchemy import Engine, delete, select, update
+from sqlalchemy import Engine, delete, select, text, update
 from sqlalchemy.orm import Session
 
 from server.api.routes.programs import MAX_BODY_BYTES
@@ -38,12 +38,6 @@ BENCH = f"{PROGRAM}/tracks/bench_press"
 DEMO: Json = {"program": "531", "preferences": preferences(), "training_maxes": None}
 WRITTEN = datetime(2026, 3, 3, 12, tzinfo=UTC)
 
-not_in_the_engine_yet = pytest.mark.xfail(
-    raises=NotImplementedError,
-    reason="`set_training_max` and `change_unit` are a task of the engine's own",
-    strict=False,
-)
-
 
 class Caller:
     """One session, and the database behind it."""
@@ -52,8 +46,8 @@ class Caller:
         self.app, self.database, self.account = app, database, account
         with Session(database) as session, session.begin():
             token = add_token(session, account, kind)
-        # Raises what a route does not handle, so that a missing engine function shows as itself.
-        self._client = TestClient(app, headers={"authorization": f"Bearer {token}"})
+        self.headers = {"authorization": f"Bearer {token}"}
+        self._client = TestClient(app, headers=self.headers)
 
     def get(self, path: str, **query: Any) -> httpx2.Response:
         return self._client.get(path, params=query)
@@ -216,6 +210,22 @@ def test_a_track_names_the_proposal_that_holds_it_and_never_an_assistants(user: 
     assert named() == [None] * 4
 
 
+def test_a_stored_program_that_is_broken_is_our_fault_and_is_logged(
+    user: Caller, client: TestClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    user.with_program()
+    with Session(user.database) as session, session.begin():
+        session.execute(text("UPDATE programs SET state = jsonb_set(state, '{revision}', '2')"))
+    for method, path in (("GET", PROGRAM), ("POST", f"{SQUAT}/skip")):
+        response = client.request(method, path, headers=user.headers)
+        assert refusal(response) == (500, ["internal_error"], [])
+    logged = [record.getMessage() for record in caplog.records if record.name.startswith("server")]
+    assert logged == [
+        "Unhandled exception in GET /api/v1/program",
+        "Unhandled exception in POST /api/v1/program/tracks/{track}/skip",
+    ]
+
+
 # Proposing
 
 
@@ -290,7 +300,6 @@ def test_a_preference_that_alters_no_routine_is_a_proposal_without_one(user: Cal
     assert refusal(same) == PENDING
 
 
-@not_in_the_engine_yet
 @pytest.mark.parametrize(
     ("entry", "line"),
     [
@@ -315,7 +324,6 @@ def test_a_new_training_max_shows_its_line_and_one_routine(
     assert line is None or explanation == line
 
 
-@not_in_the_engine_yet
 def test_a_bar_in_another_unit_converts_every_lift(user: Caller) -> None:
     user.with_program()
     proposal = user.propose(f"{PROGRAM}/preferences", preferences("lb"))
@@ -326,7 +334,6 @@ def test_a_bar_in_another_unit_converts_every_lift(user: Caller) -> None:
     assert units == {"lb"}
 
 
-@not_in_the_engine_yet
 @pytest.mark.parametrize(
     ("path", "body", "changed"),
     [
@@ -429,9 +436,9 @@ def test_preferences_that_cannot_be_planned_with_name_the_field(
         ({"method": "guess", "weight": weight("100")}, ""),
         (direct("-1"), "direct.weight.amount"),
         (estimated("100", 0), "estimated_1rm.reps"),
-        pytest.param(direct("0"), "weight", marks=not_in_the_engine_yet),
-        pytest.param(direct("100", "lb"), "weight", marks=not_in_the_engine_yet),
-        pytest.param(estimated("100", 99), "reps", marks=not_in_the_engine_yet),
+        (direct("0"), "weight"),
+        (direct("100", "lb"), "weight"),
+        (estimated("100", 99), "reps"),
     ],
 )
 def test_a_training_max_that_is_refused_names_the_field(

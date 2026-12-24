@@ -10,10 +10,10 @@ from server.api.routes.settings import forbid_storing
 from server.api.schemas import programs as program_schemas
 from server.api.schemas import proposals as schemas
 from server.domain.programs.catalogue import PROGRAMS
+from server.domain.proposals.deciding import NotRejected, reject
 from server.domain.proposals.listing import newest_proposals
 from server.domain.proposals.models import Proposal
 from server.domain.proposals.proposing import mark_stale
-from server.domain.proposals.rejecting import NotRejected, reject
 
 # As many digits as always fit the column.
 MOST_ID_DIGITS = 18
