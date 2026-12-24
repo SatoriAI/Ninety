@@ -17,6 +17,7 @@ export function FocusedHeading({ children }: { children: string }) {
 }
 
 const styles = StyleSheet.create({
-  // Nothing can be done with it, and after a reload the browser would draw a ring around it.
-  heading: { outlineWidth: 0 },
+  // Nothing can be done with it, and after a reload the browser would draw a ring around it. The
+  // browser's own style of outline ignores the width, so the style is given too.
+  heading: { outlineStyle: 'solid', outlineWidth: 0 },
 });

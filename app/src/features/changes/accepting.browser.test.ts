@@ -92,6 +92,10 @@ test('a new program is set up, accepted, written, logged and on the home page', 
   await page.getByRole('link', { name: /^New program, / }).tap();
   await expect(page).toHaveURL(/\/changes\/\d+$/);
   await expect(page.getByText(/^Accepted by you, /)).toBeVisible();
+  await page.reload();
+  // The heading is no control, so no ring is drawn around it.
+  await expect(page.locator(':focus')).toHaveText('New program');
+  await expect(page.locator(':focus')).toHaveCSS('outline', /solid 0px$/);
   const id = page.url().split('/').at(-1);
   const change: Schemas['Change'] = await (
     await askAsAccount(page, 'GET', `/changes/${id}`)
