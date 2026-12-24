@@ -14,6 +14,7 @@ from server.config.settings import Settings
 from server.domain.accounts.models import AccountSession, OwnedByAccount, SessionKind
 from server.domain.accounts.sealing import TokenSealer
 from server.domain.accounts.sessions import find_session
+from server.domain.hevy_routines.opening import HevyDoor
 from server.hevy.oauth import HevyOAuth
 
 
@@ -31,6 +32,11 @@ async def read_hevy(request: Request) -> HevyOAuth:
 async def read_sealer(request: Request) -> TokenSealer:
     sealer: TokenSealer = request.app.state.sealer
     return sealer
+
+
+async def read_hevy_door(request: Request) -> HevyDoor:
+    door: HevyDoor = request.app.state.hevy_door
+    return door
 
 
 def read_session_factory(request: Request) -> sessionmaker[Session]:
@@ -61,6 +67,7 @@ async def lend_session_factory(
 
 SettingsDep = Annotated[Settings, Depends(read_settings)]
 HevyDep = Annotated[HevyOAuth, Depends(read_hevy)]
+HevyDoorDep = Annotated[HevyDoor, Depends(read_hevy_door)]
 SealerDep = Annotated[TokenSealer, Depends(read_sealer)]
 # Only for a route that waits for Hevy, whose domain function opens short transactions around
 # the call, one at a time. Every other route takes `SessionDep`, and none takes both: it learns who

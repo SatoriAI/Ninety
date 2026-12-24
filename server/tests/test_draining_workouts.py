@@ -17,7 +17,7 @@ from sqlalchemy import delete, select, text, update
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
-from server.api.hevy_reads import hevy_reads_for
+from server.api.app import hevy_door_for, hevy_for
 from server.config.settings import REPOSITORY_ROOT, Settings
 from server.domain.accounts.locking import lock_account
 from server.domain.accounts.models import Account
@@ -38,11 +38,11 @@ from server.domain.workouts.queueing import (
     claim,
     queue_deliveries,
 )
-from server.hevy.api import HevyApiClient
+from server.hevy.api import HevyApi, HevyApiClient
 from server.hevy.api import Workout as HevyWorkout
 from server.hevy.api_stub import HevyApiStub
 from server.hevy.errors import HevyError, HevyUnavailable
-from server.tests.test_hevy_access import REFUSED, ScriptedHevy
+from server.tests.test_hevy_access import REFUSED, SEALER, ScriptedHevy
 from server.tests.test_judging_workouts import count_by_hand, turn_down
 from server.tests.workouts import (
     announce,
@@ -513,11 +513,15 @@ def test_the_worker_process_judges_and_stops_cleanly_on_sigterm(account: HevyAcc
         worker.kill()
 
 
+def reads_of(settings: Settings) -> HevyApi:
+    return hevy_door_for(hevy_for(settings), SEALER).reads(1)
+
+
 def test_only_a_run_with_an_oauth_app_asks_the_real_hevy(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(Settings.model_config, "env_file", None)
     monkeypatch.setenv("ENVIRONMENT", "local")
     monkeypatch.delenv("HEVY_CLIENT_ID", raising=False)
-    assert isinstance(hevy_reads_for(Settings()), HevyApiStub)
+    assert isinstance(reads_of(Settings()), HevyApiStub)
     monkeypatch.setenv("HEVY_CLIENT_ID", "made-up-id")
     monkeypatch.setenv("HEVY_CLIENT_SECRET", "made-up-secret")
-    assert isinstance(hevy_reads_for(Settings()), HevyApiClient)
+    assert isinstance(reads_of(Settings()), HevyApiClient)

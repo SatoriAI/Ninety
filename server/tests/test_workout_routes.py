@@ -2,6 +2,7 @@
 
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -14,7 +15,6 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
 from server.api.routes.programs import MAX_BODY_BYTES
-from server.api.routes.workouts import read_hevy_api
 from server.domain.accounts.removing import remove_account
 from server.domain.base import Base
 from server.domain.hevy_routines.connected import HevyAccount
@@ -32,7 +32,7 @@ from server.hevy.errors import HevyError, HevyUnavailable
 from server.tests import workouts
 from server.tests.accounts import NOW, adopt
 from server.tests.test_draining_workouts import ScriptedReads
-from server.tests.test_hevy_access import REFUSED, SEALER, ScriptedHevy
+from server.tests.test_hevy_access import REFUSED, ScriptedHevy
 from server.tests.test_judging_workouts import (
     count_by_hand,
     proposed,
@@ -40,7 +40,7 @@ from server.tests.test_judging_workouts import (
     table,
     turn_down,
 )
-from server.tests.test_program_routes import LIFTS, Json
+from server.tests.test_program_routes import LIFTS, Json, preferences
 from server.tests.test_proposal_routes import (
     FORBIDDEN,
     NO_PROGRAM,
@@ -94,9 +94,8 @@ def hevy() -> Reads:
 @pytest.fixture
 def account(app: FastAPI, sessions: sessionmaker[Session], hevy: Reads) -> Iterator[HevyAccount]:
     """Connected, with the program of the rules' examples."""
-    app.dependency_overrides[read_hevy_api] = lambda: hevy
-    app.state.sealer, app.state.hevy = SEALER, ScriptedHevy()
     account = connect(sessions, hevy)
+    app.state.hevy_door = workouts.door_of(account)
     start_program(account)
     yield account
     app.state.sessions.kw["bind"].dispose()
@@ -394,6 +393,52 @@ def test_of_two_proposals_for_a_workout_the_newest_is_named(
     assert [one.status for one in proposals_of(account, workout)] == ["applied", "pending"]
 
 
+def accept_over_http(user: Caller, proposal_id: str) -> None:
+    """The whole way: the program moves, and the routines are written to the stub of Hevy."""
+    answer = user.post(f"/api/v1/proposals/{proposal_id}/accept")
+    assert (answer.status_code, answer.json()["status"]) == (200, "applied"), answer.text
+
+
+def test_an_accepted_change_closes_the_workouts_of_the_tracks_it_opens_anew_and_no_other(
+    user: Caller, account: HevyAccount
+) -> None:
+    benched = deliver(account, bench("w1", 1, "62.5x5"))
+    squatted = deliver(account, hevy_workout("w2", day(1), "80x5", "squat", "user-1-squat"))
+    skip = user.propose("/api/v1/program/tracks/bench_press/skip")
+    assert (can(user, benched)[0], can(user, squatted)[0]) == (False, True)
+    accept_over_http(user, skip["id"])
+    assert (can(user, benched)[0], can(user, squatted)[0]) == (False, True)
+    # It touches every track and plans no routine anew.
+    ratio = user.propose("/api/v1/program/preferences", preferences(tm_ratio=85))
+    assert ratio["effect"]["routines"] == []
+    assert not can(user, squatted)[0]
+    accept_over_http(user, ratio["id"])
+    assert can(user, squatted)[0]
+
+
+def test_a_workout_names_the_same_proposal_after_another_was_accepted_and_after_its_own(
+    user: Caller, account: HevyAccount
+) -> None:
+    workout = deliver(account, bench("w", 1))
+    proposal_id = user.read(path(workout))["proposal_id"]
+    accept_over_http(user, user.propose("/api/v1/program/tracks/squat/skip")["id"])
+    after = user.read(path(workout))
+    assert (after["status"], after["proposal_id"]) == ("proposed", proposal_id)
+    accept_over_http(user, proposal_id)
+    after = user.read(path(workout))
+    assert (after["status"], after["proposal_id"]) == ("counted", proposal_id)
+
+
+def test_after_an_accepted_workout_only_the_one_that_waited_can_be_judged_again(
+    user: Caller, account: HevyAccount
+) -> None:
+    counted, waited = deliver(account, bench("w1", 1)), deliver(account, bench("w2", 2))
+    assert (can(user, counted), can(user, waited)) == ((False, False), (False, False))
+    accept_over_http(user, user.read(path(counted))["proposal_id"])
+    assert user.read(path(waited))["held"] == "stale"
+    assert (can(user, counted), can(user, waited)) == ((False, False), (False, True))
+
+
 def test_no_answer_about_a_workout_is_kept_by_a_cache(user: Caller, account: HevyAccount) -> None:
     workout = deliver(account, bench("w", 1, "62.5x5"))
     for answer in (
@@ -562,7 +607,7 @@ def test_while_hevy_cannot_be_asked_nothing_changes(
     before = everything(user.database)
     assert refusal(user.post(operation, asked)) == UNAVAILABLE
     assert everything(user.database) == before
-    app.state.hevy = ScriptedHevy(REFUSED)
+    app.state.hevy_door = replace(app.state.hevy_door, oauth=ScriptedHevy(REFUSED))
     with account.sessions.begin() as session:
         session.execute(text("UPDATE hevy_connections SET access_expires_at = '2026-01-01'"))
     assert refusal(user.post(operation, asked)) == NOT_CONNECTED

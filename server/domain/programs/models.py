@@ -1,7 +1,15 @@
 from datetime import datetime
 from typing import Any, Literal
 
-from sqlalchemy import BigInteger, CheckConstraint, Computed, DateTime, ForeignKey, String
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    Computed,
+    DateTime,
+    ForeignKey,
+    ForeignKeyConstraint,
+    String,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -12,6 +20,7 @@ type HevyWrite = Literal["written", "pending", "failed"]
 type RoutineFailure = Literal[
     "hevy_routine_limit", "hevy_not_connected", "hevy_refused", "hevy_unavailable"
 ]
+KNOWN_FAILURES = "'hevy_routine_limit', 'hevy_not_connected', 'hevy_refused', 'hevy_unavailable'"
 
 
 class Program(OwnedByAccount, Base):
@@ -49,11 +58,14 @@ class ProgramRoutine(OwnedByAccount, Base):
     __tablename__ = "program_routines"
     __table_args__ = (
         CheckConstraint("hevy IN ('written', 'pending', 'failed')", name="known_hevy_write"),
-        CheckConstraint(
-            "failure IN ('hevy_routine_limit', 'hevy_not_connected', 'hevy_refused',"
-            " 'hevy_unavailable')",
-            name="known_failure",
+        # Of a change of the same account.
+        ForeignKeyConstraint(
+            ["change_id", "account_id"],
+            ["changes.id", "changes.account_id"],
+            ondelete="CASCADE",
+            name="owed_by_a_change",
         ),
+        CheckConstraint(f"failure IN ({KNOWN_FAILURES})", name="known_failure"),
         CheckConstraint("(failure IS NOT NULL) = (hevy = 'failed')", name="failure_when_failed"),
         CheckConstraint("num_nonnulls(written_plan, written_at) IN (0, 2)", name="plan_with_time"),
         CheckConstraint("hevy <> 'written' OR written_at IS NOT NULL", name="written_has_time"),
@@ -63,11 +75,12 @@ class ProgramRoutine(OwnedByAccount, Base):
         ForeignKey("programs.account_id", ondelete="CASCADE"), primary_key=True
     )
     session: Mapped[str] = mapped_column(primary_key=True)
-    # The newest change that planned it. The table of changes comes with the first write to Hevy,
-    # and the foreign key with it.
+    # The newest change that planned it.
     change_id: Mapped[int] = mapped_column(BigInteger)
     hevy: Mapped[HevyWrite] = mapped_column(String)
     failure: Mapped[RoutineFailure | None] = mapped_column(String)
     # The engine's JSON form of the `RoutinePlan` Hevy last took. Null until it took one.
     written_plan: Mapped[Any | None] = mapped_column(JSONB(none_as_null=True))
     written_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # While a write of it is going on. No other begins until that one ends, or takes far too long.
+    writing_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

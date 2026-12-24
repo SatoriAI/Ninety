@@ -16,7 +16,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from server.domain.hevy_routines.connected import HevyAccount
+from server.domain.hevy_routines.gate import WriteGate
 from server.domain.hevy_routines.models import HevyExercise, HevyRoutine
+from server.domain.hevy_routines.opening import HevyDoor
 from server.domain.programs.models import Program
 from server.domain.programs.previewing import Entered
 from server.domain.proposals.calculating import NewProgram
@@ -27,6 +29,7 @@ from server.domain.workouts.draining import drain
 from server.domain.workouts.models import Workout
 from server.hevy import api
 from server.hevy.api_stub import HevyApiStub
+from server.hevy.writing_stub import HevyWritesStub
 from server.tests.accounts import NOW, adopt
 from server.tests.test_hevy_access import SEALER, ScriptedHevy, attach
 
@@ -106,8 +109,20 @@ def announce(sessions: sessionmaker[Session], workout_id: str, user: str = "user
         )
 
 
+def door_of(account: HevyAccount) -> HevyDoor:
+    """Whoever asks gets the Hevy of this account, which can hold the workouts of all."""
+    assert isinstance(account.reads, HevyApiStub)
+    writes = HevyWritesStub(account.reads)
+    return HevyDoor(
+        account.oauth,
+        account.sealer,
+        reads=lambda _: account.reads,
+        gate_for=lambda of: WriteGate(of, writes),
+    )
+
+
 def drain_for(account: HevyAccount, now: datetime) -> None:
-    drain(account.sessions, account.oauth, account.sealer, account.reads, now)
+    drain(account.sessions, door_of(account), now)
 
 
 def deliver(account: HevyAccount, workout: api.Workout, now: datetime | None = None) -> Workout:

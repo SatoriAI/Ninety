@@ -9,15 +9,14 @@ from functools import partial
 from sqlalchemy.orm import Session, sessionmaker
 
 from server.domain.accounts.hevy_access import NotConnected
-from server.domain.accounts.sealing import TokenSealer
 from server.domain.hevy_routines.connected import HevyAccount
+from server.domain.hevy_routines.opening import HevyDoor
 from server.domain.proposals.proposing import mark_all_stale
 from server.domain.workouts.judging import judge_workout
 from server.domain.workouts.models import Workout
 from server.domain.workouts.queueing import Claimed, claim, defer, fail, queue_deliveries
 from server.hevy import api
 from server.hevy.errors import HevyError, HevyUnavailable
-from server.hevy.oauth import HevyOAuth
 
 logger = logging.getLogger(__name__)
 
@@ -27,9 +26,7 @@ ACCOUNTS_AT_ONCE = 4
 
 def drain(
     sessions: sessionmaker[Session],
-    oauth: HevyOAuth,
-    sealer: TokenSealer,
-    reads: api.HevyApi,
+    door: HevyDoor,
     now: datetime,
 ) -> None:
     """Judge what Hevy has announced and what waits to be judged again, as far as it is due.
@@ -44,8 +41,7 @@ def drain(
         by_account.setdefault(one.account_id, []).append(one)
     with ThreadPoolExecutor(ACCOUNTS_AT_ONCE) as pool:
         for account_id, workouts in by_account.items():
-            account = HevyAccount(account_id, sessions, oauth, sealer, reads)
-            pool.submit(judge_claimed, account, workouts, now)
+            pool.submit(judge_claimed, door.account(sessions, account_id), workouts, now)
 
 
 def judge_claimed(account: HevyAccount, claimed: Sequence[Claimed], now: datetime) -> None:
