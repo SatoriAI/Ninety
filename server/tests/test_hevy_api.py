@@ -263,10 +263,11 @@ def test_a_workout_keeps_what_judging_it_takes_and_nothing_else(hevy: Hevy) -> N
         "start_time": datetime(2026, 12, 3, 17, tzinfo=UTC),
         "exercises": (
             {
+                "index": 0,
                 "exercise_template_id": "05293BCA",
                 "sets": (
-                    {"type": "normal", "weight_kg": Decimal("142.88"), "reps": 7},
-                    {"type": "failure", "weight_kg": None, "reps": None},
+                    {"index": 0, "type": "normal", "weight_kg": Decimal("142.88"), "reps": 7},
+                    {"index": 1, "type": "failure", "weight_kg": None, "reps": None},
                 ),
             },
         ),
@@ -321,7 +322,7 @@ def read_logged(hevy: Hevy, weight: str = "100", reps: str = "5") -> WorkoutSet:
     assert workout is not None
     # The rest of the workout is there whatever the set holds.
     assert [len(exercise.sets) for exercise in workout.exercises] == [2, 1]
-    good = WorkoutSet(type="normal", weight_kg=Decimal(100), reps=5)
+    good = WorkoutSet(index=0, type="normal", weight_kg=Decimal(100), reps=5)
     assert workout.exercises[0].sets[0] == workout.exercises[1].sets[0] == good
     return workout.exercises[0].sets[1]
 
@@ -377,14 +378,87 @@ def test_a_value_that_is_missing_is_not_one_that_cannot_be_used(hevy: Hevy) -> N
 
 @pytest.mark.parametrize("written", ["-1", *OUT_OF_HAND, *NO_NUMBER])
 def test_what_a_workout_is_not_judged_by_can_hold_anything(hevy: Hevy, written: str) -> None:
-    first = {"index": 0.5, "type": "normal", "custom_metric": 1.5, "distance_meters": 2.5}
-    exercise = {"index": 3.5, "exercise_template_id": "05293BCA", "sets": [first]}
+    first = {"index": 0, "type": "normal", "custom_metric": 1.5, "distance_meters": 2.5}
+    exercise = {"index": 0, "exercise_template_id": "05293BCA", "sets": [first]}
     record = WORKOUT | {"exercises": [exercise]}
-    body = with_numbers(record, dict.fromkeys((0.5, 1.5, 2.5, 3.5), written))
+    body = with_numbers(record, dict.fromkeys((1.5, 2.5), written))
     hevy.answer = lambda *_: (200, body.encode())
     workout = CLIENT.workout(ACCESS, "workout-1")
     assert workout is not None
-    assert workout.exercises[0].sets == (WorkoutSet(type="normal"),)
+    assert workout.exercises[0].sets == (WorkoutSet(index=0, type="normal"),)
+
+
+NO_INDEX = "no index"
+# What `index` says of three things that arrive as a, b, c, and the order they are kept in.
+ORDERS = [
+    ([0, 1, 2], "abc"),
+    ([2, 0, 1], "bca"),
+    ([10, -1, 9], "bca"),
+    ([2.0, 1.0, 0], "cba"),
+    # No order that gives each a place of its own: as they arrived.
+    ([1, 0, 1], "abc"),
+    ([2, 1, NO_INDEX], "abc"),
+    ([2, 1, None], "abc"),
+    ([2, 1, 0.5], "abc"),
+    ([2, 1, "0"], "abc"),
+    ([2, 1, False], "abc"),
+    ([2, 1, 10**60], "abc"),
+]
+
+
+def placed(record: dict[str, object], index: object) -> dict[str, object]:
+    return record if index == NO_INDEX else record | {"index": index}
+
+
+@pytest.mark.parametrize(("indices", "order"), ORDERS)
+def test_the_sets_of_a_workout_are_in_the_order_of_their_index(
+    hevy: Hevy, indices: list[object], order: str
+) -> None:
+    sets = [placed({"type": name}, index) for name, index in zip("abc", indices, strict=True)]
+    exercise = {"index": 0, "exercise_template_id": "05293BCA", "sets": sets}
+    hevy.answer = lambda *_: (200, WORKOUT | {"exercises": [exercise]})
+    workout = CLIENT.workout(ACCESS, "workout-1")
+    assert workout is not None
+    assert [found.type for found in workout.exercises[0].sets] == list(order)
+
+
+@pytest.mark.parametrize(("indices", "order"), ORDERS)
+def test_the_exercises_of_a_workout_are_in_the_order_of_their_index(
+    hevy: Hevy, indices: list[object], order: str
+) -> None:
+    exercises = [
+        placed({"exercise_template_id": name, "sets": []}, index)
+        for name, index in zip("abc", indices, strict=True)
+    ]
+    hevy.answer = lambda *_: (200, WORKOUT | {"exercises": exercises})
+    workout = CLIENT.workout(ACCESS, "workout-1")
+    assert workout is not None
+    assert [found.exercise_template_id for found in workout.exercises] == list(order)
+
+
+@pytest.mark.parametrize("sent", [{}, {"type": None}, {"type": 1}, {"type": ["normal"]}])
+def test_a_set_without_a_usable_type_is_marked_and_fails_nothing(
+    hevy: Hevy, sent: dict[str, object]
+) -> None:
+    sets = [{"index": 0, "weight_kg": 100, "reps": 5} | sent, {"index": 1, "type": "normal"}]
+    exercise = {"index": 0, "exercise_template_id": "05293BCA", "sets": sets}
+    hevy.answer = lambda *_: (200, WORKOUT | {"exercises": [exercise]})
+    workout = CLIENT.workout(ACCESS, "workout-1")
+    assert workout is not None
+    first, second = workout.exercises[0].sets
+    assert (first.type, first.weight_kg, first.reps) == (NotUsable.NOT_USABLE, Decimal(100), 5)
+    assert second.type == "normal"
+
+
+def test_what_is_not_usable_is_never_written_as_a_number(hevy: Hevy) -> None:
+    mark = NotUsable.NOT_USABLE
+    found = read_logged(hevy, weight="-20", reps="5.5").model_copy(
+        update={"index": mark, "type": mark}
+    )
+    written = json.loads(found.model_dump_json())
+    assert written == dict.fromkeys(("index", "type", "weight_kg", "reps"), "not_usable")
+    # Nor does it pass for one: 0 reps would be a failed attempt.
+    assert not isinstance(mark, int | float | Decimal | str)
 
 
 FIGURES_OF_A_SET = ("index", "weight_kg", "reps", "distance_meters", "duration_seconds")

@@ -69,7 +69,9 @@ From `openapi.json`, the authentication page and the rate limit page of develope
 - **User identity:** `GET /v1/user/info` returns the ID, names and units, and needs `read-profile`, which Ninety does not request. The user ID from the exchange is enough.
 - **No number has a documented minimum or maximum,** so none is refused for its size.
   - A routine is kept as Hevy sent it, a negative weight and fractional reps included. A number is refused only when it is not a finite decimal of at most 50 digits on either side of the point; that is a `HevyError` that names the field.
-  - In a workout, a weight that is not between 0 and 10,000 kg and reps that are not whole or not between 0 and 10,000 become `NotUsable.NOT_USABLE`, and the rest of the workout is read. It is not `None`, which says that the set has no such value. `index` is not kept: exercises and sets stay in the order Hevy sent them.
+  - In a workout, a weight that is not between 0 and 10,000 kg and reps that are not whole or not between 0 and 10,000 become `NotUsable.NOT_USABLE`, and the rest of the workout is read. It is not `None`, which says that the set has no such value. A set whose `type` is missing or not text gets the same mark there, and is not counted.
+  - The exercises and sets of a workout are put in the order of their `index`, which is what the documentation calls their order. When an `index` is missing, not a whole number or there twice, the list stays as it arrived.
+  - **For the task that maps a workout to the engine:** a weight or reps that are `NOT_USABLE` become "no value" (`None`) in the engine's logged set, and never 0. A set without a value is left out when a session is judged, but a recorded 0 reps stays in and counts as a failed attempt (RULES-531, section 8.3), and a weight of 0 is a weight lighter than prescribed. In JSON the mark is the text `not_usable`.
   - Numbers are read without a float on the way.
 - **Workout IDs** are sent only when they are letters, digits, `-` and `_`, at most 64. The documentation shows UUIDs.
 - **To check on the first real read:**
@@ -77,7 +79,7 @@ From `openapi.json`, the authentication page and the rate limit page of develope
   - whether an empty list has `page_count` 0 or 1, whether its `page` is still 1, and what a page past the last one answers;
   - whether numbers such as `reps`, `index` and the `id` of a folder arrive as whole numbers, since the documentation calls them `number`;
   - whether any number is negative, not whole or very large, for example the weight of an assisted exercise or a custom metric;
-  - whether the exercises and sets of a workout arrive in the order of their `index`, since they are judged in the order they arrive;
+  - whether every exercise and set of a workout has an `index` that is there once, since otherwise they are judged in the order they arrive;
   - whether an answer to an exchange or a refresh states another `expires_in` than 3600;
   - the order of a list, and whether it is stable between pages;
   - the real size of a page of ten routines against the limit of 8 MB.

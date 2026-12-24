@@ -8,7 +8,15 @@ from enum import Enum
 from typing import Annotated, Protocol
 from urllib.parse import urlencode
 
-from pydantic import AwareDatetime, BaseModel, BeforeValidator, ConfigDict, Field, SecretStr
+from pydantic import (
+    AfterValidator,
+    AwareDatetime,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    SecretStr,
+)
 
 from server.hevy.errors import HevyAccessRefused, HevyError
 from server.hevy.transport import read_answer, send
@@ -32,8 +40,8 @@ MOST_DIGITS = 50
 
 
 class NotUsable(Enum):
-    """In place of a number that Hevy sent and that no set can be judged by. Not None, which says
-    that the set has no such value: a type checker makes whoever judges decide about it.
+    """In place of what Hevy sent and no set can be judged by. Not None, which says that the set has
+    no such value: a type checker makes whoever judges decide about it.
 
     To the engine it is a set without the value, which is not counted. An exercise that is left with
     too few sets is held, and never judged by a number we made up."""
@@ -88,6 +96,21 @@ def usable_reps(value: object) -> int | NotUsable | None:
     return int(figure)
 
 
+def usable_index(value: object) -> int | NotUsable | None:
+    """Without a range: an index only says what comes first."""
+    if value is None:
+        return None
+    try:
+        figure = as_figure(value)
+    except ValueError:
+        return NotUsable.NOT_USABLE
+    return int(figure) if figure == int(figure) else NotUsable.NOT_USABLE
+
+
+def usable_type(value: object) -> str | NotUsable:
+    return value if isinstance(value, str) else NotUsable.NOT_USABLE
+
+
 def count_of_pages(value: object) -> int:
     figure = as_figure(value)
     if not 0 <= figure <= 10_000_000 or figure != int(figure):
@@ -99,6 +122,8 @@ def count_of_pages(value: object) -> int:
 Figure = Annotated[int | Decimal, BeforeValidator(as_figure)]
 Weight = Annotated[Decimal | NotUsable | None, BeforeValidator(usable_weight)]
 Reps = Annotated[int | NotUsable | None, BeforeValidator(usable_reps)]
+Index = Annotated[int | NotUsable | None, BeforeValidator(usable_index)]
+SetType = Annotated[str | NotUsable, BeforeValidator(usable_type)]
 Count = Annotated[int, BeforeValidator(count_of_pages)]
 
 
@@ -168,26 +193,40 @@ class Routine(HevyRecord):
     exercises: tuple[RoutineExercise, ...]
 
 
-class WorkoutSet(HevyRecord):
-    type: str
+class Placed(HevyRecord):
+    index: Index = None
+
+
+def in_order[Item: Placed](items: tuple[Item, ...]) -> tuple[Item, ...]:
+    """By `index`, which is what Hevy documents as the order. As they arrived when that does not
+    give one place to each."""
+    places = {item.index: item for item in items if isinstance(item.index, int)}
+    if len(places) < len(items):
+        return items
+    return tuple(places[index] for index in sorted(places))
+
+
+class WorkoutSet(Placed):
+    # Judging counts the types it knows, so one that is not usable is not counted.
+    type: SetType = NotUsable.NOT_USABLE
     weight_kg: Weight = None
     reps: Reps = None
 
 
-class WorkoutExercise(HevyRecord):
+class WorkoutExercise(Placed):
     exercise_template_id: Identifier
-    sets: tuple[WorkoutSet, ...]
+    sets: Annotated[tuple[WorkoutSet, ...], AfterValidator(in_order)]
 
 
 class Workout(HevyRecord):
     """Only what judging a workout takes. Its title, notes and pictures are none of our business.
 
-    Exercises and sets are in the order Hevy sent them."""
+    Exercises and sets are in the order of the workout, because that is how they are judged."""
 
     id: Identifier
     routine_id: Identifier | None = None
     start_time: AwareDatetime
-    exercises: tuple[WorkoutExercise, ...]
+    exercises: Annotated[tuple[WorkoutExercise, ...], AfterValidator(in_order)]
 
 
 class Page[Item](HevyRecord):
