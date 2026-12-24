@@ -10,6 +10,7 @@ from sqlalchemy import (
     Index,
     String,
     UniqueConstraint,
+    func,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -57,14 +58,23 @@ class Workout(OwnedByAccount, Base):
             "started_at IS NOT NULL OR status IN ('queued', 'failed')", name="start_once_read"
         ),
         CheckConstraint(f"session IN ({SESSIONS})", name="known_session"),
-        # A list of flat objects with the four fields of a verdict: there is no place for a set.
+        # A list of flat objects with the fields of a verdict, each text or null. A track has no
+        # digit, the outcome and the reason are closed sets, so only the engine's own line can hold
+        # a figure. The type is asked first: a comparison of two types is neither true nor false,
+        # and would let the value through.
         CheckConstraint(
             "jsonb_typeof(verdicts) = 'array'"
             """ AND NOT jsonb_path_exists(verdicts, '$[*] ? (@.type() != "object")')"""
-            " AND NOT jsonb_path_exists(verdicts, '$[*].keyvalue() ? ("
-            '@.value.type() == "object" || @.value.type() == "array" || !('
-            '@.key == "track" || @.key == "outcome" || @.key == "held" || @.key == "explanation"'
-            "))')",
+            " AND NOT jsonb_path_exists(verdicts, '$[*].keyvalue() ? (!("
+            '(@.value.type() == "null" && (@.key == "outcome" || @.key == "held"'
+            ' || @.key == "explanation"))'
+            ' || (@.value.type() == "string" && (@.key == "explanation"'
+            ' || (@.key == "track" && @.value like_regex "^[a-z_]+$")'
+            ' || (@.key == "outcome" && (@.value == "complete" || @.value == "complete_missed"'
+            ' || @.value == "skipped"))'
+            ' || (@.key == "held" && (@.value == "not_ninety" || @.value == "stale"'
+            ' || @.value == "partial" || @.value == "off_plan" || @.value == "missed_reps"))'
+            "))))')",
             name="only_verdicts",
         ),
         CheckConstraint("(queued_at IS NOT NULL) = (status = 'queued')", name="time_when_queued"),
@@ -88,6 +98,10 @@ class Workout(OwnedByAccount, Base):
     session: Mapped[str | None]
     # The engine's JSON form of each `Verdict`, one per track that was judged.
     verdicts: Mapped[Any] = mapped_column(JSONB)
+    # When Ninety was first told of it, which says how long a record nobody needs is kept.
+    recorded_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
     # Since when it waits to be judged. The other two are the queue's as well.
     queued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     not_before: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

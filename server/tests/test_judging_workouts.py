@@ -32,16 +32,23 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
 from server.config.settings import REPOSITORY_ROOT
+from server.domain.accounts.locking import lock_account
 from server.domain.accounts.models import SessionKind
 from server.domain.accounts.removing import remove_account
 from server.domain.base import Base
 from server.domain.hevy_routines.connected import HevyAccount
 from server.domain.hevy_routines.models import HevyExercise
 from server.domain.programs.standing import standing
+from server.domain.proposals import proposing
 from server.domain.proposals.calculating import Asked, NewPreferences, Skip
 from server.domain.proposals.deciding import reject
 from server.domain.proposals.models import Proposal, ProposalOrigin, ProposalTrack
-from server.domain.proposals.proposing import PROPOSAL_LIFETIME, mark_stale, propose
+from server.domain.proposals.proposing import (
+    PROPOSAL_LIFETIME,
+    mark_all_stale,
+    mark_stale,
+    propose,
+)
 from server.domain.settings.switches import Switches, replace_switches
 from server.domain.webhooks.models import WebhookRecording
 from server.domain.workouts.judging import judge_workout
@@ -280,7 +287,8 @@ def test_a_workout_for_a_track_that_waits_for_the_user_is_held_whatever_is_in_it
     assert (workout.session, workout.verdicts) == (BENCH, [])
     turn_down(account, waiting, day(2))
     drain_for(account, day(2))
-    assert held(record(account, "w")) == ("held", "awaiting_decision")
+    now_judged = ("proposed", None) if sets == AS_PLANNED else ("held", "partial")
+    assert held(record(account, "w")) == now_judged
 
 
 def test_a_proposal_for_another_track_holds_no_workout(account: HevyAccount) -> None:
@@ -354,6 +362,7 @@ def test_an_earlier_workout_that_arrives_later_waits_and_is_stale_once_the_later
     assert held(waits) == ("held", "awaiting_decision")
     [proposal] = proposals_of(account, later)
     assert accept(account, proposal, day(6))
+    assert held(record(account, "earlier")) == ("held", "stale")
     late = deliver(account, hevy_workout("earliest", day(2), AS_PLANNED), day(7))
     assert held(late) == ("held", "stale")
     assert program_state(account).track(BENCH).week == 2
@@ -433,11 +442,140 @@ def test_a_workout_whose_proposal_expired_is_judged_again(account: HevyAccount) 
     assert [one.status for one in proposals_of(account, workout)] == ["stale", "pending"]
 
 
-def count_by_hand(account: HevyAccount, workout: Workout, origin: ProposalOrigin) -> Proposal:
+def end(account: HevyAccount, proposal: Proposal, ending: str, now: datetime) -> datetime:
+    """Return when it had ended, and nothing has looked at it since but what ended it."""
+    if ending == "rejected":
+        turn_down(account, proposal, now)
+    elif ending == "applied":
+        assert accept(account, proposal, now)
+    elif ending == "moved":
+        assert accept(account, proposed(account, Skip(SQUAT), now=now), now)
+    else:
+        now = proposal.expires_at
+    return now
+
+
+@pytest.mark.parametrize(
+    ("ending", "first", "second", "proposals"),
+    [
+        ("rejected", ("rejected", None), ("proposed", None), (1, 1)),
+        ("applied", ("counted", None), ("held", "stale"), (1, 0)),
+        ("expired", ("proposed", None), ("held", "awaiting_decision"), (2, 0)),
+        ("moved", ("proposed", None), ("held", "awaiting_decision"), (2, 0)),
+    ],
+)
+def test_a_workout_that_waited_follows_the_proposal_it_waited_for(
+    account: HevyAccount,
+    ending: str,
+    first: tuple[str, str | None],
+    second: tuple[str, str | None],
+    proposals: tuple[int, int],
+) -> None:
+    one = deliver(account, hevy_workout("w1", day(1), AS_PLANNED))
+    two = deliver(account, hevy_workout("w2", day(2), AS_PLANNED))
+    assert held(two) == ("held", "awaiting_decision")
+    now = end(account, proposals_of(account, one)[0], ending, day(3))
+    for _ in range(3):
+        # Nobody opens the app: the worker finds what expired or was overtaken.
+        drain_for(account, now)
+        assert (held(record(account, "w1")), held(record(account, "w2"))) == (first, second)
+        made = len(proposals_of(account, one)), len(proposals_of(account, two))
+        assert made == proposals
+
+
+def test_a_backlog_is_worked_off_one_decision_at_a_time_and_nothing_is_left_behind(
+    account: HevyAccount,
+) -> None:
+    other = connect(account.sessions, account.reads, "user-2")
+    start_program(other)
+    assert isinstance(account.reads, HevyApiStub)
+    # Announced the newest first.
+    for on in (4, 3, 2, 1):
+        squat = ", ".join(sets_as_planned(account, SQUAT))
+        for user in ("user-1", "user-2"):
+            for lift, sets in ((BENCH, AS_PLANNED), (SQUAT, squat)):
+                name = f"{user}-{lift}-{on}"
+                read = hevy_workout(name, day(on), sets, lift, f"{user}-{lift}")
+                account.reads.workouts.append(read)
+                announce(account.sessions, name, user)
+
+    def all_of(owner: HevyAccount, user: str, lift: str) -> list[str]:
+        for _ in range(3):
+            drain_for(account, day(5))
+        rows = [record(owner, f"{user}-{lift}-{on}") for on in (1, 2, 3, 4)]
+        return [row.held or row.status for row in rows]
+
+    def decide_on(on: int, ending: str) -> None:
+        workout = record(account, f"user-1-{BENCH}-{on}")
+        end(account, proposals_of(account, workout)[-1], ending, day(5))
+
+    waits = "awaiting_decision"
+    untouched = ["proposed", waits, waits, waits]
+    assert all_of(account, "user-1", BENCH) == untouched
+    decide_on(1, "rejected")
+    assert all_of(account, "user-1", BENCH) == ["rejected", "proposed", waits, waits]
+    decide_on(2, "rejected")
+    assert all_of(account, "user-1", BENCH) == ["rejected", "rejected", "proposed", waits]
+    # Neither another lift nor another account had anything decided about it.
+    assert all_of(account, "user-1", SQUAT) == untouched
+    [first_squat] = proposals_of(account, record(account, f"user-1-{SQUAT}-1"))
+    decide_on(3, "applied")
+    assert all_of(account, "user-1", BENCH) == ["rejected", "rejected", "counted", "stale"]
+    # The program moved under it, so it was proposed again.
+    assert all_of(account, "user-1", SQUAT) == untouched
+    again = proposals_of(account, record(account, f"user-1-{SQUAT}-1"))
+    assert [one.status for one in again] == ["stale", "pending"]
+    assert again[0].id == first_squat.id
+    for lift in (BENCH, SQUAT):
+        assert all_of(other, "user-2", lift) == untouched
+    with account.sessions() as session:
+        per_workout = select(func.count()).group_by(Proposal.workout_id)
+        named = per_workout.where(Proposal.account_id == other.account_id, Proposal.workout_id > 0)
+        assert session.scalars(named).all() == [1, 1]
+
+
+@pytest.mark.parametrize("ending", ["expired", "rejected"])
+def test_a_simulated_workout_is_not_judged_again_but_stale_so_that_another_can_be_simulated(
+    account: HevyAccount, ending: str
+) -> None:
+    deliver(account, hevy_workout("w1", day(1), AS_PLANNED))
+    waits = deliver(account, hevy_workout("w2", day(2), AS_PLANNED))
+    [proposal] = proposals_of(account, record(account, "w1"))
+    with account.sessions.begin() as session:
+        session.execute(delete(WebhookRecording))
+        session.execute(update(Workout).values(source="demo", hevy_id=None))
+    now = end(account, proposal, ending, day(3))
+    drain_for(account, now)
+    with account.sessions() as session:
+        ended = session.scalars(select(Workout).order_by(Workout.id)).all()
+        first = ("held", "stale") if ending == "expired" else ("rejected", None)
+        assert [held(one) for one in ended] == [first, ("held", "stale")]
+        assert ended[1].id == waits.id and ended[1].verdicts == []
+    # Nothing holds the track.
+    again = deliver(account, hevy_workout("w3", now, AS_PLANNED), now)
+    assert held(again) == ("proposed", None)
+
+
+def test_an_account_removed_while_its_proposals_are_ended_stops_nothing(
+    account: HevyAccount, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    deliver(account, hevy_workout("w", day(1), AS_PLANNED))
+
+    def remove_first(session: Session, account_id: int) -> None:
+        remove_account(session, "user-1")
+        lock_account(session, account_id)
+
+    monkeypatch.setattr(proposing, "lock_account", remove_first)
+    mark_all_stale(account.sessions, day(100))
+
+
+def count_by_hand(
+    account: HevyAccount, workout: Workout, origin: ProposalOrigin, track: TrackSlug = BENCH
+) -> Proposal:
     """What `propose_count_anyway` stores, which does not exist yet."""
     before = program_state(account)
     assert workout.started_at is not None
-    result = count_anyway(FIVE_THREE_ONE, before, KG, BENCH, Outcome.COMPLETE, workout.started_at)
+    result = count_anyway(FIVE_THREE_ONE, before, KG, track, Outcome.COMPLETE, workout.started_at)
     with account.sessions.begin() as session:
         proposal = Proposal(
             account_id=account.account_id,
@@ -448,7 +586,7 @@ def count_by_hand(account: HevyAccount, workout: Workout, origin: ProposalOrigin
             expires_at=day(2) + PROPOSAL_LIFETIME,
             workout_id=workout.id,
             program_version=1,
-            asked={"track": BENCH, "outcome": "complete"},
+            asked={"track": track, "outcome": "complete"},
             state_before=to_json(before),
             preferences_before=to_json(KG),
             routines_before={},
@@ -459,7 +597,7 @@ def count_by_hand(account: HevyAccount, workout: Workout, origin: ProposalOrigin
         session.add(proposal)
         session.flush()
         names = {"proposal_id": proposal.id, "account_id": account.account_id}
-        session.add(ProposalTrack(track=BENCH, status="pending", **names))
+        session.add(ProposalTrack(track=track, status="pending", **names))
         if origin == "user":
             session.get_one(Workout, workout.id).status = "proposed"
         session.flush()
@@ -488,6 +626,20 @@ def test_a_workout_counted_by_hand_follows_its_proposal(
     else:
         assert held(after) == ("held", "partial")
         assert after.verdicts == partial.verdicts
+
+
+def test_an_assistants_proposal_to_count_a_workout_waits_beside_the_users(
+    account: HevyAccount,
+) -> None:
+    """For another lift, which only a workout from no routine of Ninety can be counted for."""
+    workout = deliver(account, hevy_workout("w", day(1), AS_PLANNED, routine=None))
+    count_by_hand(account, workout, "assistant", SQUAT)
+    users = count_by_hand(account, workout, "user", BENCH)
+    assert [one.status for one in proposals_of(account, workout)] == ["pending", "pending"]
+    assert accept(account, users, day(3))
+    drain_for(account, day(3))
+    assert held(record(account, "w")) == ("counted", None)
+    assert [one.status for one in proposals_of(account, workout)] == ["stale", "applied"]
 
 
 def test_an_assistants_proposal_that_expires_leaves_a_workout_that_moved_on_alone(
@@ -559,7 +711,7 @@ def test_the_table_has_no_column_for_a_set(sessions: sessionmaker[Session]) -> N
     assert columns == {
         **dict.fromkeys(("id", "account_id"), "BIGINT"),
         **dict.fromkeys(("source", "hevy_id", "status", "held", "session"), "VARCHAR"),
-        **dict.fromkeys(("started_at", "queued_at", "not_before"), "TIMESTAMP"),
+        **dict.fromkeys(("started_at", "recorded_at", "queued_at", "not_before"), "TIMESTAMP"),
         "verdicts": "JSONB",
         "attempts": "INTEGER",
     }
@@ -577,6 +729,16 @@ def test_the_table_has_no_column_for_a_set(sessions: sessionmaker[Session]) -> N
                 '[{"track": "squat", "sets": "80x5"}]',
                 '[{"track": "squat", "held": {"reps": 5}}]',
                 '[{"track": ["80x5"]}]',
+                '[{"track": 62.5}]',
+                '[{"track": null}]',
+                '[{"track": "80x5"}]',
+                '[{"outcome": 5}]',
+                '[{"outcome": "80x5"}]',
+                '[{"held": 70}]',
+                '[{"held": "80x5"}]',
+                '[{"held": true}]',
+                '[{"explanation": 5}]',
+                '[{"track": "squat"}, {"track": 80}]',
             )
         ),
         ("known_source", "source = 'strava', hevy_id = NULL"),

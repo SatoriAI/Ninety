@@ -113,14 +113,25 @@ Every table hangs off `accounts` through foreign keys that cascade, so deleting 
 | `started_at` | When it started. Null until Hevy was read once, because a delivery only names the workout. |
 | `status`, `held` | What was decided, and why it moved nothing. `held` stays while a proposal to count it by hand waits. |
 | `session` | The program's session whose routine it was started from, or null. Whether it can be counted by hand depends on the tracks of that session, and that is answered without asking Hevy. |
-| `verdicts` | The engine's verdict for each track that was judged. The database takes nothing else in it. |
+| `verdicts` | The engine's verdict for each track that was judged. The database takes only the four fields of a verdict, with no figure outside the engine's own line. |
+| `recorded_at` | When Ninety was first told of it, which decides when a record nobody needs is deleted. |
 | `queued_at`, `not_before`, `attempts` | The queue: since when it waits, when it is due, and how often it was tried. Empty once it left the queue. |
 
 - **No exercise and no set is stored** (rule 7). To judge a workout again, it is read from Hevy again. The proposal it led to names the workout in `proposals.workout_id`, together with its account; the record does not name the proposal.
 - **From a delivery to a record.** `queue_deliveries` makes a `queued` record for each announced workout that has none. The recording is not changed and is deleted when it is 14 days old; the record is what says that it was handled. A delivery for a user without an account, or with an ID that cannot be one of a workout, makes no record.
 - **One handling.** Hevy is read first, with no transaction open. `judge_workout` then locks the account and decides in one transaction: `paused`, `no_program`, `awaiting_decision` when a pending proposal of a workout or the user holds a track of the session, and otherwise what the engine's `advance` says. A workout that moves a track becomes a proposal through `propose`.
 - **Only a `queued` workout is judged,** which is checked under the lock. Whatever was decided about it stands when it is announced again. Workouts of one account that were read together are judged from the oldest to the newest.
-- **When a proposal ends,** its workout follows in the same transaction: `counted` when it was applied, `rejected` when it was rejected. When it became `stale`, the workout is `held` again if it was being counted by hand, and `queued` otherwise; `mark_stale` does that. An assistant's proposal changes the workout only when it is applied.
+- **When a proposal ends,** workouts follow in the same transaction. `decide` and `mark_stale` are the two ways to end one, and both call `follow_the_end`, once for each proposal.
+
+  | The proposal | Its own workout | Workouts that waited for its tracks (`awaiting_decision`) |
+  | --- | --- | --- |
+  | applied | `counted` | `held` as `stale`, for good |
+  | rejected | `rejected` | `queued` and judged again, the oldest first |
+  | `stale` | `held` again if it was being counted by hand, otherwise `queued` | `queued` and judged again, the oldest first |
+
+  An assistant's proposal changes its own workout only when it is applied, and none waits for it. A simulated workout is never queued again, because there is nothing to read: it ends `held` as `stale`, and the user simulates another one.
+- **The worker ends proposals too.** Each round begins with `mark_all_stale`, so a workout whose proposal expired is judged again although nobody opens the app.
+- **What is kept, and for how long.** A record of a workout from one of Ninety's routines stays as long as the account. A record of a workout from no such routine, or from before the program was created, only keeps a delivery from being read a second time. The daily clean-up deletes it once it is 14 days old and no recording of it is left, unless a proposal names it. A `failed` record holds an ID that nobody could read more about, and stays.
 - **When Hevy does not answer,** the workout stays `queued` and waits as long again as it already has, from 1 minute to 1 hour, and at least as long as a rate limit asks. After 24 hours it is `failed`. It is `failed` at once when Hevy refuses the request, does not have the workout or no longer accepts the account's tokens.
 - **When the worker dies or fails,** the workout is free again 10 minutes after it was claimed, and `failed` after 5 attempts.
 - **At most 4 accounts are read at once** by one process. Each takes one connection from the pool at a time, and one outside it while its tokens are refreshed: 8 for one worker at the very most.

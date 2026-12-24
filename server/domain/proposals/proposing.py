@@ -1,17 +1,18 @@
+from contextlib import suppress
 from datetime import datetime, timedelta
 from enum import Enum
 
 from ninety_engine.codec import to_json
-from sqlalchemy import func, or_, select, update
-from sqlalchemy.orm import Session
+from sqlalchemy import ColumnElement, func, or_, select, update
+from sqlalchemy.orm import Session, sessionmaker
 
-from server.domain.accounts.locking import lock_account
+from server.domain.accounts.locking import AccountGone, lock_account
 from server.domain.programs.models import Program, ProgramRoutine
 from server.domain.programs.previewing import Refused
 from server.domain.programs.reading import read_current_program
 from server.domain.proposals.calculating import Asked, Missing, calculate
+from server.domain.proposals.ending import follow_the_end
 from server.domain.proposals.models import Proposal, ProposalOrigin, ProposalTrack
-from server.domain.workouts.following import let_go
 
 # After it the proposal is stale: nobody accepts numbers they have forgotten.
 PROPOSAL_LIFETIME = timedelta(days=30)
@@ -83,27 +84,43 @@ def propose(
 def mark_stale(session: Session, account_id: int, now: datetime) -> None:
     """End what can no longer be accepted: what has expired, and what was calculated from a
     program that has moved. Everything that reads or decides a proposal calls it first. The
-    workouts behind them are let go of.
+    workouts behind them and those that waited for their tracks are judged again.
 
     It locks the account first, so that two proposals made at once see each other."""
     lock_account(session, account_id)
-    version = (
-        select(func.coalesce(func.max(Program.version), 0))
-        .where(Program.account_id == account_id)
-        .scalar_subquery()
-    )
     ended = session.scalars(
         update(Proposal)
         .where(
             Proposal.account_id == account_id,
             Proposal.status == "pending",
-            or_(Proposal.expires_at <= now, Proposal.program_version != version),
+            _no_longer_holds(now),
         )
         .values(status="stale")
-        .returning(Proposal.workout_id)
+        .returning(Proposal.id)
+    ).all()
+    if ended:
+        follow_the_end(session, account_id, ended, "stale", now)
+
+
+def mark_all_stale(sessions: sessionmaker[Session], now: datetime) -> None:
+    """`mark_stale` for every account that needs it, for the worker: nobody else calls it for a user
+    who does not open the app. It commits by itself, account by account."""
+    ended = select(Proposal.account_id).where(Proposal.status == "pending", _no_longer_holds(now))
+    with sessions.begin() as session:
+        accounts = session.scalars(ended.distinct()).all()
+    for account_id in accounts:
+        with suppress(AccountGone), sessions.begin() as session:
+            mark_stale(session, account_id, now)
+
+
+def _no_longer_holds(now: datetime) -> ColumnElement[bool]:
+    version = (
+        select(func.coalesce(func.max(Program.version), 0))
+        .where(Program.account_id == Proposal.account_id)
+        .correlate(Proposal)
+        .scalar_subquery()
     )
-    if workouts := [workout_id for workout_id in ended if workout_id is not None]:
-        let_go(session, workouts, now)
+    return or_(Proposal.expires_at <= now, Proposal.program_version != version)
 
 
 def _written_plans(session: Session, account_id: int, sessions: set[str]) -> dict[str, object]:

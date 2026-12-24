@@ -22,6 +22,12 @@ def upgrade() -> None:
         sa.Column("held", sa.String(), nullable=True),
         sa.Column("session", sa.String(), nullable=True),
         sa.Column("verdicts", postgresql.JSONB(), nullable=False),
+        sa.Column(
+            "recorded_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
         sa.Column("queued_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("not_before", sa.DateTime(timezone=True), nullable=True),
         sa.Column("attempts", sa.Integer(), nullable=False),
@@ -60,10 +66,16 @@ def upgrade() -> None:
         sa.CheckConstraint(
             "jsonb_typeof(verdicts) = 'array'"
             """ AND NOT jsonb_path_exists(verdicts, '$[*] ? (@.type() != "object")')"""
-            " AND NOT jsonb_path_exists(verdicts, '$[*].keyvalue() ? ("
-            '@.value.type() == "object" || @.value.type() == "array" || !('
-            '@.key == "track" || @.key == "outcome" || @.key == "held" || @.key == "explanation"'
-            "))')",
+            " AND NOT jsonb_path_exists(verdicts, '$[*].keyvalue() ? (!("
+            '(@.value.type() == "null" && (@.key == "outcome" || @.key == "held"'
+            ' || @.key == "explanation"))'
+            ' || (@.value.type() == "string" && (@.key == "explanation"'
+            ' || (@.key == "track" && @.value like_regex "^[a-z_]+$")'
+            ' || (@.key == "outcome" && (@.value == "complete" || @.value == "complete_missed"'
+            ' || @.value == "skipped"))'
+            ' || (@.key == "held" && (@.value == "not_ninety" || @.value == "stale"'
+            ' || @.value == "partial" || @.value == "off_plan" || @.value == "missed_reps"))'
+            "))))')",
             name="only_verdicts",
         ),
         sa.ForeignKeyConstraint(["account_id"], ["accounts.id"], ondelete="CASCADE"),
@@ -73,6 +85,13 @@ def upgrade() -> None:
     )
     op.create_index(
         "ix_workouts_queued", "workouts", ["id"], unique=False, postgresql_where="status = 'queued'"
+    )
+    op.create_index(
+        "ix_proposals_pending",
+        "proposals",
+        ["expires_at"],
+        unique=False,
+        postgresql_where="status = 'pending'",
     )
     op.create_index(
         "one_pending_proposal_per_workout",
@@ -97,6 +116,9 @@ def downgrade() -> None:
         "one_pending_proposal_per_workout",
         table_name="proposals",
         postgresql_where="status = 'pending' AND origin <> 'assistant'",
+    )
+    op.drop_index(
+        "ix_proposals_pending", table_name="proposals", postgresql_where="status = 'pending'"
     )
     op.drop_index("ix_workouts_queued", table_name="workouts", postgresql_where="status = 'queued'")
     # They name a workout that is gone, and a later upgrade would refuse them.

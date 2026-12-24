@@ -68,6 +68,8 @@ class Proposal(OwnedByAccount, Base):
             ondelete="CASCADE",
         ),
         Index("ix_proposals_newest", "account_id", "id"),
+        # The worker looks for the ones that have expired every few seconds.
+        Index("ix_proposals_pending", "expires_at", postgresql_where="status = 'pending'"),
         Index(
             "one_pending_proposal_per_workout",
             "workout_id",

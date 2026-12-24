@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 from threading import Barrier, BrokenBarrierError, Event, Lock
 
 import pytest
+from ninety_engine.program import TrackSlug
 from pydantic import SecretStr
 from sqlalchemy import delete, select, text, update
 from sqlalchemy.exc import OperationalError
@@ -22,8 +23,10 @@ from server.domain.accounts.models import Account
 from server.domain.accounts.removing import remove_account
 from server.domain.hevy_routines.connected import HevyAccount
 from server.domain.webhooks.models import WebhookRecording
+from server.domain.webhooks.recording import RETENTION
 from server.domain.workouts import judging, queueing
 from server.domain.workouts.draining import ACCOUNTS_AT_ONCE
+from server.domain.workouts.forgetting import delete_records_of_other_workouts
 from server.domain.workouts.mapping import as_result
 from server.domain.workouts.models import Workout
 from server.domain.workouts.queueing import (
@@ -39,12 +42,14 @@ from server.hevy.api import Workout as HevyWorkout
 from server.hevy.api_stub import HevyApiStub
 from server.hevy.errors import HevyError, HevyUnavailable
 from server.tests.test_hevy_access import REFUSED, ScriptedHevy
+from server.tests.test_judging_workouts import count_by_hand, turn_down
 from server.tests.workouts import (
     announce,
     connect,
     day,
     drain_for,
     hevy_workout,
+    proposals_of,
     record,
     start_program,
 )
@@ -163,6 +168,72 @@ def test_an_account_removed_while_its_delivery_is_queued_leaves_nothing(
     monkeypatch.setattr(queueing, "lock_account", remove_first)
     queue_deliveries(account.sessions, NOW)
     assert statuses(account.sessions) == {}
+
+
+def test_the_records_of_workouts_that_are_not_ninetys_go_after_14_days_and_the_others_stay(
+    account: HevyAccount, hevy: ScriptedReads
+) -> None:
+    hevy.workouts += [
+        hevy_workout("elsewhere", day(1), AS_PLANNED, routine=None),
+        hevy_workout("counted", day(1), AS_PLANNED, routine=None),
+        hevy_workout("before", day(-1), AS_PLANNED),
+        hevy_workout("partial", day(1), "62.5x5"),
+        hevy_workout("proposed", day(1), AS_PLANNED),
+    ]
+    names = {"elsewhere", "counted", "before", "partial", "proposed", "gone"}
+    for name in names:
+        announce(account.sessions, name)
+    drain_for(account, NOW)
+    # A proposal to count it was made and expired.
+    count_by_hand(account, record(account, "counted"), "assistant", TrackSlug("squat"))
+
+    def clean(now: datetime) -> set[str | None]:
+        with account.sessions.begin() as session:
+            delete_records_of_other_workouts(session, now)
+        return set(statuses(account.sessions))
+
+    late = NOW + RETENTION + MINUTE
+    # A delivery that is still recorded would be read again.
+    assert clean(late) == names
+    with account.sessions.begin() as session:
+        session.execute(delete(WebhookRecording))
+    assert clean(NOW + RETENTION) == names
+    assert clean(late) == names - {"elsewhere", "before"}
+
+
+def test_the_daily_clean_up_deletes_the_recording_and_the_record_in_one_run(
+    account: HevyAccount, hevy: ScriptedReads
+) -> None:
+    hevy.workouts.append(hevy_workout("w", day(1), AS_PLANNED, routine=None))
+    announce(account.sessions, "w")
+    drain_for(account, NOW)
+    clean_up.main()
+    assert statuses(account.sessions) == {"w": "held"}
+    with account.sessions.begin() as session:
+        session.execute(update(WebhookRecording).values(received_at=day(-300)))
+    clean_up.main()
+    assert statuses(account.sessions) == {}
+
+
+def test_workouts_that_were_read_before_are_claimed_the_oldest_first(
+    account: HevyAccount, hevy: ScriptedReads, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for on in (4, 3, 2, 1):
+        train(account, f"w{on}", on)
+    drain_for(account, NOW)
+    [proposal] = proposals_of(account, record(account, "w1"))
+    turn_down(account, proposal, NOW)
+    # As when a backlog is longer than one claim.
+    monkeypatch.setattr(queueing, "MOST_AT_ONCE", 1)
+    for _ in range(3):
+        drain_for(account, NOW)
+    assert hevy.asked[4:] == ["w2", "w3", "w4"]
+    assert statuses(account.sessions) == {
+        "w1": "rejected",
+        "w2": "proposed",
+        "w3": "held",
+        "w4": "held",
+    }
 
 
 # When Hevy fails

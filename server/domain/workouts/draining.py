@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from server.domain.accounts.hevy_access import NotConnected
 from server.domain.accounts.sealing import TokenSealer
 from server.domain.hevy_routines.connected import HevyAccount
+from server.domain.proposals.proposing import mark_all_stale
 from server.domain.workouts.judging import judge_workout
 from server.domain.workouts.models import Workout
 from server.domain.workouts.queueing import Claimed, claim, defer, fail, queue_deliveries
@@ -34,6 +35,7 @@ def drain(
     """Judge what Hevy has announced and what waits to be judged again, as far as it is due.
 
     It commits by itself, and no transaction is open while Hevy answers."""
+    mark_all_stale(sessions, now)
     queue_deliveries(sessions, now)
     with sessions.begin() as session:
         claimed = claim(session, now)

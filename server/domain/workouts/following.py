@@ -1,11 +1,11 @@
-"""What becomes of a workout when its proposal ends. Whoever ends one calls this in the same
-transaction, with the account locked."""
+"""What becomes of workouts when a proposal ends. Whoever ends one calls this in the same
+transaction, with the account locked: `server/domain/proposals/ending.py`."""
 
 from collections.abc import Collection
 from datetime import datetime
 from typing import Any, Literal
 
-from sqlalchemy import update
+from sqlalchemy import Update, update
 from sqlalchemy.orm import Session
 
 from server.domain.workouts.models import Workout
@@ -22,13 +22,40 @@ def follow_decision(
     )
 
 
-def let_go(session: Session, workout_ids: Collection[int], now: datetime) -> None:
-    """Their proposals became stale, which decided nothing. One that was being counted by hand still
-    has the reason it was held for, and is held again. The others are judged again.
+def let_go(session: Session, workout_id: int, now: datetime) -> None:
+    """Its proposal became stale, which decided nothing. One that was being counted by hand still
+    has the reason it was held for, and is held again. Any other is judged again.
 
     An assistant's proposal to count one never had hold of it, so that one is not `proposed`."""
-    waited = update(Workout).where(Workout.id.in_(workout_ids), Workout.status == "proposed")
+    waited = update(Workout).where(Workout.id == workout_id, Workout.status == "proposed")
     session.execute(waited.where(Workout.held.is_not(None)).values(status="held"))
-    session.execute(
-        waited.where(Workout.held.is_(None)).values(status="queued", verdicts=[], queued_at=now)
+    _judge_again(session, waited, now)
+
+
+def queue_waiting(
+    session: Session, account_id: int, sessions: Collection[str], now: datetime
+) -> None:
+    """The proposal they waited for decided nothing about their tracks, so they are as new."""
+    _judge_again(session, _waiting(account_id, sessions), now)
+
+
+def outdate_waiting(session: Session, account_id: int, sessions: Collection[str]) -> None:
+    """The proposal they waited for was applied, which opens its tracks later than they started."""
+    session.execute(_waiting(account_id, sessions).values(held="stale"))
+
+
+def _waiting(account_id: int, sessions: Collection[str]) -> Update:
+    return update(Workout).where(
+        Workout.account_id == account_id,
+        Workout.held == "awaiting_decision",
+        Workout.session.in_(sessions),
     )
+
+
+def _judge_again(session: Session, workouts: Update, now: datetime) -> None:
+    # Nothing of a simulated workout is stored or in Hevy. The user simulates another one. These go
+    # first: `workouts` is asked again below, and does not find them any more.
+    session.execute(
+        workouts.where(Workout.source == "demo").values(status="held", held="stale", verdicts=[])
+    )
+    session.execute(workouts.values(status="queued", held=None, verdicts=[], queued_at=now))

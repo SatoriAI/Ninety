@@ -65,6 +65,7 @@ def queue_deliveries(sessions: sessionmaker[Session], now: datetime) -> None:
                     hevy_id=hevy_id,
                     status="queued",
                     verdicts=[],
+                    recorded_at=now,
                     queued_at=now,
                     attempts=0,
                 )
@@ -78,11 +79,12 @@ def claim(session: Session, now: datetime) -> list[Claimed]:
         select(Workout)
         .where(
             Workout.status == "queued",
-            # A simulated workout is not in Hevy, so there is nothing to read.
+            # A simulated workout is judged by whoever made it. There is nothing to read.
             Workout.source == "hevy",
             or_(Workout.not_before.is_(None), Workout.not_before <= now),
         )
-        .order_by(Workout.id)
+        # Those that were read before, the oldest first; then the new ones as they were announced.
+        .order_by(Workout.started_at, Workout.id)
         .limit(MOST_AT_ONCE)
         .with_for_update(skip_locked=True)
     )
