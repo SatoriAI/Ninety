@@ -35,7 +35,7 @@ The API answers on `http://localhost:8810/health`.
 
 Without `HEVY_CLIENT_ID`, signing in goes through a stand-in for Hevy's consent page that the API serves itself. No Hevy account is involved.
 
-To run the app in a browser with reload, start it beside `make dev` with `cd app && npm start` and open `http://localhost:8081`. Its server forwards the API's paths to port 8810, so the browser sees one origin and signing in works. A `.env` from before this needs the two values `.env.example` has now: `EXPO_PUBLIC_API_URL=` and `PUBLIC_URL=http://localhost:8081`.
+To run the app in a browser with reload, start it beside `make dev` with `cd app && npm start` and open `http://localhost:8081`. Its server forwards the API's paths to port 8810, so the browser sees one origin and signing in works. It forwards them only for a browser on this machine that uses a loopback address; from anywhere else they are refused. A `.env` from before this needs the two values `.env.example` has now: `EXPO_PUBLIC_API_URL=` and `PUBLIC_URL=http://localhost:8081`.
 
 ## Deploy it
 

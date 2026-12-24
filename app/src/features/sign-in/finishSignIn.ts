@@ -1,5 +1,6 @@
 import { api } from '@/api/client';
-import { startSession } from '@/api/session';
+import { deleteSession } from '@/api/deleteSession';
+import { isSignedIn, startSession } from '@/api/session';
 import { unwrap } from '@/api/unwrap';
 import type { MessageKey } from '@/i18n/t';
 
@@ -30,5 +31,8 @@ export async function finishSignIn(): Promise<void> {
   const body = { code: returned.code, verifier, delivery: 'token' } as const;
   const { token } = await unwrap(api.POST('/api/v1/session', { body }));
   if (token === null) throw new Error('The API returned no token for the delivery `token`');
+  // The new token replaces the one the app holds, and nobody could end that session afterwards. The
+  // new sign-in is worth more than ending the old one, so a failure is let go.
+  if (isSignedIn()) await deleteSession().catch(() => {});
   startSession(token);
 }

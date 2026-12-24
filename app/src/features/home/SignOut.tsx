@@ -16,7 +16,6 @@ export function SignOut() {
       <Button disabled={busy} onPress={() => here.mutate()}>
         {t('home.signOut')}
       </Button>
-      {here.error && <ErrorNote>{errText(here.error, t)}</ErrorNote>}
       <Button disabled={busy} onPress={() => (armed ? everywhere.mutate() : setArmed(true))}>
         {t(armed ? 'home.signOutEverywhereConfirm' : 'home.signOutEverywhere')}
       </Button>
@@ -25,7 +24,11 @@ export function SignOut() {
           {t('home.staySignedIn')}
         </Button>
       )}
-      {everywhere.error && <ErrorNote>{errText(everywhere.error, t)}</ErrorNote>}
+      {everywhere.error && (
+        <ErrorNote>
+          {t('home.signOutEverywhereFailed', { reason: errText(everywhere.error, t) })}
+        </ErrorNote>
+      )}
     </>
   );
 }

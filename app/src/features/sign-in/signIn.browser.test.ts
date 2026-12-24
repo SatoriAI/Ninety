@@ -88,15 +88,17 @@ test('a code the API refuses is explained, and is sent once', async ({ page }) =
   expect(requests()).toBe(1);
 });
 
-test('a return address that is opened again sends nothing', async ({ page }) => {
+test('a signed-in person who opens a return address again is sent home, and nothing is sent', async ({
+  page,
+}) => {
   const requests = countSessionRequests(page);
   await goToConsent(page);
   const returnAddress = await approve(page);
   await expect(signedIn(page)).toBeVisible();
   expect(returnAddress).toContain(`${RETURN_PATH}#code=`);
   await page.goto(returnAddress);
-  await expect(page.getByRole('alert')).toHaveText(t('signInReturn.expired'));
-  await expect(page).toHaveURL(RETURN_PATH);
+  await expect(page).toHaveURL('/');
+  await expect(page.getByText(t('home.connected'))).toBeVisible();
   expect(requests()).toBe(1);
 });
 
@@ -138,6 +140,39 @@ test('a sign-in that cannot start says why beside the button', async ({ page }) 
   await continueWithHevy(page).tap();
   await expect(page.getByRole('alert')).toHaveText(t('error.unreachable'));
   await expect(continueWithHevy(page)).toBeEnabled();
+  // A verifier is kept only for an address the browser is sent to.
+  expect(await storage(page)).toEqual({});
+});
+
+test('a second tap while a sign-in starts asks for nothing more', async ({ page }) => {
+  let requests = 0;
+  await page.route('/api/v1/sign-ins', () => void (requests += 1));
+  await page.goto('/sign-in');
+  await continueWithHevy(page).tap();
+  await expect(continueWithHevy(page)).toBeDisabled();
+  await continueWithHevy(page).tap({ force: true });
+  await expect.poll(() => requests).toBe(1);
+});
+
+test('a signed-in person who opens the sign-in screen is sent home', async ({ page }) => {
+  await goToConsent(page);
+  await approve(page);
+  await expect(signedIn(page)).toBeVisible();
+  await page.goto('/sign-in');
+  await expect(page).toHaveURL('/');
+  await expect(signedIn(page)).toBeVisible();
+});
+
+test('a test signs in however many sign-ins another address has started', async ({
+  page,
+  baseURL,
+}) => {
+  const start = { method: 'POST', headers: { 'Content-Type': 'application/json' } };
+  const body = JSON.stringify({ challenge: 'c'.repeat(43), return_to: 'web' });
+  // Without an address in a header, so under the one that every browser here really has.
+  const fromThisMachine = () => fetch(`${baseURL}/api/v1/sign-ins`, { ...start, body });
+  await expect.poll(async () => (await fromThisMachine()).status, { intervals: [0] }).toBe(429);
+  await goToConsent(page);
 });
 
 test('the code is out of the address and of history before it is sent', async ({ page }) => {

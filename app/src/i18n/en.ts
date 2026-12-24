@@ -14,6 +14,8 @@ export const en = {
   'home.signOut': 'Sign out',
   'home.signOutEverywhere': 'Sign out everywhere',
   'home.signOutEverywhereConfirm': 'End every session, AI assistants included',
+  'home.signOutEverywhereFailed':
+    'Signing out everywhere did not work, and you are still signed in. {reason}',
   'home.staySignedIn': 'Stay signed in',
   'notFound.body': 'The address may be mistyped, or the page may have moved.',
   'notFound.heading': 'Page not found',
@@ -27,7 +29,7 @@ export const en = {
   'signInReturn.expired': 'This sign-in can no longer be finished. Start again.',
   'signInReturn.failed': 'Hevy did not accept this sign-in. Start again.',
   'signInReturn.finishing': 'Finishing signing in',
-  'signInReturn.heading': 'You are not signed in yet',
+  'signInReturn.heading': 'This sign-in is not finished',
   'signInReturn.hevyUnavailable': 'Hevy did not answer. Wait a moment, then start again.',
   'signInReturn.nothing': 'There is no sign-in to finish here.',
 

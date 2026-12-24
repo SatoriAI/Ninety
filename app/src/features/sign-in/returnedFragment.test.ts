@@ -13,15 +13,14 @@ async function openAt(pathname: string, hash: string) {
   return replaceState;
 }
 
-test('the fragment leaves the address when the page loads, and is given once', async () => {
-  expect(await openAt('/sign-in/return', '#code=abc')).toHaveBeenCalledWith(
-    null,
-    '',
-    '/sign-in/return',
-  );
-  expect(takeReturnedFragment()).toBe('#code=abc');
-  expect(takeReturnedFragment()).toBe('');
-});
+test.each(['/sign-in/return', '/sign-in/return/'])(
+  'the fragment leaves the address %s when the page loads, and is given once',
+  async (path) => {
+    expect(await openAt(path, '#code=abc')).toHaveBeenCalledWith(null, '', path);
+    expect(takeReturnedFragment()).toBe('#code=abc');
+    expect(takeReturnedFragment()).toBe('');
+  },
+);
 
 test('the fragment of another page is left alone', async () => {
   expect(await openAt('/privacy', '#code=abc')).not.toHaveBeenCalled();

@@ -16,7 +16,8 @@ export function ReturnScreen() {
   useEffect(() => mutate(), [mutate]);
 
   const reason = error instanceof NotReturnedError ? error.messageKey : null;
-  if (isSuccess || (signedIn && reason === 'signInReturn.nothing')) return <Redirect href="/" />;
+  // Nothing was asked of the API, so the session there was still stands.
+  if (isSuccess || (signedIn && reason)) return <Redirect href="/" />;
   if (!error) {
     return (
       <Screen>

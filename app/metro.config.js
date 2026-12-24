@@ -1,7 +1,8 @@
-const { request } = require('node:http');
 const { join } = require('node:path');
 
 const { getDefaultConfig } = require('expo/metro-config');
+
+const { forwardToApi } = require('./devProxy');
 
 const config = getDefaultConfig(__dirname);
 
@@ -13,22 +14,10 @@ config.serializer.polyfillModuleNames = [
   join(__dirname, 'src/features/sign-in/captureFragment.ts'),
 ];
 
-// `npm start` forwards these to `make dev`, so the browser sees one origin, as in a deployment.
-const API_PATHS = /^\/(api|stub|health)([/?]|$)/;
+// `npm start` forwards the API's paths to `make dev`, so the browser sees one origin, as in a
+// deployment.
 const { enhanceMiddleware } = config.server;
-config.server.enhanceMiddleware = (metro, server) => {
-  const next = enhanceMiddleware ? enhanceMiddleware(metro, server) : metro;
-  return (req, res, done) => (API_PATHS.test(req.url) ? forward(req, res) : next(req, res, done));
-};
-
-function forward(req, res) {
-  const { url: path, method, headers } = req;
-  const toApi = request({ host: '127.0.0.1', port: 8810, path, method, headers }, (answer) => {
-    res.writeHead(answer.statusCode, answer.headers);
-    answer.pipe(res);
-  });
-  toApi.on('error', () => res.writeHead(502).end());
-  req.pipe(toApi);
-}
+config.server.enhanceMiddleware = (metro, server) =>
+  forwardToApi(enhanceMiddleware ? enhanceMiddleware(metro, server) : metro);
 
 module.exports = config;
