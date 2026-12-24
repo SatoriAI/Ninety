@@ -24,6 +24,7 @@ from server.domain.proposals.deciding import decide
 from server.domain.proposals.models import Proposal
 from server.domain.proposals.proposing import mark_stale, written_plans
 from server.domain.settings.switches import read_switches
+from server.domain.workouts.draining import judge_waiting
 from server.hevy.errors import HevyError, HevyUnavailable
 
 logger = logging.getLogger(__name__)
@@ -53,8 +54,12 @@ def accept(
         if isinstance(found, NotAccepted):
             return found
         waits_for_hevy = found.status == "pending" and bool(found.result["plans"])
+        # A workout's own proposal has judged it. The rest of the queue waits its turn.
+        not_a_workouts = found.status == "pending" and found.origin != "workout"
     if waits_for_hevy and (unreachable := cannot_reach_hevy(gate, clock())):
         return unreachable
+    if not_a_workouts and (unjudged := judge_waiting(gate.account, clock())):
+        return NotAccepted(unjudged.value)
     with sessions.begin() as session:
         change_id = apply(session, account_id, proposal_id, applied_by, clock())
         if isinstance(change_id, NotAccepted):

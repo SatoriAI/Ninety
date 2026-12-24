@@ -7,13 +7,14 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from threading import Barrier, BrokenBarrierError, Event, Lock
 
 import pytest
 from ninety_engine.program import TrackSlug
 from pydantic import SecretStr
-from sqlalchemy import delete, select, text, update
+from sqlalchemy import Engine, delete, select, text, update
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -36,12 +37,15 @@ from server.domain.workouts.queueing import (
     MOST_AT_ONCE,
     MOST_ATTEMPTS,
     claim,
+    claim_for,
+    fail,
     queue_deliveries,
 )
 from server.hevy.api import HevyApi, HevyApiClient
 from server.hevy.api import Workout as HevyWorkout
 from server.hevy.api_stub import HevyApiStub
 from server.hevy.errors import HevyError, HevyUnavailable
+from server.tests.accounts import wait_for_a_blocked_query
 from server.tests.test_hevy_access import REFUSED, SEALER, ScriptedHevy
 from server.tests.test_judging_workouts import count_by_hand, turn_down
 from server.tests.workouts import (
@@ -430,6 +434,37 @@ def test_what_one_process_claims_no_other_gets_until_the_claim_is_over(
         assert claim(session, NOW + CLAIM_LASTS) == first
 
 
+def test_what_waits_for_an_account_is_taken_as_it_is_once_others_have_let_go_of_it(
+    account: HevyAccount, database: Engine
+) -> None:
+    for name in ("back-in-the-queue", "just-failed"):
+        announce(account.sessions, name)
+    queue_deliveries(account.sessions, NOW)
+    back, failed = (record(account, name) for name in ("back-in-the-queue", "just-failed"))
+    with account.sessions.begin() as session:
+        fail(session, back.id)
+
+    def take() -> list[int]:
+        with account.sessions.begin() as session:
+            return [one.id for one in claim_for(session, account.account_id, NOW, 10)]
+
+    with ThreadPoolExecutor(1) as pool:
+        with account.sessions.begin() as session:
+            # As when a proposal ends that it waited for.
+            lock_account(session, account.account_id)
+            again = {"status": "queued", "queued_at": NOW}
+            session.execute(update(Workout).where(Workout.id == back.id).values(**again))
+            taken = pool.submit(take)
+            wait_for_a_blocked_query(database)
+        assert taken.result(timeout=10) == [back.id, failed.id]
+        with account.sessions.begin() as session:
+            # The worker says so without the lock of the account.
+            fail(session, failed.id)
+            taken = pool.submit(take)
+            wait_for_a_blocked_query(database)
+        assert taken.result(timeout=10) == [back.id]
+
+
 def test_a_simulated_workout_is_never_asked_of_hevy(
     account: HevyAccount, hevy: ScriptedReads
 ) -> None:
@@ -437,6 +472,8 @@ def test_a_simulated_workout_is_never_asked_of_hevy(
         simulated = {"source": "demo", "status": "queued", "queued_at": NOW, "started_at": NOW}
         session.add(Workout(account_id=account.account_id, verdicts=[], attempts=0, **simulated))
     drain_for(account, NOW)
+    with account.sessions.begin() as session:
+        assert claim_for(session, account.account_id, NOW, 10) == []
     assert hevy.asked == []
 
 
