@@ -1,6 +1,7 @@
 """Bringing one routine of a program into Hevy."""
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -9,6 +10,7 @@ from ninety_engine.program import ProgramDefinition
 
 from server.domain.accounts.hevy_access import NotConnected
 from server.domain.accounts.locking import AccountGone
+from server.domain.hevy_routines.comparing import holds
 from server.domain.hevy_routines.copying import copy_once
 from server.domain.hevy_routines.creating import (
     change,
@@ -23,6 +25,7 @@ from server.domain.hevy_routines.exercises import find_exercises
 from server.domain.hevy_routines.gate import WriteGate
 from server.domain.hevy_routines.models import HevyRoutine
 from server.domain.programs.models import HevyWrite, RoutineFailure
+from server.hevy.api import Routine
 from server.hevy.contents import RoutineContent
 from server.hevy.errors import HevyError, HevyGone, HevyRoutineLimit, HevyUnavailable
 
@@ -41,14 +44,21 @@ class RoutineResult:
 
 
 def write_routine(
-    gate: WriteGate, definition: ProgramDefinition, plan: RoutinePlan, now: datetime
+    gate: WriteGate,
+    definition: ProgramDefinition,
+    plan: RoutinePlan,
+    now: datetime,
+    keep: Callable[[Routine | None], None],
 ) -> RoutineResult:
     """Write the routine that Ninety owns for this session of the program, or create it first. Safe
     to call again after any end, and after none: it goes on where the last call stopped.
 
+    A write replaces the whole routine. `keep` is given what Hevy holds immediately before, or None
+    when that is nothing, and has to have stored it when it returns.
+
     Like signing in, it commits by itself: no transaction is open while Hevy answers."""
     try:
-        return RoutineResult("written", created=bring_to_hevy(gate, definition, plan, now))
+        return RoutineResult("written", created=bring_to_hevy(gate, definition, plan, now, keep))
     except HevyUnavailable as failure:
         logger.warning("Writing the routine %s stays pending: %s", plan.session, failure)
         return RoutineResult("pending")
@@ -62,7 +72,11 @@ def write_routine(
 
 
 def bring_to_hevy(
-    gate: WriteGate, definition: ProgramDefinition, plan: RoutinePlan, now: datetime
+    gate: WriteGate,
+    definition: ProgramDefinition,
+    plan: RoutinePlan,
+    now: datetime,
+    keep: Callable[[Routine | None], None],
 ) -> bool:
     account = gate.account
     # Before anything is created, so that a lift Hevy does not have leaves nothing behind.
@@ -73,6 +87,11 @@ def bring_to_hevy(
     row = read_or_add(
         account, HevyRoutine(account_id=account.account_id, session=plan.session, code=new_code())
     )
+    held = None if row.hevy_id is None else read_routine(gate, row.hevy_id, now)
+    keep(held)
+    if held is not None and holds(held, content):
+        # An earlier write got there, and its answer or our record of it was lost.
+        return mark_named(gate, row, held.id, now)
     if row.hevy_id is not None:
         try:
             return give_content(gate, row, row.hevy_id, content, now)
@@ -81,6 +100,12 @@ def bring_to_hevy(
             row = read_or_add(account, row)
     created_id = create_routine(gate, row, content, now)
     return give_content(gate, row, created_id, content, now)
+
+
+def read_routine(gate: WriteGate, routine_id: str, now: datetime) -> Routine | None:
+    """From the list, because Hevy does not document what it answers for one that is gone."""
+    routines = gate.account.ask(now, gate.account.reads.routines)
+    return next((routine for routine in routines if routine.id == routine_id), None)
 
 
 def give_content(
@@ -93,5 +118,9 @@ def give_content(
     """The content with the clean title, so this also takes the code out of it. Return whether it is
     the first time."""
     gate.rewrite_routine(routine_id, content, now)
+    return mark_named(gate, row, routine_id, now)
+
+
+def mark_named(gate: WriteGate, row: HevyRoutine, routine_id: str, now: datetime) -> bool:
     first = HevyRoutine.named_at.is_(None) & (HevyRoutine.hevy_id == routine_id)
     return change(gate.account, row, first, named_at=now)

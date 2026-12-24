@@ -60,7 +60,7 @@ def propose(
         asked=calculated.asked,
         state_before=current and to_json(current.state),
         preferences_before=current and to_json(current.prefs),
-        routines_before=_written_plans(
+        routines_before=written_plans(
             session, account_id, {routine.session for routine in calculated.result.plans}
         ),
         result=to_json(calculated.result),
@@ -123,7 +123,7 @@ def _no_longer_holds(now: datetime) -> ColumnElement[bool]:
     return or_(Proposal.expires_at <= now, Proposal.program_version != version)
 
 
-def _written_plans(session: Session, account_id: int, sessions: set[str]) -> dict[str, object]:
+def written_plans(session: Session, account_id: int, sessions: set[str]) -> dict[str, object]:
     routines = session.scalars(
         select(ProgramRoutine).where(
             ProgramRoutine.account_id == account_id,
