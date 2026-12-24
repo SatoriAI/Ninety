@@ -187,3 +187,8 @@ Staging przed pierwszym prawdziwym przyjęciem: czy Hevy kopiuje wartości ukoń
 ### 24.12, PR #35 po poprawkach (head 590139b), runda 2 u critical-reviewer
 
 Trzy blokujące naprawione wg autora; ok. 1360 linii źródeł (przyjęte). **Decyzja CTO:** ocena treningów czekających w kolejce przed zmianą ręczną lub zmianą jednostki (reguły 8.7) nie wchodzi w #35 - osobne zadanie po #37/#38 (funkcja dla jednego konta w `server/domain/workouts/`: zapisuje dostawy, bierze treningi z kolejki bez względu na `not_before`, czyta i ocenia; `accept` woła ją między dotarciem do Hevy a `apply`). Gdy treningu nie da się odczytać, przyjęcie odpowiada 503. Do tego czasu luka: propozycja asystenta (TM lub preferencje) przyjęta, gdy trening tego boju jest jeszcze w kolejce, czyni trening `stale` zamiast wyprzeć propozycję. Zadanie numer 032.
+
+### 24.12, PR #35 `Review 2/3: APPROVED` (critical-reviewer)
+
+Kod przeczytany przez CTO (`accepting.py`, `finishing.py`, `opening_anew.py`). Scalenie po zielonym CI na stanie z `main`.
+**Decyzja CTO (przed pierwszym prawdziwym przyjęciem, w zadaniu workera ponowień 026 b2):** przy zapisie trzymać pierwszy odczyt rutyny obok najnowszego. Dziś: zapis dotarł bez odpowiedzi, użytkownik trenuje, przyjęcie wysłane ponownie → `replaced` to plan po treningu, a rutyna sprzed zmiany (z edycjami użytkownika) nie jest w żadnym rekordzie; cofnięcie zapisałoby własny plan. Cofnięcie nie może zapisać `replaced`, które niesie plan cofanej zmiany (`routines_before` ma poprzedni plan).
