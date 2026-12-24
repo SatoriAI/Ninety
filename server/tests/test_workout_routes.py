@@ -3,7 +3,7 @@
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -23,7 +23,8 @@ from server.domain.proposals.calculating import NewProgram, Skip
 from server.domain.proposals.models import Proposal
 from server.domain.proposals.proposing import propose
 from server.domain.webhooks.models import WebhookRecording
-from server.domain.workouts import judging, recalculating
+from server.domain.workouts import counting, judging, recalculating
+from server.domain.workouts.forgetting import delete_records_of_other_workouts
 from server.domain.workouts.models import Workout
 from server.domain.workouts.queueing import add_record
 from server.domain.workouts.viewing import can_recalculate
@@ -549,6 +550,51 @@ def test_of_two_counts_at_once_the_second_sees_the_first(
         answers = list(pool.map(lambda lift: count(user, workout, lift).status_code, lifts))
     assert sorted(answers) == [201, 409]
     assert len(proposals_of(account, workout)) == 1
+
+
+def test_the_clean_up_leaves_a_workout_that_is_being_counted(
+    user: Caller, account: HevyAccount, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Not even the assistant's proposal, which changes nothing about the record, is lost."""
+    workout = deliver(account, bench("w", 1, routine=None))
+    with account.sessions.begin() as session:
+        session.execute(delete(WebhookRecording))
+    later = datetime.now(UTC) + timedelta(days=100)
+
+    def clean_up_first(*arguments: Any) -> Any:
+        with account.sessions.begin() as session:
+            # It has to go on without it, and not wait.
+            session.execute(text("SET LOCAL lock_timeout = '1s'"))
+            delete_records_of_other_workouts(session, later)
+        return propose(*arguments)
+
+    monkeypatch.setattr(counting, "propose", clean_up_first)
+    assert count(user.assistant(), workout).status_code == 201
+    with account.sessions.begin() as session:
+        delete_records_of_other_workouts(session, later)
+    [proposal] = proposals_of(account, workout)
+    assert (proposal.origin, proposal.status) == ("assistant", "pending")
+
+
+def test_a_count_by_hand_goes_on_when_another_lift_moves_and_counts_when_accepted(
+    user: Caller, account: HevyAccount
+) -> None:
+    workout = deliver(account, bench("w", 1, "62.5x5"))
+    proposal_id = count(user, workout).json()["id"]
+    accept_over_http(user, user.propose("/api/v1/program/tracks/squat/skip")["id"])
+    read = user.read(path(workout))
+    assert (read["status"], read["held"], read["proposal_id"]) == (
+        "proposed",
+        "partial",
+        proposal_id,
+    )
+    accept_over_http(user, proposal_id)
+    read = user.read(path(workout))
+    assert (read["status"], read["proposal_id"], read["can_count"]) == (
+        "counted",
+        proposal_id,
+        False,
+    )
 
 
 def test_a_count_that_expired_leaves_the_workout_countable_again(

@@ -35,8 +35,11 @@ def propose_count(
     standing = read_standing(session, account_id)
     if standing.program is None:
         return Missing.PROGRAM
+    # Held, because the clean-up deletes records without the lock of the account.
     workout = session.scalar(
-        select(Workout).where(Workout.account_id == account_id, Workout.id == workout_id)
+        select(Workout)
+        .where(Workout.account_id == account_id, Workout.id == workout_id)
+        .with_for_update()
     )
     if workout is None:
         return NotCounted.NOT_FOUND
