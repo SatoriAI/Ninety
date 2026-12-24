@@ -5,8 +5,10 @@ a weight is not in the user's unit."""
 
 from collections.abc import Mapping
 from datetime import datetime
-from decimal import Decimal
 
+from ninety_engine.advancing import advance_by_hand, advance_by_workout
+from ninety_engine.estimating import E1RM_PER_REP as E1RM_PER_REP
+from ninety_engine.estimating import estimated_1rm
 from ninety_engine.explaining import refuse_unfit
 from ninety_engine.planning import plan_routines, refuse
 from ninety_engine.plans import Advance, Replan, RoutinePlan
@@ -18,8 +20,6 @@ from ninety_engine.validating import validate_prefs, validate_program, validate_
 from ninety_engine.weights import KG_PER_LB as KG_PER_LB
 from ninety_engine.weights import Explained, Unit, Weight
 
-# `e1RM = weight x reps x E1RM_PER_REP + weight`; exactly this, not 1/30 (section 3.1).
-E1RM_PER_REP = Decimal("0.0333")
 # The most decimal places of a 1RM and of a training max entered directly (section 3.1).
 TM_PLACES = 2
 # Decimal places of a weight sent to Hevy (D14).
@@ -44,7 +44,7 @@ def advance(
     Each track of the workout's session is judged on its own (sections 8.2 and 8.3). A track
     that moves gets the workout's start as `opened_at`, so the same workout again is `stale`
     and returns the state unchanged. `prefs` are the ones the routine was last written with."""
-    raise NotImplementedError
+    return advance_by_workout(program, state, prefs, result)
 
 
 def skip(
@@ -55,8 +55,8 @@ def skip(
     at: datetime,
 ) -> Advance:
     """Move one track to its next week without a workout, recorded as `skipped`; `at`
-    becomes its `opened_at` (section 8.5)."""
-    raise NotImplementedError
+    becomes its `opened_at`, unless that is already later (sections 8.5 and 8.6)."""
+    return advance_by_hand(program, state, prefs, track, Outcome.SKIPPED, at)
 
 
 def count_anyway(
@@ -68,8 +68,12 @@ def count_anyway(
     at: datetime,
 ) -> Advance:
     """Move one track with the outcome the user chose for a workout that was held: `complete`
-    or `complete_missed` (section 8.3). No logged set is stored. `at` is that workout's start."""
-    raise NotImplementedError
+    or `complete_missed` (section 8.3). No logged set is stored. `at` is that workout's
+    start and becomes the track's `opened_at`; a workout that did not start after `opened_at`
+    is stale and is refused with a `ValueError` (section 8.6)."""
+    if outcome not in (Outcome.COMPLETE, Outcome.COMPLETE_MISSED):
+        raise ValueError(f"A week is counted as complete or complete_missed, not {outcome!r}")
+    return advance_by_hand(program, state, prefs, track, outcome, at)
 
 
 def set_training_max(
@@ -157,7 +161,7 @@ def training_max_from_1rm(
         most = rule.estimate_max_reps
         if reps < 1 or (most is not None and reps > most):
             raise ValueError(f"A 1RM cannot be estimated from {reps} reps")
-        one_rep_max = weight.times(reps).times(str(E1RM_PER_REP)) + weight
+        one_rep_max = estimated_1rm(weight, reps)
         source = f"{weight} x {reps} reps: e1RM {one_rep_max}"
     product = one_rep_max.percent(prefs.tm_ratio)
     grid = next((grid for grid in rule.grid if grid.unit is weight.unit), None)
