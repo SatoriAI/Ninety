@@ -53,7 +53,8 @@ Uzupełniona 23.12 z odpowiedzi Dawida: testu technicznego nie było; Hevy Pro j
 | 019 | `list_programs`, `preview_program` (podgląd bez logowania) | C | Opus | **scalone** 24.12, PR #21, `Review 2/3: APPROVED` (reviewer), CI zielone na 4145084 (z wciągniętym `main`). Do reguł: linia dla przykładowych TM przed `propose_program`; przykładowe TM do potwierdzenia przez Dawida |
 | 020 | Logowanie w aplikacji: ekran, strona powrotu, sesja, wylogowanie | D | Opus | PR #23 (źródło +503, testy +603), CI zielone na 0493f00; `Review 1/3` u critical-reviewer (Fable) w toku. Po scaleniu: wiersz `make test-app` w `CLAUDE.md` (wymaga Postgresa); istniejące `.env` wymagają ręcznej zmiany `EXPO_PUBLIC_API_URL=` i `PUBLIC_URL=http://localhost:8081` |
 | 021 | Uwierzytelniony klient Hevy (odczyty) i odświeżanie tokenów | B | Opus | (a) PR #22, `Review 1/3: CHANGES REQUESTED` (critical-reviewer): reguła odmowy była listą wykluczeń (dowolne 400/401 czyściło tokeny); odpowiedź 200 bez `expires_in` była odrzucana po zużyciu tokenu. Decyzja CTO: utrata połączenia tylko przy `invalid_grant`; brak `expires_in` = godzina. Autor poprawia. (b) gałąź `task/021b-hevy-reads` (4aecf37), PR po scaleniu #22; 401 z API na świeżo odświeżonym tokenie niczego nie oznacza. Wdrożenie: baza bez poolera w trybie transakcyjnym (blokady doradcze) |
-| 022 | `set_training_max`, `change_unit` w silniku | A | Opus | w toku; review: critical-reviewer (Fable) |
+| 022 | `set_training_max`, `change_unit` w silniku | A | Opus | PR #24 (źródło +102, testy +565), CI zielone na cc0f830; `Review 1/3` u critical-reviewer (Fable) w toku. Dla serwera: po obu zmianach serwer przesuwa `opened_at` na czas zapisu |
+| 023 | Stan programu, ustawienia i propozycje w bazie (migracja 0004), dziesięć operacji bez zapisu do Hevy | C | Opus | w toku; dwie części; review: critical-reviewer (Fable) |
 | 016 | Tekst strony prywatności wg kontraktu + własny port testów przeglądarkowych | D/G | Opus | **scalone** 23.12, PR #17, `Review 2/3: APPROVED`, CI zielone na 28d97a6. Do sprawdzenia przez Dawida w aplikacji Hevy: ekran połączonych aplikacji. Sugestie na później: "can never change your settings" a preferencje przez propozycję; czas życia tokenu asystenta |
 | 017a | Konta, tokeny Hevy szyfrowane (AES-256-GCM), klient OAuth Hevy (prawdziwy + zastępczy), migracja 0003 | B/C | Opus | **scalone** 24.12, PR #18, `Review 2/3: APPROVED` (critical-reviewer), CI zielone na 59202f3 |
 | 017b | Sześć operacji sesji, zależność uwierzytelniająca, limit zapytań, webhook bez konta, przejście lokalne | C | Opus | **scalone** 24.12, PR #19, `Review 3/3: APPROVED` (critical-reviewer, trzy rundy), CI zielone na 5e6cab4. Do zadania porządkowego: odrzucić `%00` w użytkowniku i haśle `DATABASE_URL`; powtórzony klucz parametru; uwierzytelnianie bez trzymania transakcji przez całą trasę; bogatsze `AccountRows` |
@@ -82,7 +83,7 @@ Brak.
 
 ## Licznik Fable
 
-Zadania zlecone: 44 (z review). Na Fable: 11 (projekt typów, review typów, review webhooka, review arytmetyki, projekt kontraktu, review `plan`, review 017a, review 017b, review `advance`, review odświeżania tokenów, review logowania w aplikacji). To 26%: zgłoszone Dawidowi 23.12.
+Zadania zlecone: 46 (z review). Na Fable: 12 (projekt typów, review typów, review webhooka, review arytmetyki, projekt kontraktu, review `plan`, review 017a, review 017b, review `advance`, review odświeżania tokenów, review logowania w aplikacji, review zmiany TM i jednostki). To 26%: zgłoszone Dawidowi 23.12.
 
 ## Odpowiedzi Dawida 23.12 (wieczór)
 
