@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import delete, exists, or_
+from sqlalchemy import delete, exists, or_, select
 from sqlalchemy.orm import Session
 
 from server.domain.accounts.models import Account
@@ -24,12 +24,16 @@ def delete_records_of_other_workouts(session: Session, now: datetime) -> None:
     before_the_program = exists().where(
         Program.account_id == Workout.account_id, Program.created_at > Workout.started_at
     )
-    session.execute(
-        delete(Workout).where(
-            Workout.status.in_(("held", "failed")),
-            or_(Workout.session.is_(None), before_the_program),
-            Workout.recorded_at < now - RETENTION,
-            ~announced,
-            ~exists().where(Proposal.workout_id == Workout.id),
-        )
+    forgotten = (
+        Workout.status.in_(("held", "failed")),
+        or_(Workout.session.is_(None), before_the_program),
+        Workout.recorded_at < now - RETENTION,
+        ~announced,
+        ~exists().where(Proposal.workout_id == Workout.id),
     )
+    # One that somebody is judging or counting right now is left for tomorrow.
+    free = select(Workout.id).where(*forgotten).with_for_update(skip_locked=True)
+    ours = session.scalars(free).all()
+    # Asked again now that nobody else can change them: a proposal made while the first query ran
+    # is not in what that query saw. No test can stop it between the two.
+    session.execute(delete(Workout).where(Workout.id.in_(ours), *forgotten))

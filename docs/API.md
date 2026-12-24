@@ -61,7 +61,7 @@ A workout held as `awaiting_decision` waits for the proposal that holds its trac
 
 Accepting or undoing a change makes `stale` the pending proposals that touch the same tracks. Pending proposals for other tracks are recalculated in the same transaction and stay pending: the same ID, the same origin, a new effect. A proposal calculated from a workout that started between the acceptance of a change and the write of its routine becomes `stale` too, because the write opens the track once more.
 
-`recalculate` without a workout asks Hevy only for workouts started after the program was created, the 10 newest at most, so it never records older history. `dry_run` judges a workout the same way and stores nothing, not even the record.
+`recalculate` without a workout asks Hevy only for workouts started after the program was created, the 10 newest at most, so it never records older history. `dry_run` judges a workout the same way and stores nothing, not even the record. Without a workout it takes the newest in Hevy that Ninety can read.
 
 A proposal that nobody accepts or rejects becomes `stale` 30 days after it was made, whatever its origin, and lets go of its tracks. A workout whose proposal expired this way is queued and judged again, like any workout whose proposal became `stale`.
 
