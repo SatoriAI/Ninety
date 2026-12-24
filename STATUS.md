@@ -49,6 +49,7 @@ Uzupełniona 23.12 z odpowiedzi Dawida: testu technicznego nie było; Hevy Pro j
 | 013 | Kodek JSON silnika | A | Opus | **scalone** 23.12, PR #14, `Review 2/3: APPROVED`, CI zielone na e2c4a76 |
 | 014 | Pierwsza pełna wersja `server/openapi.yaml` (30 operacji) + kontrola kontraktu na czas budowy | C | **Fable** | **scalone** 23.12, PR #15, `Review 3/3: APPROVED` (trzy rundy, limit wykorzystany, bez otwartych uwag), CI zielone na 52da578. Kontrakt ZAMROŻONY (wpis w `docs/DECISIONS.md`). CTO przeczytał `docs/API.md` w całości i zarys kontraktu (operacje, zabezpieczenia, schematy), nie każdą linię 2342-liniowego YAML-a |
 | 015 | `plan` i `initial_state` w silniku | A | Opus | **scalone** 24.12, PR #16, `Review 2/3: APPROVED` (critical-reviewer), CI zielone na 4feb9db. Do następnego zadania silnika: test notatki tygodnia 3 (znacznik `1+`), jedna funkcja `refuse` |
+| 018 | `advance`, `skip`, `count_anyway` w silniku (`briefs/018-advance.md`) | A | Opus | w toku; review: critical-reviewer (Fable) |
 | 016 | Tekst strony prywatności wg kontraktu + własny port testów przeglądarkowych | D/G | Opus | **scalone** 23.12, PR #17, `Review 2/3: APPROVED`, CI zielone na 28d97a6. Do sprawdzenia przez Dawida w aplikacji Hevy: ekran połączonych aplikacji. Sugestie na później: "can never change your settings" a preferencje przez propozycję; czas życia tokenu asystenta |
 | 017a | Konta, tokeny Hevy szyfrowane (AES-256-GCM), klient OAuth Hevy (prawdziwy + zastępczy), migracja 0003 | B/C | Opus | **scalone** 24.12, PR #18, `Review 2/3: APPROVED` (critical-reviewer), CI zielone na 59202f3 |
 | 017b | Sześć operacji sesji, zależność uwierzytelniająca, limit zapytań, webhook bez konta, przejście lokalne | C | Opus | PR #19, baza zmieniona na `main`; konflikt po scaleniu #18 (squash), autor wciąga `main`; potem `Review 1/3` u critical-reviewer (Fable) |
@@ -77,7 +78,7 @@ Brak.
 
 ## Licznik Fable
 
-Zadania zlecone: 33 (z review). Na Fable: 7 (projekt typów, review typów, review webhooka, review arytmetyki, projekt kontraktu, review `plan`, review 017a). To 21%: zgłoszone Dawidowi 23.12.
+Zadania zlecone: 35 (z review). Na Fable: 8 (projekt typów, review typów, review webhooka, review arytmetyki, projekt kontraktu, review `plan`, review 017a, review 017b). To 23%: zgłoszone Dawidowi 23.12.
 
 ## Odpowiedzi Dawida 23.12 (wieczór)
 
