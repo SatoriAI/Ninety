@@ -51,7 +51,16 @@ class Skip:
     track: TrackSlug
 
 
-type Asked = NewProgram | NewPreferences | NewTrainingMax | Skip
+@dataclass(frozen=True)
+class JudgedWorkout:
+    """A workout that moves a track. `result` is what the engine made of it and of the program as it
+    stands, by whoever holds the lock of the account since."""
+
+    workout_id: int
+    result: Advance
+
+
+type Asked = NewProgram | NewPreferences | NewTrainingMax | Skip | JudgedWorkout
 
 
 class Missing(Enum):
@@ -67,6 +76,7 @@ class Calculated:
     result: Advance
     prefs: UserPrefs
     demo: bool
+    workout_id: int | None = None
 
 
 def calculate(
@@ -78,6 +88,12 @@ def calculate(
         return Missing.PROGRAM
     if isinstance(asked, NewPreferences):
         return _new_preferences(current, asked.prefs)
+    if isinstance(asked, JudgedWorkout):
+        moved = [verdict.track for verdict in asked.result.verdicts if verdict.outcome is not None]
+        # Its sets are stored nowhere. Only its ID says what to read again.
+        named: JsonValue = {"workout_id": str(asked.workout_id)}
+        calculated = _calculated(current, "workout", named, moved, asked.result)
+        return replace(calculated, workout_id=asked.workout_id)
     if asked.track not in _tracks(current.state):
         return Missing.TRACK
     if isinstance(asked, NewTrainingMax):

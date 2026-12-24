@@ -13,6 +13,7 @@ from server.domain.programs import models as programs  # noqa: F401
 from server.domain.proposals import models as proposals  # noqa: F401
 from server.domain.settings import models as settings  # noqa: F401
 from server.domain.webhooks import models as webhooks  # noqa: F401
+from server.domain.workouts import models as workouts  # noqa: F401
 
 logging.basicConfig(level=logging.INFO)
 
