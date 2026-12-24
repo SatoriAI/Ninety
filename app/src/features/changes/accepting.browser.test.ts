@@ -95,7 +95,7 @@ test('a new program is set up, accepted, written, logged and on the home page', 
   await page.reload();
   // The heading is no control, so no ring is drawn around it.
   await expect(page.locator(':focus')).toHaveText('New program');
-  await expect(page.locator(':focus')).toHaveCSS('outline', /solid 0px$/);
+  await expect(page.locator(':focus')).toHaveCSS('outline', /0px solid/);
   const id = page.url().split('/').at(-1);
   const change: Schemas['Change'] = await (
     await askAsAccount(page, 'GET', `/changes/${id}`)
