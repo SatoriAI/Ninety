@@ -49,10 +49,10 @@ Uzupełniona 23.12 z odpowiedzi Dawida: testu technicznego nie było; Hevy Pro j
 | 013 | Kodek JSON silnika | A | Opus | **scalone** 23.12, PR #14, `Review 2/3: APPROVED`, CI zielone na e2c4a76 |
 | 014 | Pierwsza pełna wersja `server/openapi.yaml` (30 operacji) + kontrola kontraktu na czas budowy | C | **Fable** | **scalone** 23.12, PR #15, `Review 3/3: APPROVED` (trzy rundy, limit wykorzystany, bez otwartych uwag), CI zielone na 52da578. Kontrakt ZAMROŻONY (wpis w `docs/DECISIONS.md`). CTO przeczytał `docs/API.md` w całości i zarys kontraktu (operacje, zabezpieczenia, schematy), nie każdą linię 2342-liniowego YAML-a |
 | 015 | `plan` i `initial_state` w silniku | A | Opus | **scalone** 24.12, PR #16, `Review 2/3: APPROVED` (critical-reviewer), CI zielone na 4feb9db. Do następnego zadania silnika: test notatki tygodnia 3 (znacznik `1+`), jedna funkcja `refuse` |
-| 018 | `advance`, `skip`, `count_anyway` w silniku (`briefs/018-advance.md`) | A | Opus | w toku; review: critical-reviewer (Fable) |
+| 018 | `advance`, `skip`, `count_anyway` w silniku | A | Opus | PR #20 (źródło +432, testy +1345), CI zielone na c419ad6; `Review 1/3` u critical-reviewer (Fable) w toku |
 | 016 | Tekst strony prywatności wg kontraktu + własny port testów przeglądarkowych | D/G | Opus | **scalone** 23.12, PR #17, `Review 2/3: APPROVED`, CI zielone na 28d97a6. Do sprawdzenia przez Dawida w aplikacji Hevy: ekran połączonych aplikacji. Sugestie na później: "can never change your settings" a preferencje przez propozycję; czas życia tokenu asystenta |
 | 017a | Konta, tokeny Hevy szyfrowane (AES-256-GCM), klient OAuth Hevy (prawdziwy + zastępczy), migracja 0003 | B/C | Opus | **scalone** 24.12, PR #18, `Review 2/3: APPROVED` (critical-reviewer), CI zielone na 59202f3 |
-| 017b | Sześć operacji sesji, zależność uwierzytelniająca, limit zapytań, webhook bez konta, przejście lokalne | C | Opus | PR #19, `Review 1/3: CHANGES REQUESTED` (critical-reviewer): zniekształcony `code` daje 500; test wymaganych ustawień nie może się wywrócić. Autor poprawia, potem runda 2 |
+| 017b | Sześć operacji sesji, zależność uwierzytelniająca, limit zapytań, webhook bez konta, przejście lokalne | C | Opus | PR #19, runda 1: CHANGES REQUESTED; poprawione w 50cccbc, CI zielone; `Review 2/3` u critical-reviewer w toku |
 | 010 | Odbiornik webhooka, migracja 0002 | C | Opus | **scalone** 23.12, PR #10, `Review 2/3: APPROVED` (critical-reviewer), CI zielone na 7e659f4 |
 
 `docs/CONVENTIONS.md` i `docs/DECISIONS.md` napisane przez CTO, commit lokalny na `main`.
@@ -78,7 +78,7 @@ Brak.
 
 ## Licznik Fable
 
-Zadania zlecone: 35 (z review). Na Fable: 8 (projekt typów, review typów, review webhooka, review arytmetyki, projekt kontraktu, review `plan`, review 017a, review 017b). To 23%: zgłoszone Dawidowi 23.12.
+Zadania zlecone: 37 (z review). Na Fable: 9 (projekt typów, review typów, review webhooka, review arytmetyki, projekt kontraktu, review `plan`, review 017a, review 017b, review `advance`). To 24%: zgłoszone Dawidowi 23.12.
 
 ## Odpowiedzi Dawida 23.12 (wieczór)
 
