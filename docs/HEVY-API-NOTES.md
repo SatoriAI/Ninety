@@ -33,6 +33,17 @@ Read from developers.hevy.com (authentication, rate limits, `openapi.json`, the 
 - **Developer terms:** data must be deleted when the user disconnects. AI features must name each provider and its retention. The terms forbid a general-purpose proxy that gives third parties access to the API or to data through our credentials; the MCP tools therefore return only Ninety's own program data, never raw Hevy responses.
 - **Not documented:** PKCE, refresh token lifetime, a revocation endpoint. To be established on staging.
 
+## OAuth, read on 23 December 2026
+
+From the authentication page of developers.hevy.com. Not yet exercised against the live service.
+
+- **Consent:** `https://hevy.com/oauth/authorize` with `client_id`, `redirect_uri` and `state`. No `response_type`, scope or PKCE parameter is documented; scopes belong to the app.
+- **Return:** `code` and `state`, or `error=access_denied`. A code works once and lives 10 minutes. Whether `state` comes back with an error is not documented.
+- **Exchange:** `POST https://hevy.com/api/token`, form-encoded, with `grant_type=authorization_code`, `code`, `client_id` and `client_secret`. The documented example sends no `redirect_uri`.
+- **Answer:** `access_token`, `token_type`, `expires_in` (3600), `refresh_token`, `user_id` (the same value as the webhook's `userId`), `username` and `profile_pic`. Ninety keeps the tokens and the user ID and drops the last two.
+- **Refresh:** the same address with `grant_type=refresh_token`. Each refresh token works once, and a refresh does not return the user fields.
+- **Not documented:** the status and body of a refused exchange, the lifetime of a refresh token, and a revocation endpoint. Deleting a Ninety account therefore does not end the grant at Hevy, and webhook deliveries for that user may continue.
+
 ## Open questions
 
 Answer each one with a test before writing code that depends on it. Record the answer, the date and how it was tested.
