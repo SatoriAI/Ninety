@@ -1,9 +1,10 @@
 from collections.abc import Iterable
 from datetime import datetime, timedelta
 
-from sqlalchemy import delete
+from sqlalchemy import delete, exists, select
 from sqlalchemy.orm import Session
 
+from server.domain.accounts.models import Account
 from server.domain.webhooks.models import WebhookRecording
 from server.hevy.webhooks import parse_delivery
 
@@ -30,7 +31,13 @@ def record_webhook(
     headers: Iterable[tuple[str, str]],
     signature_valid: bool | None,
 ) -> None:
+    """Record a delivery, unless it is about somebody who has no account.
+
+    Deleting an account does not take back what the user granted at Hevy, so Hevy can go on
+    announcing the workouts of a user about whom nothing may be stored."""
     delivery = parse_delivery(body)
+    if delivery is not None and not has_account(session, delivery.user_id):
+        return
     session.add(
         WebhookRecording(
             body=body,
@@ -40,6 +47,10 @@ def record_webhook(
             hevy_user_id=delivery and delivery.user_id,
         )
     )
+
+
+def has_account(session: Session, hevy_user_id: str) -> bool:
+    return session.scalar(select(exists().where(Account.hevy_user_id == hevy_user_id))) or False
 
 
 def delete_expired_recordings(session: Session, now: datetime) -> None:

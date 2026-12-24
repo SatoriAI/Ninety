@@ -94,7 +94,7 @@ def start(sessions: sessionmaker[Session], hevy: HevyOAuthStub, now: datetime = 
 def complete(
     sessions: sessionmaker[Session],
     hevy: HevyOAuthStub,
-    state: str,
+    state: str | None,
     code: str | None = "hevy-code",
     error: str | None = None,
     now: datetime = NOW,
@@ -219,6 +219,17 @@ def test_an_unknown_state_never_reaches_hevy(sessions: sessionmaker[Session]) ->
     assert complete(sessions, hevy, "made-up-state") is SignInError.SIGN_IN_EXPIRED
 
 
+@pytest.mark.parametrize(
+    ("error", "expected"),
+    [("access_denied", SignInError.ACCESS_DENIED), (None, SignInError.SIGN_IN_EXPIRED)],
+)
+def test_a_return_without_a_state_never_reaches_hevy(
+    sessions: sessionmaker[Session], error: str | None, expected: SignInError
+) -> None:
+    hevy = failing(AssertionError("Hevy must not be asked"))
+    assert complete(sessions, hevy, None, error=error) is expected
+
+
 def test_a_state_works_once(sessions: sessionmaker[Session], hevy: HevyOAuthStub) -> None:
     state = start(sessions, hevy)
     assert isinstance(complete(sessions, hevy, state, hevy.approve("user-1")), SecretStr)
@@ -312,6 +323,12 @@ def test_a_challenge_or_verifier_outside_ascii_is_refused_and_spends_the_code(
 ) -> None:
     code = returned_code(sessions, hevy)
     assert finish(sessions, code, verifier="é" * 43) is None
+    assert count(sessions, SignIn) == 0
+    code = returned_code(sessions, hevy)
+    assert finish(sessions, code, verifier="\ud800") is None
+    assert count(sessions, SignIn) == 0
+    assert finish(sessions, "\ud800") is None
+    assert complete(sessions, hevy, "\ud800") is SignInError.SIGN_IN_EXPIRED
     code = returned_code(sessions, hevy)
     with sessions.begin() as session:
         session.execute(update(SignIn).values(challenge="é" * 43))

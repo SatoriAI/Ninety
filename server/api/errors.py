@@ -15,6 +15,16 @@ logger = logging.getLogger(__name__)
 NEUTRAL_SENTENCE = "Something went wrong. Try again in a moment."
 
 
+class CodedError(HTTPException):
+    """A refusal whose code is not the name of its status."""
+
+    def __init__(
+        self, status: int, detail: str, code: str, headers: Mapping[str, str] | None = None
+    ) -> None:
+        super().__init__(status, detail, headers)
+        self.code = code
+
+
 def error_response(
     status: int,
     detail: str,
@@ -28,6 +38,8 @@ def error_response(
 
 async def handle_http_error(_: Request, error: HTTPException) -> JSONResponse:
     status = error.status_code
+    if isinstance(error, CodedError):
+        return error_response(status, error.detail, error.code, headers=error.headers)
     code = HTTPStatus(status).name.lower() if status in HTTPStatus else f"http_{status}"
     # FastAPI accepts any `detail`, and an unlisted status without one gets an empty string.
     written = isinstance(error.detail, str) and error.detail != ""

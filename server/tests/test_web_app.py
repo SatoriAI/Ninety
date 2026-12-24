@@ -49,6 +49,10 @@ def test_any_other_address_is_the_page_and_is_not_cached(client: TestClient, pat
     assert response.headers["cache-control"] == "no-cache"
 
 
+def test_the_page_the_browser_returns_to_sends_no_referrer(client: TestClient) -> None:
+    assert client.get("/sign-in/return").headers["referrer-policy"] == "no-referrer"
+
+
 def test_an_unchanged_page_is_confirmed_without_sending_it_again(client: TestClient) -> None:
     etag = client.get("/").headers["etag"]
     response = client.get("/", headers={"if-none-match": etag})

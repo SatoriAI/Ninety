@@ -41,9 +41,10 @@ db:
 migrate:
 	$(ALEMBIC) upgrade head
 
-# No access log: it prints paths and query strings, which can carry tokens.
+# No access log: it prints paths and query strings, which can carry tokens. No proxy headers: the
+# server would believe an address that a client on this machine made up.
 dev:
-	$(SERVER) uvicorn server.api.app:create_app --factory --reload --reload-dir server --port 8810 --no-access-log
+	$(SERVER) uvicorn server.api.app:create_app --factory --reload --reload-dir server --port 8810 --no-access-log --no-proxy-headers
 
 worker:
 	@echo "The worker is not there yet."

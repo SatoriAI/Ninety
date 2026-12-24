@@ -1,10 +1,18 @@
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import Depends, Request
+from fastapi import Depends, HTTPException, Request
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy import ColumnElement, select
 from sqlalchemy.orm import Session, sessionmaker
 
+from server.api.errors import CodedError
 from server.config.settings import Settings
+from server.domain.accounts.models import AccountSession, OwnedByAccount
+from server.domain.accounts.sealing import TokenSealer
+from server.domain.accounts.sessions import find_session
+from server.hevy.oauth import HevyOAuth
 
 
 def read_settings(request: Request) -> Settings:
@@ -12,16 +20,91 @@ def read_settings(request: Request) -> Settings:
     return settings
 
 
-def open_session(request: Request) -> Iterator[Session]:
-    """One transaction for one request: committed when the route returns, undone when it raises."""
+def read_hevy(request: Request) -> HevyOAuth:
+    hevy: HevyOAuth = request.app.state.hevy
+    return hevy
+
+
+def read_sealer(request: Request) -> TokenSealer:
+    sealer: TokenSealer = request.app.state.sealer
+    return sealer
+
+
+def read_session_factory(request: Request) -> sessionmaker[Session]:
     sessions: sessionmaker[Session] = request.app.state.sessions
+    return sessions
+
+
+SettingsDep = Annotated[Settings, Depends(read_settings)]
+HevyDep = Annotated[HevyOAuth, Depends(read_hevy)]
+SealerDep = Annotated[TokenSealer, Depends(read_sealer)]
+# Only for a route that waits for Hevy, whose domain function opens short transactions around
+# the call. Every other route takes `SessionDep`.
+SessionFactoryDep = Annotated[sessionmaker[Session], Depends(read_session_factory)]
+
+
+def open_session(sessions: SessionFactoryDep) -> Iterator[Session]:
+    """One transaction for one request: committed when the route returns, undone when it raises."""
     with sessions.begin() as session:
         yield session
 
 
-SettingsDep = Annotated[Settings, Depends(read_settings)]
 # For a plain `def` route: these calls block, and an `async` one would hold up every other request.
 # It is closed once the route returns, so a background task or a stream opens a session of its own.
 # `function` commits before the response is sent. The default commits after it, so a failed
 # commit would already have been answered as a success.
 SessionDep = Annotated[Session, Depends(open_session, scope="function")]
+
+session_token = HTTPBearer(
+    scheme_name="SessionToken",
+    description="A Ninety session token, sent as `Authorization: Bearer <token>`. It comes from "
+    "`create_session` and is the only credential a browser, a phone or an assistant ever holds. A "
+    "Hevy token is never accepted here and never returned.",
+    # Its own refusal would not say `WWW-Authenticate` for a token that is there and wrong.
+    auto_error=False,
+)
+
+
+def read_current_session(
+    session: SessionDep,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(session_token)],
+) -> AccountSession:
+    """Who is asking: the user, or an assistant on their behalf. `kind` says which."""
+    found = credentials and find_session(session, credentials.credentials, datetime.now(UTC))
+    if not found:
+        raise HTTPException(401, "Sign in to continue.", headers={"WWW-Authenticate": "Bearer"})
+    return found
+
+
+CurrentSession = Annotated[AccountSession, Depends(read_current_session)]
+
+
+def refuse_assistants(current: CurrentSession) -> AccountSession:
+    if current.kind != "user":
+        raise CodedError(403, "An assistant cannot do this.", "assistant_not_allowed")
+    return current
+
+
+# For an operation that is never open to an assistant.
+UserSession = Annotated[AccountSession, Depends(refuse_assistants)]
+
+
+class AccountRows:
+    """The way to a row that belongs to somebody. It only sees the rows of the account that is
+    asking, so a route has no ownership check to write, or to forget."""
+
+    def __init__(self, session: SessionDep, current: CurrentSession) -> None:
+        self._session = session
+        self._account_id = current.account_id
+
+    def one[Row: OwnedByAccount](self, model: type[Row], *conditions: ColumnElement[bool]) -> Row:
+        """Somebody else's row is a 404, like one that does not exist."""
+        row = self._session.scalar(
+            select(model).where(model.account_id == self._account_id, *conditions)
+        )
+        if row is None:
+            raise HTTPException(404)
+        return row
+
+
+AccountRowsDep = Annotated[AccountRows, Depends()]
