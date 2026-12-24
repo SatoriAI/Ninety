@@ -63,6 +63,11 @@ def not_advanced(track: TrackState, name: str, logged: int, prescribed: int) -> 
     return line
 
 
+def manual_change(before: Weight, after: Weight) -> Explained:
+    """A training max as the user entered it in place of another (section 9.2)."""
+    return Explained(after, f"Manual change: TM {before.digits} -> {after}")
+
+
 # The beginnings of a training max line (section 9.2); the change of the number follows.
 
 

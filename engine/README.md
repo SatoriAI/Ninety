@@ -13,7 +13,7 @@ Percentage programs as data and the functions that interpret them. Pure Python w
 | `state` | `WorkoutResult`, `LoggedExercise`, `LoggedSet` | A finished workout |
 | `plans` | `RoutinePlan`, `ExercisePlan`, `SetPlan` | What to train next, every weight with its explanation |
 | `plans` | `Advance`, `Verdict`, `Held`, `Replan` | What a workout or a user's change did |
-| `core` | functions | `plan`, `advance`, `skip` and the rest of the contract; one that raises `NotImplementedError` is not written yet |
+| `core` | functions | `plan`, `advance`, `skip`, `set_training_max`, `change_unit` and the rest of the contract |
 | `codec` | `JsonValue` | `to_json` and `from_json`, described [below](#json-format) |
 | `validating` | `Problem` | `validate_program`, `validate_prefs` and `validate_state` return the problems found, and nothing when there is none: types first, then the rules once every type is right |
 
@@ -71,6 +71,19 @@ A track that leaves the last week of its stage gets the training max its `Progre
 All three raise `ValueError` for whatever `plan` refuses and for a time without a zone; `advance` also for a logged weight in pounds.
 
 `judging.py` compares sets with the plan, `progressing.py` leaves a week and changes the training max, and `advancing.py` puts them together.
+
+## Changing a training max or the unit
+
+Two functions change weights and move nothing. Each returns a `Replan`: the state after it and the routines to write again. Every track keeps its cycle, stage, week and `opened_at`; the server moves `opened_at` forward when it has written the routines.
+
+- `set_training_max(program, state, prefs, track, tm)` changes one track and plans only its routine. A `Weight` is taken as entered and gets the line `Manual change: TM 95 -> 90 kg`; an `Explained` from `training_max_from_1rm` keeps its own line. Earlier misses of that track in this cycle become `complete` without sets, so that one miss is not corrected twice.
+- `change_unit(program, state, prefs)` converts every training max to the unit of `prefs`, floors it to the grid of that unit, and plans every routine: `Unit change: TM 95 kg = 209.43 -> 209 lb`. The bar and the plates in `prefs` are chosen again, not converted, the increments are the ones the program has for that unit, and logged sets stay in kilograms.
+
+Flooring only goes down, so a change of unit and back gives the same training max or one that is lighter by less than 0.5 kg and 1 lb together, and never a heavier one: 95 kg becomes 209 lb and then 94.5 kg.
+
+Both raise `ValueError` for a program, preferences or a state with a problem and for a line the note cannot hold; `set_training_max` also for a training max in another unit, of zero, or with more decimal places than an initial one; `change_unit` also for preferences in the unit already in use and for a training max too light to convert.
+
+`replanning.py` holds both.
 
 ## Adding a program
 
