@@ -50,6 +50,9 @@ Uzupełniona 23.12 z odpowiedzi Dawida: testu technicznego nie było; Hevy Pro j
 | 014 | Pierwsza pełna wersja `server/openapi.yaml` (30 operacji) + kontrola kontraktu na czas budowy | C | **Fable** | **scalone** 23.12, PR #15, `Review 3/3: APPROVED` (trzy rundy, limit wykorzystany, bez otwartych uwag), CI zielone na 52da578. Kontrakt ZAMROŻONY (wpis w `docs/DECISIONS.md`). CTO przeczytał `docs/API.md` w całości i zarys kontraktu (operacje, zabezpieczenia, schematy), nie każdą linię 2342-liniowego YAML-a |
 | 015 | `plan` i `initial_state` w silniku | A | Opus | **scalone** 24.12, PR #16, `Review 2/3: APPROVED` (critical-reviewer), CI zielone na 4feb9db. Do następnego zadania silnika: test notatki tygodnia 3 (znacznik `1+`), jedna funkcja `refuse` |
 | 018 | `advance`, `skip`, `count_anyway` w silniku | A | Opus | PR #20, `Review 1/3: CHANGES REQUESTED` (critical-reviewer): ręczne zaliczenie nie jest idempotentne i zalicza przeterminowany trening; pięć zachowań bez testu. Żadna liczba ani linia nie różni się od reguł (36 929 powtórek, 200 przebiegów). Autor poprawia; decyzje CTO S1, S3, B1 zapisane w `RULES-531` 8.7 |
+| 019 | `list_programs`, `preview_program` (podgląd bez logowania) | C | Opus | w toku |
+| 020 | Logowanie w aplikacji: ekran, strona powrotu, sesja, wylogowanie | D | Opus | w toku |
+| 021 | Uwierzytelniony klient Hevy (odczyty) i odświeżanie tokenów | B | Opus | w toku; review: critical-reviewer (Fable) |
 | 016 | Tekst strony prywatności wg kontraktu + własny port testów przeglądarkowych | D/G | Opus | **scalone** 23.12, PR #17, `Review 2/3: APPROVED`, CI zielone na 28d97a6. Do sprawdzenia przez Dawida w aplikacji Hevy: ekran połączonych aplikacji. Sugestie na później: "can never change your settings" a preferencje przez propozycję; czas życia tokenu asystenta |
 | 017a | Konta, tokeny Hevy szyfrowane (AES-256-GCM), klient OAuth Hevy (prawdziwy + zastępczy), migracja 0003 | B/C | Opus | **scalone** 24.12, PR #18, `Review 2/3: APPROVED` (critical-reviewer), CI zielone na 59202f3 |
 | 017b | Sześć operacji sesji, zależność uwierzytelniająca, limit zapytań, webhook bez konta, przejście lokalne | C | Opus | **scalone** 24.12, PR #19, `Review 3/3: APPROVED` (critical-reviewer, trzy rundy), CI zielone na 5e6cab4. Do zadania porządkowego: odrzucić `%00` w użytkowniku i haśle `DATABASE_URL`; powtórzony klucz parametru; uwierzytelnianie bez trzymania transakcji przez całą trasę; bogatsze `AccountRows` |
@@ -78,7 +81,7 @@ Brak.
 
 ## Licznik Fable
 
-Zadania zlecone: 37 (z review). Na Fable: 9 (projekt typów, review typów, review webhooka, review arytmetyki, projekt kontraktu, review `plan`, review 017a, review 017b, review `advance`). To 24%: zgłoszone Dawidowi 23.12.
+Zadania zlecone: 40 (z review). Na Fable: 9 (projekt typów, review typów, review webhooka, review arytmetyki, projekt kontraktu, review `plan`, review 017a, review 017b, review `advance`). To 24%: zgłoszone Dawidowi 23.12.
 
 ## Odpowiedzi Dawida 23.12 (wieczór)
 
