@@ -124,7 +124,7 @@ const styles = StyleSheet.create({
     padding: spacing.row,
   },
   buttonDisabled: { opacity: 0.5 },
-  buttonText: { fontWeight: '700' },
+  buttonText: { fontWeight: '700', textAlign: 'center' },
   link: {
     alignSelf: 'flex-start',
     lineHeight: controlHeight,
