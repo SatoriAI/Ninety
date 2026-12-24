@@ -307,10 +307,11 @@ def test_tokens_are_kept_for_the_documented_hour_when_their_lifetime_is_unusable
     assert received.expires_in.total_seconds() == seconds
 
 
-@pytest.mark.parametrize("changes", [{"access_token": ""}, {"refresh_token": None}])
-def test_a_refresh_without_both_tokens_is_an_error(changes: dict[str, object]) -> None:
+@pytest.mark.parametrize("unusable", ["", None])
+@pytest.mark.parametrize("token", ["access_token", "refresh_token"])
+def test_a_refresh_without_both_tokens_is_an_error(token: str, unusable: str | None) -> None:
     with pytest.raises(HevyError, match="200") as failure:
-        read_refreshed(200, json.dumps(ANSWER | changes).encode())
+        read_refreshed(200, json.dumps(ANSWER | {token: unusable}).encode())
     assert_nothing_of_hevys(failure.value)
 
 

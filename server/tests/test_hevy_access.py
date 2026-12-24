@@ -9,6 +9,7 @@ import pytest
 from pydantic import SecretStr
 from sqlalchemy import event, func, select, text, update
 from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import TimeoutError as PoolTimeout
 from sqlalchemy.orm import Session, sessionmaker
 
 from server.config.settings import Settings
@@ -391,15 +392,21 @@ def test_a_connection_that_lives_without_its_lock_is_no_proof_of_it(
 
 
 @pytest.mark.parametrize(("failures", "works"), [(3, True), (4, False)])
+@pytest.mark.parametrize(
+    "error",
+    [OperationalError("marker", {}, Exception("marker")), PoolTimeout("marker")],
+    ids=["database", "pool"],
+)
 def test_storing_the_new_tokens_is_tried_four_times(
     sessions: sessionmaker[Session],
     account_id: int,
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
+    error: Exception,
     failures: int,
     works: bool,
 ) -> None:
-    left = [OperationalError("marker", {}, Exception("marker"))] * failures
+    left = [error] * failures
     pauses: list[float] = []
 
     def fail_first(_: Session) -> None:
@@ -413,10 +420,10 @@ def test_storing_the_new_tokens_is_tried_four_times(
         assert access(sessions, hevy, account_id) == "marker-access-refreshed-1"
         assert stored_refresh_token(sessions) == "marker-refresh-refreshed-1"
     else:
-        with pytest.raises(OperationalError):
+        with pytest.raises(type(error)):
             access(sessions, hevy, account_id)
     assert pauses == [0.2, 1, 3]
-    assert caplog.text.count("Storing refreshed Hevy tokens failed: OperationalError") == 3
+    assert caplog.text.count(f"Storing refreshed Hevy tokens failed: {type(error).__name__}") == 3
     assert "marker" not in caplog.text
     assert hevy.sent == ["marker-refresh-old"]
 
