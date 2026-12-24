@@ -1,10 +1,5 @@
 """Signing in with Hevy: the consent address and the tokens it gives, first and refreshed."""
 
-import http.client
-import socket
-import threading
-import time
-from contextlib import suppress
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Protocol
@@ -12,16 +7,13 @@ from urllib.parse import urlencode
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
 
-from server.hevy.errors import HevyAccessRefused, HevyError, HevyUnavailable
+from server.hevy.errors import HevyAccessRefused
+from server.hevy.transport import read_answer, send
 from server.hevy.webhooks import Identifier
 
 HOST = "hevy.com"
 CONSENT_URL = f"https://{HOST}/oauth/authorize"
 TOKEN_PATH = "/api/token"
-# Of the connection, and of each read after it.
-TIMEOUT_SECONDS = 10
-# Of the whole request: a server that sends a byte now and then never runs into the one above.
-DEADLINE_SECONDS = 20
 # A documented answer is under 1 kB.
 MAX_ANSWER_BYTES = 64 * 1024
 # The answers of RFC 6749 that are about us and not about the user's token. A wrong client secret
@@ -87,13 +79,8 @@ class ErrorAnswer(BaseModel):
     error: str
 
 
-def connect() -> http.client.HTTPConnection:
-    # Not `urllib`: it would follow a redirect, and this request carries the client secret.
-    return http.client.HTTPSConnection(HOST, timeout=TIMEOUT_SECONDS)
-
-
 def read_grant(status: int, body: bytes) -> Grant:
-    answer = read_answer(TokenAnswer, status, body)
+    answer = read_answer(TokenAnswer, "token", status, body)
     return Grant(
         hevy_user_id=answer.user_id,
         tokens=HevyTokens(answer.access_token, answer.refresh_token),
@@ -104,7 +91,7 @@ def read_grant(status: int, body: bytes) -> Grant:
 def read_refreshed(status: int, body: bytes) -> RefreshedTokens:
     if status in (400, 401) and not is_our_mistake(body):
         raise HevyAccessRefused(f"The token endpoint refused a refresh token with {status}")
-    answer = read_answer(RefreshAnswer, status, body)
+    answer = read_answer(RefreshAnswer, "token", status, body)
     return RefreshedTokens(
         tokens=HevyTokens(answer.access_token, answer.refresh_token),
         expires_in=timedelta(seconds=answer.expires_in),
@@ -117,64 +104,6 @@ def is_our_mistake(body: bytes) -> bool:
     except ValidationError:
         # Hevy does not document what a refusal says, so an answer we cannot read is one.
         return False
-
-
-def read_answer[Answer: RefreshAnswer](shape: type[Answer], status: int, body: bytes) -> Answer:
-    # Only the status goes into an error: the body is Hevy's text and can quote the request. For the
-    # same reason an error is raised here outside `except`, which would keep the original in it.
-    if status == 429 or status >= 500:
-        raise HevyUnavailable(f"The token endpoint answered {status}")
-    if status != 200:
-        raise HevyError(f"The token endpoint answered {status}")
-    try:
-        answer = shape.model_validate_json(body)
-    except ValidationError:
-        answer = None
-    if answer is None:
-        raise HevyError("The token endpoint answered 200 without usable tokens")
-    return answer
-
-
-def send(form: str) -> tuple[int, bytes]:
-    headers = {
-        "Content-Type": "application/x-www-form-urlencoded",
-        "Accept": "application/json",
-        "User-Agent": "Ninety",
-    }
-    started = time.monotonic()
-    late = threading.Event()
-    timer = None
-    failure = None
-    connection = connect()
-    try:
-        connection.connect()
-        # Taken now: `http.client` lets go of the socket before the body is read.
-        timer = threading.Timer(
-            max(0, started + DEADLINE_SECONDS - time.monotonic()), hang_up, (connection.sock, late)
-        )
-        timer.start()
-        connection.request("POST", TOKEN_PATH, form, headers)
-        response = connection.getresponse()
-        status, body = response.status, response.read(MAX_ANSWER_BYTES)
-    except (OSError, http.client.HTTPException) as error:
-        failure = type(error).__name__
-    finally:
-        if timer is not None:
-            timer.cancel()
-        connection.close()
-    # First, because an answer cut off at the deadline can look like a complete one.
-    if late.is_set():
-        raise HevyUnavailable("No answer from Hevy before the deadline")
-    if failure is not None:
-        raise HevyUnavailable(f"No answer from Hevy: {failure}")
-    return status, body
-
-
-def hang_up(connected: socket.socket, late: threading.Event) -> None:
-    late.set()
-    # The other thread is waiting in a read, which this ends. Hevy can have hung up already.
-    with suppress(OSError):
-        connected.shutdown(socket.SHUT_RDWR)
 
 
 class HevyOAuthClient:
@@ -196,4 +125,6 @@ class HevyOAuthClient:
 
     def _ask(self, grant: dict[str, str]) -> tuple[int, bytes]:
         secret = self._client_secret.get_secret_value()
-        return send(urlencode({**grant, "client_id": self._client_id, "client_secret": secret}))
+        form = urlencode({**grant, "client_id": self._client_id, "client_secret": secret})
+        headers = {"Content-Type": "application/x-www-form-urlencoded"}
+        return send("POST", HOST, TOKEN_PATH, headers, body=form, max_answer_bytes=MAX_ANSWER_BYTES)

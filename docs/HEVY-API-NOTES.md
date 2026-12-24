@@ -55,6 +55,21 @@ From the authentication and rate limit pages of developers.hevy.com. Not yet exe
 - **Not documented:** whether a refresh ends the previous access token before its hour is over, and whether a second use of a spent refresh token also ends the tokens that came after it.
 - **Rate limits:** each limit is a fixed window that starts with the first request. The page names only API endpoints, so whether the token endpoint counts is not documented.
 
+## Reading, read on 24 December 2026
+
+From `openapi.json`, the authentication page and the rate limit page of developers.hevy.com. Not yet exercised against the live service.
+
+- **Requests:** `GET https://api.hevyapp.com/v1/...` with `Authorization: Bearer <access token>`.
+- **Lists:** `exercise_templates` (at most 100 a page), `routine_folders` and `routines` (at most 10). They take `page`, from 1, and `pageSize`, and answer `{page, page_count, <name of the list>}`. Nothing is said about the order, or about a list that changes between two pages.
+- **One workout:** `GET /v1/workouts/{workoutId}` answers the workout itself, and 404 for one that does not exist. `GET /v1/routines/{routineId}` wraps the routine in `{routine}` and documents 400 but no 404.
+- **No field is marked as required** in the schemas of these answers. Ninety requires the ones that are not documented as nullable and that it uses.
+- **Routine:** `folder_id` is a nullable number. Each exercise has `index`, `title`, `rest_seconds`, `pinned_notes`, `exercise_template_id`, `superset_id` and `sets`; each set has `index`, `type`, `weight_kg`, `reps`, `rep_range` (`start`, `end`), `distance_meters`, `duration_seconds` and `custom_metric`.
+- **Workout sets** have the same fields with `rpe` and without `rep_range`.
+- **Exercise templates** carry `equipment`, for example `barbell`, and `type`, for example `weight_reps`.
+- **User identity:** `GET /v1/user/info` returns the ID, names and units, and needs `read-profile`, which Ninety does not request. The user ID from the exchange is enough.
+- **429:** "Wait for the window to pass before retrying." When the window began is not said, so Ninety waits a whole one, 5 minutes.
+- **Not documented:** the answers to an expired, revoked or under-scoped access token (Ninety takes 401 as refused and nothing else), what a list answers when it is empty, and the answer to a page past the last one. To check on staging.
+
 ## Open questions
 
 Answer each one with a test before writing code that depends on it. Record the answer, the date and how it was tested.

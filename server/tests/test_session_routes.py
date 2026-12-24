@@ -25,7 +25,7 @@ from server.api.rate_limit import REQUESTS_PER_WINDOW, RateLimiter
 from server.api.routes import hevy_stub
 from server.config.settings import REPOSITORY_ROOT, Settings
 from server.domain.accounts.models import Account, AccountSession, HevyConnection, SignIn
-from server.hevy import oauth
+from server.hevy import transport
 from server.hevy.errors import HevyError, HevyUnavailable
 from server.hevy.oauth import Grant, HevyTokens
 from server.hevy.oauth_stub import HevyOAuthStub
@@ -461,7 +461,7 @@ def test_the_limiter_forgets_the_oldest_of_more_than_10_000_addresses() -> None:
 def test_with_a_client_id_the_browser_goes_to_hevy_and_the_stand_in_is_gone(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(oauth, "connect", lambda: pytest.fail("Hevy must not be asked"))
+    monkeypatch.setattr(transport, "connect", lambda _: pytest.fail("Hevy must not be asked"))
     monkeypatch.setenv("PUBLIC_URL", "http://localhost:9999")
     monkeypatch.setenv("HEVY_CLIENT_ID", "client-1")
     monkeypatch.setenv("HEVY_CLIENT_SECRET", "made-up-secret")
