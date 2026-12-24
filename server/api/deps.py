@@ -1,4 +1,5 @@
 from collections.abc import AsyncIterator, Iterator
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Annotated
 
@@ -10,7 +11,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from server.api.admission import current_admission
 from server.api.errors import CodedError
 from server.config.settings import Settings
-from server.domain.accounts.models import AccountSession, OwnedByAccount
+from server.domain.accounts.models import AccountSession, OwnedByAccount, SessionKind
 from server.domain.accounts.sealing import TokenSealer
 from server.domain.accounts.sessions import find_session
 from server.hevy.oauth import HevyOAuth
@@ -62,7 +63,8 @@ SettingsDep = Annotated[Settings, Depends(read_settings)]
 HevyDep = Annotated[HevyOAuth, Depends(read_hevy)]
 SealerDep = Annotated[TokenSealer, Depends(read_sealer)]
 # Only for a route that waits for Hevy, whose domain function opens short transactions around
-# the call, one at a time. Every other route takes `SessionDep`, and none takes both.
+# the call, one at a time. Every other route takes `SessionDep`, and none takes both: it learns who
+# is asking from `CurrentCaller` or `UserCaller`.
 SessionFactoryDep = Annotated[sessionmaker[Session], Depends(lend_session_factory)]
 
 
@@ -94,30 +96,72 @@ session_token = HTTPBearer(
 )
 
 
-def read_current_session(
-    request: Request,
-    session: SessionDep,
-    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(session_token)],
+CredentialsDep = Annotated[HTTPAuthorizationCredentials | None, Depends(session_token)]
+
+
+def require_session(
+    request: Request, session: Session, credentials: HTTPAuthorizationCredentials | None
 ) -> AccountSession:
-    """Who is asking: the user, or an assistant on their behalf. `kind` says which."""
     found = credentials and find_session(session, credentials.credentials, datetime.now(UTC))
+    # For the admission of the next requests with this token.
+    request.state.account_id = found.account_id if found else None
     if not found:
         raise HTTPException(401, "Sign in to continue.", headers={"WWW-Authenticate": "Bearer"})
-    request.state.account_id = found.account_id
     return found
+
+
+def require_user(kind: SessionKind) -> None:
+    if kind != "user":
+        raise CodedError(403, "An assistant cannot do this.", "assistant_not_allowed")
+
+
+def read_current_session(
+    request: Request, session: SessionDep, credentials: CredentialsDep
+) -> AccountSession:
+    """Who is asking: the user, or an assistant on their behalf. `kind` says which."""
+    return require_session(request, session, credentials)
 
 
 CurrentSession = Annotated[AccountSession, Depends(read_current_session)]
 
 
 def refuse_assistants(current: CurrentSession) -> AccountSession:
-    if current.kind != "user":
-        raise CodedError(403, "An assistant cannot do this.", "assistant_not_allowed")
+    require_user(current.kind)
     return current
 
 
 # For an operation that is never open to an assistant.
 UserSession = Annotated[AccountSession, Depends(refuse_assistants)]
+
+
+@dataclass(frozen=True)
+class Caller:
+    """`CurrentSession` for a route that waits for Hevy: values and no row, because the transaction
+    they were read in has ended."""
+
+    account_id: int
+    session_id: int
+    kind: SessionKind
+
+
+def read_caller(
+    request: Request, sessions: SessionFactoryDep, credentials: CredentialsDep
+) -> Caller:
+    with sessions.begin() as session:
+        found = require_session(request, session, credentials)
+        return Caller(found.account_id, found.id, found.kind)
+
+
+CurrentCaller = Annotated[Caller, Depends(read_caller)]
+
+
+def refuse_assistant_callers(caller: CurrentCaller) -> Caller:
+    require_user(caller.kind)
+    return caller
+
+
+# `UserSession` for a route that waits for Hevy.
+UserCaller = Annotated[Caller, Depends(refuse_assistant_callers)]
 
 
 class AccountRows:

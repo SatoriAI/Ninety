@@ -2,7 +2,7 @@
 once")."""
 
 import asyncio
-from collections.abc import AsyncIterator, Hashable
+from collections.abc import AsyncIterator, Callable, Hashable
 from contextlib import AsyncExitStack, asynccontextmanager
 from weakref import WeakValueDictionary
 
@@ -10,7 +10,9 @@ from anyio.lowlevel import RunVar
 from fastapi import Request
 from fastapi.security.utils import get_authorization_scheme_param
 
+from server.api.client_address import client_address
 from server.api.errors import CodedError
+from server.config.settings import Settings
 from server.domain.accounts.secret_values import digest
 
 # How many requests of each kind are inside at once. Each uses at most one worker thread and one
@@ -40,11 +42,18 @@ class Lane:
         self._clients: WeakValueDictionary[Hashable, asyncio.Semaphore] = WeakValueDictionary()
 
     @asynccontextmanager
-    async def place(self, request: Request, client: Hashable) -> AsyncIterator[None]:
-        own = self._clients.setdefault(client, asyncio.Semaphore(self._most_of_one))
+    async def place(self, request: Request, client: Callable[[], Hashable]) -> AsyncIterator[None]:
         async with AsyncExitStack() as held:
             async with bounded_wait(request):
-                await held.enter_async_context(own)
+                while True:
+                    counted_as = client()
+                    own = self._clients.setdefault(counted_as, asyncio.Semaphore(self._most_of_one))
+                    await own.acquire()
+                    if client() == counted_as:
+                        break
+                    # Somebody found out whose token it is while this one waited: into that line.
+                    own.release()
+                held.push_async_exit(own)
                 await held.enter_async_context(self._places)
             yield
 
@@ -81,19 +90,21 @@ async def end_when_left(request: Request, limit: asyncio.Timeout) -> None:
 
 
 class KnownAccounts:
-    """Whose token it is, once a request has shown it. Until then a token counts by itself, because
-    finding its account takes the database."""
+    """Whose token it is, once a request has shown it: finding that out takes the database."""
 
     def __init__(self) -> None:
         self._accounts: dict[bytes, int] = {}
 
-    def client(self, token: bytes) -> bytes | int:
-        return self._accounts.get(token, token)
+    def get(self, token: bytes) -> int | None:
+        return self._accounts.get(token)
 
     def remember(self, token: bytes, account_id: int) -> None:
         self._accounts[token] = account_id
         if len(self._accounts) > MAX_REMEMBERED:
             del self._accounts[next(iter(self._accounts))]
+
+    def forget(self, token: bytes) -> None:
+        self._accounts.pop(token, None)
 
 
 class Admission:
@@ -106,17 +117,27 @@ class Admission:
 
     @asynccontextmanager
     async def admit(self, lane: Lane, request: Request) -> AsyncIterator[None]:
-        """Whoever finds out whose request it is says so in `request.state.account_id`."""
+        """Whoever looks for the session of the request leaves its account, or None, in
+        `request.state.account_id`."""
         token = token_digest(request)
-        # All requests without a token count as one client.
-        client = None if token is None else self._known.client(token)
+        settings: Settings = request.app.state.settings
+        address = client_address(request, settings.behind_proxy)
+
+        def client() -> int | str | None:
+            # All requests without a token count as one client. A token that nobody has shown to be
+            # an account's counts by its address, or everyone who makes up tokens would be many.
+            return None if token is None else self._known.get(token) or address
+
         try:
             async with lane.place(request, client):
                 yield
         finally:
-            account_id = getattr(request.state, "account_id", None)
-            if token is not None and account_id is not None:
-                self._known.remember(token, account_id)
+            if token is not None and hasattr(request.state, "account_id"):
+                if request.state.account_id is None:
+                    # Made up, or ended: whoever still sends it does not use up the account's share.
+                    self._known.forget(token)
+                else:
+                    self._known.remember(token, request.state.account_id)
 
 
 def token_digest(request: Request) -> bytes | None:

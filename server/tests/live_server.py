@@ -35,11 +35,18 @@ class LiveServer:
     port: int
     log: Path
 
-    async def ask(self, method: str, path: str, token: str | None = None, body: str = "") -> Answer:
+    async def ask(
+        self,
+        method: str,
+        path: str,
+        token: str | None = None,
+        body: str = "",
+        address: str = "192.0.2.1",
+    ) -> Answer:
         asked = time.monotonic()
         try:
             async with asyncio.timeout(PATIENCE_SECONDS):
-                reader, writer = await self.send(method, path, token, body)
+                reader, writer = await self.send(method, path, token, body, address)
                 head, _, content = (await reader.read()).decode().partition("\r\n\r\n")
                 writer.close()
         except (OSError, TimeoutError):
@@ -48,13 +55,19 @@ class LiveServer:
         return Answer(status, head.lower(), content, time.monotonic() - asked)
 
     async def send(
-        self, method: str, path: str, token: str | None = None, body: str = ""
+        self,
+        method: str,
+        path: str,
+        token: str | None = None,
+        body: str = "",
+        address: str = "192.0.2.1",
     ) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
         """For a caller that does not wait for the answer."""
         lines = [
             f"{method} {path} HTTP/1.1",
             "Host: localhost",
             "Connection: close",
+            f"X-Real-IP: {address}",
             "Content-Type: application/json",
             f"Content-Length: {len(body)}",
             *([] if token is None else [f"Authorization: Bearer {token}"]),
@@ -93,6 +106,8 @@ def running_server(database: URL, directory: Path) -> Iterator[LiveServer]:
     options = ["--host", "127.0.0.1", "--port", "0", "--no-access-log", "--no-proxy-headers"]
     environment = os.environ | {
         "ENVIRONMENT": "local",
+        # Requests then come from the address they name.
+        "BEHIND_PROXY": "true",
         "DATABASE_URL": database.render_as_string(hide_password=False),
     }
     with log.open("w") as output:

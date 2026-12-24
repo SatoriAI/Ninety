@@ -59,9 +59,10 @@ A request that uses the database holds its connection until the commit, and in b
 | 5 | `/webhooks/`, which so never waits behind people | |
 
 - That is 30 connections for one process, opened when they are needed, and 30 of its 40 worker threads. The other 10 are for what uses no database, `/health` among it. Refreshing a Hevy token takes one connection more, outside the pool, for each account that does it: 40 at the very most. Postgres allows 100 by default, for every process together.
-- **Waiting** is in order of arrival and ends after 4 seconds with 429 `rate_limited` and `Retry-After`. It ends at once when the client hangs up, and the request is then never carried out. A request that is inside is finished.
-- **An account counts as one** whatever number of sessions it uses, once each token has been used since the process started. Until then a token counts by itself. All requests without a token count as one client.
+- **Waiting** for a place is in order of arrival and ends after 4 seconds with 429 `rate_limited` and `Retry-After`. It ends at once when the client hangs up, and the request is then never carried out. A request that is inside is finished.
+- **An account counts as one** whatever number of sessions it uses. The server learns whose token it is from the first request that shows it, and forgets it when a request with it is refused. A token it does not know, whether new, made up or ended, counts by the address it comes from, so a flood of them is one client. Requests that already wait move to the right line when that changes. All requests without a token count as one client.
 - A request that waits for its account's lock keeps its place, and that has no time limit. The bound per account is what leaves the other places free.
+- All of this is per process. A second one doubles the places, the connections and what one account can hold.
 
 ### Tables of a program
 

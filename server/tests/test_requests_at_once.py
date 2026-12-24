@@ -3,21 +3,23 @@
 import asyncio
 import json
 import time
-from collections.abc import Iterator
+from collections.abc import Coroutine, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
-from urllib.parse import parse_qs, urlsplit
+from typing import Any
 
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import URL, Engine, NullPool, create_engine, select, text
+from fastapi import Request
+from sqlalchemy import URL, Engine, NullPool, create_engine, delete, select, text
 from sqlalchemy.orm import Session
+from starlette.types import Message
 
 from server.api import admission
 from server.api.routes.session import CALLBACK_PATH
 from server.domain.accounts.locking import lock_account
-from server.domain.accounts.models import AccountSession
+from server.domain.accounts.models import AccountSession, SignIn
 from server.domain.accounts.secret_values import digest, new_secret
 from server.domain.settings.switches import read_switches
 from server.tests.accounts import add_account
@@ -37,6 +39,9 @@ OFF = '{"automatic":false,"mcp_writes":false,"paused":false}'
 PAUSED = '{"automatic":false,"mcp_writes":false,"paused":true}'
 # Generous for a busy machine: about one second here, and 30 or no answer without admission.
 SOON = 3
+# The bounds the documentation states, written out so that changing one is noticed here.
+TRANSACTIONS, HEVY_CALLS, WEBHOOKS, SHARE = 15, 10, 5, 5
+LONGEST_WAIT = 4
 CONNECTIONS_THAT = "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND "
 
 
@@ -65,7 +70,7 @@ def nothing_is_left_behind(live_database: Engine, live: LiveServer) -> Iterator[
     yield
     wait_for(live_database, "state <> 'idle' AND pid <> pg_backend_pid()", 0)
     ours = "backend_type = 'client backend' AND pid <> pg_backend_pid()"
-    assert connections_that(live_database, ours) <= admission.CONNECTIONS
+    assert connections_that(live_database, ours) <= TRANSACTIONS + HEVY_CALLS + WEBHOOKS
     [token] = sign_in(live_database)
     answer = asyncio.run(live.ask("GET", SETTINGS, token))
     assert answer.status == 200
@@ -73,12 +78,12 @@ def nothing_is_left_behind(live_database: Engine, live: LiveServer) -> Iterator[
     assert "Traceback" not in live.log.read_text()
 
 
-def sign_in(database: Engine, sessions: int = 1) -> list[str]:
-    """The tokens of a new account."""
+def sign_in(database: Engine, sessions: int = 1, again: str | None = None) -> list[str]:
+    """The tokens of a new account, or of the one that has the token `again`."""
     tokens = [new_secret() for _ in range(sessions)]
     expires_at = datetime.now(UTC) + timedelta(days=1)
     with Session(database) as session, session.begin():
-        account_id = add_account(session, new_secret())
+        account_id = account_of(session, again) if again else add_account(session, new_secret())
         session.add_all(
             AccountSession(
                 account_id=account_id,
@@ -139,7 +144,7 @@ def assert_refused(answers: list[Answer]) -> None:
             "codes": ["rate_limited"],
             "fields": {},
         }
-    assert slowest(answers) < admission.MAX_WAIT_SECONDS + SOON
+        assert LONGEST_WAIT - 0.5 < answer.seconds < LONGEST_WAIT + SOON
 
 
 @pytest.mark.parametrize("size", [45, 200, 1000])
@@ -176,7 +181,7 @@ def test_an_account_whose_requests_all_wait_holds_five_places_with_all_its_sessi
             others = [await live.ask("GET", SETTINGS, other) for _ in range(20)]
             assert counted(others) == {200: 20}
             assert slowest(others) < 1
-            await asyncio.sleep(admission.MAX_WAIT_SECONDS)
+            await asyncio.sleep(LONGEST_WAIT + 0.5)
         answers = await burst
         assert counted(answers) == {200: 5, 429: 40}
         assert_refused([answer for answer in answers if answer.status == 429])
@@ -184,12 +189,85 @@ def test_an_account_whose_requests_all_wait_holds_five_places_with_all_its_sessi
     asyncio.run(scenario())
 
 
-async def start_sign_in(live: LiveServer) -> str:
-    """The address Hevy would send the browser back to."""
-    asked = json.dumps({"challenge": "c" * 43, "return_to": "web"})
-    started = await live.ask("POST", "/api/v1/sign-ins", body=asked)
-    [state] = parse_qs(urlsplit(json.loads(started.body)["authorize_url"]).query)["state"]
-    return f"{CALLBACK_PATH}?state={state}"
+def start_sign_ins(database: Engine, count: int) -> list[str]:
+    """The addresses Hevy would send the browsers back to."""
+    states = [new_secret() for _ in range(count)]
+    expires_at = datetime.now(UTC) + timedelta(minutes=5)
+    with Session(database) as session, session.begin():
+        session.add_all(
+            SignIn(state_digest=digest(state), challenge="c" * 43, expires_at=expires_at)
+            for state in states
+        )
+    return [f"{CALLBACK_PATH}?state={state}" for state in states]
+
+
+@pytest.mark.parametrize("token", [None, "made-up"])
+def test_one_client_holds_half_of_the_places_for_hevy_and_no_token_is_one_client(
+    live: LiveServer, live_database: Engine, token: str | None
+) -> None:
+    async def scenario() -> None:
+        callbacks = start_sign_ins(live_database, 12)
+        with live_database.begin() as connection:
+            connection.execute(text("SELECT 1 FROM sign_ins FOR UPDATE"))
+            waiting = asyncio.gather(*(live.ask("GET", path, token) for path in callbacks))
+            await exactly_blocked(live_database, SHARE)
+        assert counted(await waiting) == {303: 12}
+
+    asyncio.run(scenario())
+
+
+def test_made_up_tokens_of_one_address_are_one_client(
+    live: LiveServer, live_database: Engine
+) -> None:
+    async def scenario() -> None:
+        with live_database.begin() as connection:
+            connection.execute(text("LOCK TABLE sessions"))
+            waiting = []
+            for number, address in enumerate(["192.0.2.1", "192.0.2.2"], start=1):
+                waiting += [
+                    asyncio.create_task(live.ask("GET", SETTINGS, new_secret(), address=address))
+                    for _ in range(20)
+                ]
+                await exactly_blocked(live_database, number * SHARE)
+        assert counted(await asyncio.gather(*waiting)) == {401: 40}
+
+    asyncio.run(scenario())
+
+
+def assert_served_during(
+    live: LiveServer, token: str, flood: list[Coroutine[Any, Any, Answer]]
+) -> None:
+    async def scenario() -> None:
+        assert (await live.ask("GET", SETTINGS, token)).status == 200
+        answers, others = await repeat_during(flood, live, SETTINGS, token)
+        assert counted(answers).keys() <= {401, 429}
+        assert counted(others) == {200: len(others)}
+        assert slowest(others) < SOON
+
+    asyncio.run(scenario())
+
+
+def test_a_flood_of_made_up_tokens_leaves_signed_in_users_served(
+    live: LiveServer, live_database: Engine
+) -> None:
+    [token] = sign_in(live_database)
+    assert_served_during(
+        live, token, [live.ask("GET", SETTINGS, new_secret()) for _ in range(1000)]
+    )
+
+
+def test_a_flood_with_an_ended_token_leaves_its_account_served(
+    live: LiveServer, live_database: Engine
+) -> None:
+    [leaked] = sign_in(live_database)
+    # The server now knows whose it is.
+    assert asyncio.run(live.ask("GET", SETTINGS, leaked)).status == 200
+    [new] = sign_in(live_database, again=leaked)
+    with Session(live_database) as session, session.begin():
+        ended = AccountSession.token_digest == digest(leaked)
+        session.execute(delete(AccountSession).where(ended))
+    # All at once, so they stand in the account's line before the first of them is refused.
+    assert_served_during(live, new, [live.ask("GET", SETTINGS, leaked) for _ in range(1000)])
 
 
 def test_with_every_place_taken_the_server_is_healthy_and_takes_webhooks(
@@ -198,7 +276,10 @@ def test_with_every_place_taken_the_server_is_healthy_and_takes_webhooks(
     accounts = [sign_in(live_database)[0] for _ in range(4)]
 
     async def scenario() -> None:
-        callbacks = [await start_sign_in(live) for _ in range(12)]
+        # Known from here on. Until then they would all count as their one address.
+        for token in accounts:
+            assert (await live.ask("GET", SETTINGS, token)).status == 200
+        callbacks = start_sign_ins(live_database, 12)
         with (
             accounts_locked(live_database, *accounts),
             live_database.begin() as connection,
@@ -207,9 +288,10 @@ def test_with_every_place_taken_the_server_is_healthy_and_takes_webhooks(
             waiting = asyncio.gather(
                 *(live.ask("PUT", SETTINGS, token, OFF) for token in accounts * 10),
                 # The routes that wait for Hevy, from two clients.
-                *(live.ask("GET", path, f"client-{n % 2}") for n, path in enumerate(callbacks)),
+                *(live.ask("GET", path) for path in callbacks[:6]),
+                *(live.ask("GET", path, "made-up") for path in callbacks[6:]),
             )
-            await exactly_blocked(live_database, admission.TRANSACTIONS + admission.HEVY_CALLS)
+            await exactly_blocked(live_database, TRANSACTIONS + HEVY_CALLS)
             unhindered = await asyncio.gather(
                 *(live.ask("GET", "/health") for _ in range(20)),
                 *(live.ask("POST", WEBHOOK, body="{}") for _ in range(20)),
@@ -219,7 +301,7 @@ def test_with_every_place_taken_the_server_is_healthy_and_takes_webhooks(
             # The webhooks have a bound too, and still a thread is left.
             connection.execute(text("LOCK TABLE webhook_recordings"))
             deliveries = asyncio.gather(*(live.ask("POST", WEBHOOK, body="{}") for _ in range(20)))
-            await exactly_blocked(live_database, admission.CONNECTIONS)
+            await exactly_blocked(live_database, TRANSACTIONS + HEVY_CALLS + WEBHOOKS)
             health = await live.ask("GET", "/health")
             assert health.status == 200
             assert health.seconds < 1
@@ -252,6 +334,57 @@ def test_a_request_whose_client_left_while_it_waited_is_never_carried_out(
     assert not is_paused(live_database, token)
 
 
+def test_a_token_refused_once_no_longer_counts_as_its_account(
+    live: LiveServer, live_database: Engine
+) -> None:
+    ended, valid = sign_in(live_database, 2)
+
+    async def scenario() -> None:
+        for token in (ended, valid):
+            assert (await live.ask("GET", SETTINGS, token)).status == 200
+        with Session(live_database) as session, session.begin():
+            this_one = AccountSession.token_digest == digest(ended)
+            session.execute(delete(AccountSession).where(this_one))
+        assert (await live.ask("GET", SETTINGS, ended)).status == 401
+        with live_database.begin() as connection:
+            connection.execute(text("LOCK TABLE sessions"))
+            tokens = [ended] * 10 + [valid] * 10
+            waiting = asyncio.gather(*(live.ask("GET", SETTINGS, token) for token in tokens))
+            await exactly_blocked(live_database, 2 * SHARE)
+        assert counted(await waiting) == {200: 10, 401: 10}
+
+    asyncio.run(scenario())
+
+
+def test_a_request_moves_to_the_line_of_its_account_while_it_waits() -> None:
+    async def never() -> Message:
+        nothing: asyncio.Future[Message] = asyncio.get_running_loop().create_future()
+        return await nothing
+
+    async def scenario() -> None:
+        request = Request({"type": "http"}, never)
+        lane = admission.Lane(places=10, most_of_one=1)
+        line = "the address"
+        moved, leave = asyncio.Event(), asyncio.Event()
+
+        async def move() -> None:
+            async with lane.place(request, lambda: line):
+                moved.set()
+                await leave.wait()
+
+        async with lane.place(request, lambda: "the address"):
+            moving = asyncio.create_task(move())
+            await asyncio.sleep(0)
+            line = "the account"
+        await moved.wait()
+        # It is inside and holds the account's one place, so the address has its own to give.
+        async with asyncio.timeout(1), lane.place(request, lambda: "the address"):
+            leave.set()
+        await moving
+
+    asyncio.run(scenario())
+
+
 def test_every_event_loop_has_places_of_its_own() -> None:
     async def current() -> admission.Admission:
         assert admission.current_admission() is admission.current_admission()
@@ -265,4 +398,4 @@ def test_only_the_newest_tokens_are_remembered(monkeypatch: pytest.MonkeyPatch) 
     accounts = admission.KnownAccounts()
     for number in range(3):
         accounts.remember(bytes([number]), number)
-    assert [accounts.client(bytes([number])) for number in range(3)] == [b"\x00", 1, 2]
+    assert [accounts.get(bytes([number])) for number in range(3)] == [None, 1, 2]
