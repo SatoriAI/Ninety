@@ -176,3 +176,10 @@ Do strony prywatności: region bazy to europe-west4 (Holandia); wolumen Postgres
 1. Review i scalenie 008, 009, 010. Potem: `plan()` (011), `advance()` (012), brief na `server/openapi.yaml` (Fable). Migracje: 0002 przydzielona zadaniu 010.
 2. Po utworzeniu bazy przez Dawida: pierwsze wdrożenie `Ninety-API`, domena, test ręczny `/health`.
 3. Zadanie 008: odbiornik webhooka zapisujący surowe żądania (migracja 0002, usuwanie po 14 dniach).
+
+### 24.12, PR #35 runda 1 (critical-reviewer): CHANGES REQUESTED
+
+Blokujące: (1) przy ponowieniu `replaced` nie zawsze jest tym, co Hevy trzymało tuż przed zapisem (rozpoznanie „już zapisane” po samych notatkach; przełącznik rozgrzewki nie zmienia notatek); (2) brak testu filtra konta w `follow`; (3) migracja 0007 nie wchodzi ponownie po własnym downgrade, gdy coś przyjęto; klucze obce `changes.proposal_id` i `changes.undoes` bez konta.
+Decyzje CTO przekazane autorowi jako wiążące: `opened_at` przesuwa się przy przyjęciu i przy zapisie dla bojów z `result.plans`; pozostałe propozycje innych bojów są przeliczane z nową wersją (ani `mark_stale`, ani worker ich nie kończy); czekające treningi oceniane przed zmianą ręczną i zmianą jednostki przez kod z zadania 029; `mcp_writes` sprawdzane pod blokadą na początku każdego żądania asystenta, a zmiana przyjęta przy włączonym przełączniku jest dokańczana przez to żądanie; migracja 0007 po 0006.
+Do workera ponowień i cofnięcia: 24 h liczone od `pending_since`; starsza zmiana, której rutynę przejęła nowsza, zostaje `pending` na zawsze, jeśli worker jej nie zakończy; blokada martwego procesu 15 min, utracone utworzenie 10 min; `changes.undoes` z kontem; cofnięcie przywraca tytuł, ćwiczenia, zestawy i przypięte notatki (szerszy kształt w `server/hevy/contents.py`).
+Staging przed pierwszym prawdziwym przyjęciem: czy Hevy kopiuje wartości ukończonego treningu do rutyny i nie rusza `pinned_notes`; czy lista rutyn zwraca te same ciężary (np. `52.163`) i typy zestawów; obciążenie odczytami: 16 żądań na nowy program, 4 na aktualizację rutyny.
