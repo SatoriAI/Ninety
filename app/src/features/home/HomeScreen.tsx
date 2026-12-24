@@ -17,6 +17,7 @@ export function HomeScreen() {
       <Heading>{t('home.heading')}</Heading>
       <SessionState />
       <SignOut />
+      <TextLink href="/preview">{t('home.previewLink')}</TextLink>
       <TextLink href="/privacy">{t('home.privacyLink')}</TextLink>
     </Screen>
   );
