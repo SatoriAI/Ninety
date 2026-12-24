@@ -14,6 +14,7 @@ from ninety_engine.planning import plan_routines, refuse
 from ninety_engine.plans import Advance, Replan, RoutinePlan
 from ninety_engine.prefs import UserPrefs
 from ninety_engine.program import ProgramDefinition, TrackSlug
+from ninety_engine.replanning import convert_to_unit, replace_training_max
 from ninety_engine.rounding import nearer
 from ninety_engine.state import Outcome, ProgramState, TrackState, WorkoutResult
 from ninety_engine.validating import validate_prefs, validate_program, validate_state
@@ -87,13 +88,25 @@ def set_training_max(
     results in this cycle become `complete` without sets (section 6.4). A `Weight` is taken
     as entered and gets the manual-change line; an `Explained` from `training_max_from_1rm`
     keeps its own line."""
-    raise NotImplementedError
+    refuse(validate_program(program))
+    if isinstance(tm, Weight):
+        # Only for its limits: the line of a manual change also names the old value.
+        direct_training_max(tm)
+    elif not isinstance(tm, Explained):
+        raise ValueError(f"The training max of {track} is a Weight or an Explained, not {tm!r}")
+    # Without a grid a derived training max is the exact product, however long (D4).
+    elif program.training_max.grid and tm.weight.decimal_places > TM_PLACES:
+        raise ValueError(
+            f"The training max of {track} has at most {TM_PLACES} decimal places, "
+            f"not {tm.weight.digits}"
+        )
+    return replace_training_max(program, state, prefs, track, tm)
 
 
 def change_unit(program: ProgramDefinition, state: ProgramState, prefs: UserPrefs) -> Replan:
     """Convert every training max to the unit of `prefs`, floored to the grid without
     dividing, keeping every position, and plan every routine again (section 3.2)."""
-    raise NotImplementedError
+    return convert_to_unit(program, state, prefs)
 
 
 def initial_state(
