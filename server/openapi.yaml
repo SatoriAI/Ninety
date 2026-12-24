@@ -636,6 +636,10 @@ paths:
         accepting again after a routine is removed in Hevy creates only the missing ones. An
         applied proposal cannot be rejected.
 
+        Accepting makes `stale` every other pending proposal that touches the same tracks.
+        Pending proposals for other tracks are recalculated in the same transaction and stay
+        pending: the same ID, the same origin, a new effect.
+
         An assistant may accept any proposal that exists, whatever its origin, when `mcp_writes`
         is on, and none when it is off.
 
@@ -796,8 +800,9 @@ paths:
         then counted by hand: no logged set is stored or quoted.
 
         Hevy: no call.
-        Errors: 401 `unauthorized`, 404 `no_program`, 404 `not_found`, 409 `workout_closed`
-        (`can_count` is false), 409 `proposal_pending`, 422 `invalid_request`.
+        Errors: 401 `unauthorized`, 404 `no_program`, 404 `not_found`, 409 `proposal_pending`
+        (a pending proposal of origin `workout` or `user` holds the track), 409 `workout_closed`
+        (`can_count` is false for any other reason), 422 `invalid_request`.
       operationId: propose_count_anyway
       security:
       - SessionToken: []
@@ -1019,8 +1024,11 @@ paths:
         Undo the last change: put the routines and the program back as its record holds them,
         and return the undo, which is a change itself. The caller names the change it believes
         is the last, so that an undo never lands on a change the user has not seen. The workout
-        behind an undone change is not judged again unless the user asks. Every pending proposal
-        that touches the same tracks becomes stale.
+        behind an undone change is not judged again unless the user asks.
+
+        Undoing makes `stale` every pending proposal that touches the same tracks. Pending
+        proposals for other tracks are recalculated in the same transaction and stay pending:
+        the same ID, the same origin, a new effect.
 
         When the undo stands, what a refused write does and what sending this again does are
         the one rule written at `RoutineWrite`. Sending this again for a change that is already
@@ -1309,8 +1317,9 @@ components:
         - `proposal_stale` (409): the proposal is `stale`, as `Proposal.status` says. Ask again.
         - `proposal_rejected` (409): the proposal was rejected and cannot be accepted.
         - `proposal_applied` (409): the proposal was applied and cannot be rejected. Undo its change.
-        - `workout_closed` (409): the workout is queued, waits on a proposal or is counted, or it
-          is `stale` and was to be counted by hand (`can_count` is false).
+        - `workout_closed` (409): the operation does not take the workout as it stands. For
+          `propose_count_anyway`, `can_count` is false and no pending proposal holds the track
+          (that is `proposal_pending`); for `recalculate`, `can_recalculate` is false.
         - `change_not_undoable` (409): only the newest change that has not been undone can be
           undone, and never the one that first created the routines. A change that is already
           undone is not this case: undoing it again answers with its undo.
@@ -1755,9 +1764,10 @@ components:
           type: string
         status:
           $ref: '#/components/schemas/ProposalStatus'
-          description: '`stale` when the program moved under it, when an assistant''s proposal was displaced,
-            or 30 days after it was made when nobody accepted or rejected it, whatever its origin: it
-            can no longer be accepted.'
+          description: '`stale` when a change that touches one of its tracks was accepted or undone,
+            when an assistant''s proposal was displaced, or 30 days after it was made when nobody accepted
+            or rejected it, whatever its origin: it can no longer be accepted. A change to other tracks
+            leaves it `pending` with a new effect.'
         kind:
           $ref: '#/components/schemas/ProposalKind'
           description: What it would do.
@@ -1884,8 +1894,9 @@ components:
       description: |-
         A routine before and after. `before` is the plan Ninety last wrote to Hevy, as Ninety
         stored it, not the routine read back: Hevy copies a finished workout's values into its
-        routine. Writing `after` replaces the whole routine in Hevy, so what the user changed in
-        it there is lost, as `RoutineWrite` says.
+        routine. Writing `after` replaces the whole routine, so what the user changed in it in
+        Hevy is no longer there afterwards. The change record keeps what the routine held just
+        before the write, and undoing the change writes that back, as `RoutineWrite` says.
     RoutineFailure:
       type: string
       enum:
@@ -1943,9 +1954,10 @@ components:
           anyOf:
           - type: boolean
           - type: 'null'
-          description: True when the routine in Hevy no longer held what Ninety had written (Hevy copies
-            a finished workout's values into it, and a user can edit it). An undo restores what it held.
-            `null` until it is written.
+          description: True when the routine in Hevy, read just before the write, no longer held what
+            Ninety had written (Hevy copies a finished workout's values into it, and a user can edit it).
+            The change record keeps what it held, and undoing the change writes that back. `null` until
+            it is written.
       type: object
       required: [session, hevy, failure, written_at, created, differed]
       description: |-
@@ -1956,7 +1968,10 @@ components:
         first routine, refused it, or created the folder. From then on the proposal is `applied`
         (or the undo is made), the program has moved, and every routine of the change ends as
         `written`, `pending` or `failed`. A refusal of the first or the only routine therefore
-        gives a change with a `failed` routine, never an error with nothing recorded. Only when
+        gives a change with a `failed` routine, never an error with nothing recorded. A routine
+        that Ninety itself declines to write counts as refused by Hevy: when Hevy has no single
+        built-in exercise for one of its lifts, or a routine or folder is in a state Ninety will
+        not touch, the change stands with that routine `failed` and `hevy_refused`. Only when
         Hevy could not be reached before anything was attempted does the operation answer 503
         `hevy_unavailable` with nothing changed. Nothing is ever in Hevy that no change names.
 
@@ -1972,10 +1987,10 @@ components:
         to finish a change, and it works whatever has been accepted or undone since for other
         routines.
 
-        What it replaces. Updating a routine replaces the whole routine in Hevy: its title, its
-        exercises, their sets and their pinned notes. Ninety sends no rest times, so do not
-        expect the ones the user set to stay. Changes the user made to a Ninety routine in Hevy
-        are therefore lost; undoing the change puts back only what its record holds.
+        What it replaces. An update replaces the whole routine, with its title, exercises, sets
+        and pinned notes, so what the user changed in a Ninety routine in Hevy is no longer in
+        Hevy afterwards. The change record keeps what the routine held just before the write,
+        read from Hevy at that moment, and undoing the change writes that back.
 
         What is gone. A routine Ninety owns that is no longer in Hevy is created again in
         Ninety's folder, and the folder too when it is gone. It is still a routine Ninety
@@ -2288,17 +2303,17 @@ components:
           - type: string
             format: date-time
           - type: 'null'
-          description: '`null` until the workout was read from Hevy once: while it is `queued` for the
-            first time, or when it is `failed` and no read succeeded before. In every other status it
-            is set.'
+          description: '`null` until the workout was read from Hevy once.'
         status:
           $ref: '#/components/schemas/WorkoutStatus'
           description: '`queued`: waiting to be judged. `held`: it moved no track. `proposed`: a proposal
             of origin `workout` or `user` for it waits. `counted`: its proposal was applied. `rejected`,
             `undone`: its proposal was rejected, its change undone. `failed`: it could not be read from
-            Hevy. A proposal that becomes `stale`, because it expired or the program moved under it, decided
-            nothing: a workout that was being counted by hand is `held` again with the reason it had,
-            and a workout that had moved a track is `queued` and judged again without being asked for.
+            Hevy. A proposal that becomes `stale`, because it expired or a change of its tracks was
+            accepted or undone, decided nothing: a workout that was being counted by hand is `held` again
+            with the reason it had, and a workout that had moved a track is `queued` and judged again
+            without being asked for. A workout held as `awaiting_decision` is judged again the same way
+            once the proposal it waited for is accepted, is rejected or becomes `stale`.
             An assistant''s proposal to count a workout does not change the status:
             the workout stays `held`, and countable by the user, until that proposal is accepted.'
         held:
@@ -2321,10 +2336,11 @@ components:
           type: boolean
           description: 'Whether `propose_count_anyway` would take it: it is held as `partial`, `off_plan`
             or `not_ninety`, and a track it can be counted for is free and was opened before the workout
-            started. False for a workout that is `stale` and for one held as `awaiting_decision`. When
-            the proposal such a workout waits for is accepted, the track is opened anew, so the workout
-            is `stale` and cannot be counted; when that proposal is rejected or becomes `stale`, the workout
-            is judged again.'
+            started. False for a workout that is `stale` and for one held as `awaiting_decision`. Accepting
+            a change opens anew every track whose routine the change plans, at the time of acceptance
+            and again when the routine is written; a track it does not plan is not opened anew. So a workout
+            that waited on a planned track is `stale` after the acceptance and cannot be counted, and
+            one that waited on a track the change held but did not plan is judged like a new one.'
         can_recalculate:
           type: boolean
           description: Whether `recalculate` would judge it again.

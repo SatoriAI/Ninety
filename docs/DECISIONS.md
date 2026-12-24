@@ -8,11 +8,11 @@ Descriptions in `server/openapi.yaml` change, and one field may now be null. No 
 
 - **A proposal of any origin becomes `stale` 30 days after it was made** when nobody accepts or rejects it, and accepting it then answers `proposal_stale`.
 - **`Workout.started_at` is null until the workout was read from Hevy once.** A delivery only names the workout.
-- **A workout that waited for a proposal that was then accepted cannot be counted by hand.** It is `stale`, because the write opens the track anew (`docs/RULES-531.md` 8.7). The contract said the opposite. `can_count` is false for it and while it waits.
-- **A workout whose proposal expired, or whose program moved, is judged again without being asked for.** One that was being counted by hand is held again with its reason.
-- **`hevy_refused` also covers a write that Ninety could not make:** Hevy has no single built-in exercise for a lift, or a routine or folder is in a state Ninety will not touch.
-- **An update replaces the whole routine,** so what the user changed in a Ninety routine in Hevy is lost. The contract says so where a client shows the effect of a proposal.
-- **Accepting and undoing end only the pending proposals that touch the same tracks.** Pending proposals for other tracks are recalculated in the same transaction and stay pending. The contract already says this of undo and is unchanged; the code follows with the task that accepts and undoes.
+- **A workout that waited for a proposal that was then accepted cannot be counted by hand.** It is `stale`, because accepting a change opens anew every track whose routine the change plans (`docs/RULES-531.md` 8.7). The contract said the opposite. `can_count` is false for it and while it waits. One that waited on a track the change held but did not plan is judged like a new one.
+- **A workout whose proposal became `stale` is judged again without being asked for.** One that was being counted by hand is held again with its reason.
+- **`hevy_refused` also covers a write that Ninety could not make:** Hevy has no single built-in exercise for a lift, or a routine or folder is in a state Ninety will not touch. The change stands, as after a refusal by Hevy.
+- **An update replaces the whole routine,** so what the user changed in a Ninety routine in Hevy is no longer in Hevy afterwards. The change record keeps what the routine held just before the write, and undoing the change writes that back.
+- **Accepting and undoing end only the pending proposals that touch the same tracks.** Pending proposals for other tracks are recalculated in the same transaction and stay pending, with the same ID and origin and a new effect. The contract said only the first half, and only of undo; it now says both of both. The code follows with the task that accepts and undoes.
 
 Tasks affected: the workout operations (`started_at`, `can_count`), accepting proposals and undo (`RoutineWrite`), and the app screens and MCP tools that show workouts, proposals and failed routines.
 
