@@ -117,6 +117,7 @@ class ChangeRoutine(OwnedByAccount, Base):
         ),
         CheckConstraint("hevy <> 'written' OR read_at IS NOT NULL", name="read_before_written"),
         CheckConstraint("held_before IS NULL OR read_at IS NOT NULL", name="read_before_held"),
+        CheckConstraint("NOT may_have_written OR read_at IS NOT NULL", name="read_before_sent"),
         # The worker looks for them every few seconds.
         Index(
             "ix_change_routines_pending",
@@ -137,8 +138,10 @@ class ChangeRoutine(OwnedByAccount, Base):
     tried_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     written_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created: Mapped[bool | None]
-    # The whole routine as Hevy held it before this change first wrote to it, whatever later tries
-    # found. An undo writes it back. Null when there was none.
+    # True from right before a write is sent until Hevy has refused it. After silence nobody knows.
+    may_have_written: Mapped[bool]
+    # The whole routine as Hevy held it before the first write of this change that can have arrived.
+    # An undo writes it back. Null when there was none.
     held_before: Mapped[Any | None] = mapped_column(JSONB(none_as_null=True))
     # The same as Hevy held it before the last write was sent, which replaces all of it: a
     # `Routine` of `server/hevy/api.py`, as it writes itself. Null when there was none.

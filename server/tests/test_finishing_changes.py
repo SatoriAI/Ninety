@@ -9,9 +9,10 @@ import sys
 import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
 from datetime import datetime, timedelta
 from itertools import count
-from threading import Barrier
+from threading import Barrier, BrokenBarrierError
 
 import pytest
 from ninety_engine.weights import Unit, Weight
@@ -237,6 +238,27 @@ def test_what_is_over_ends_for_the_account_whose_lock_is_held(
     assert (one.ended(ones), other.ended(others)) == ({SQUAT: GIVEN_UP}, {SQUAT: PENDING})
 
 
+def test_a_routine_asked_for_again_is_finished_by_the_worker_when_the_request_dies(
+    world: World,
+) -> None:
+    world.with_program()
+    proposal = world.propose(Skip(SQUAT))
+    refused = HevyError("Hevy refused a write with 400")
+    world.writes.fail_at = {0: ("before", refused), 1: ("after", Died())}
+    world.accept(proposal)
+    assert world.ended(proposal) == {SQUAT: ("failed", "hevy_refused")}
+    world.now += HOUR
+    with pytest.raises(Died):
+        world.accept(proposal)
+    assert world.ended(proposal) == {SQUAT: PENDING}
+    assert world.owed(SQUAT).hevy == "pending"
+    world.now += 15 * MINUTE
+    work(world)
+    assert world.ended(proposal) == {SQUAT: WRITTEN}
+    # Hevy had taken it.
+    assert world.writes.calls == ["update"] * 2
+
+
 # A newer change
 
 
@@ -297,6 +319,50 @@ def test_every_account_has_its_turn_whatever_the_others_owe(
         assert len(set(accounts)) == len(accounts) <= 2
     assert {one.account, another.account} <= {*rounds[0], *rounds[1]}
     assert [account for accounts in rounds for account in accounts].count(many.account) == 4
+
+
+def test_of_one_account_the_routine_tried_longest_ago_is_tried(world: World) -> None:
+    silence(world)
+    world.accept(world.propose(DEMO))
+    world.now += 2 * HOUR
+    for order in (LIFTS, LIFTS[::-1]):
+        with world.sessions.begin() as session:
+            for ago, slug in enumerate(order):
+                routine = update(ChangeRoutine).where(ChangeRoutine.session == slug)
+                session.execute(routine.values(tried_at=START + ago * MINUTE))
+        with world.sessions.begin() as session:
+            assert [one.session for one in due_routines(session, world.now)] == [order[0]]
+
+
+def test_a_round_is_20_routines_for_4_accounts_at_once(sessions: sessionmaker[Session]) -> None:
+    worlds = [World(sessions, f"user-{number}") for number in range(21)]
+    active: list[int] = []
+    most: list[int] = []
+    full = Barrier(4, timeout=10)
+
+    def look() -> None:
+        active.append(1)
+        most.append(len(active))
+        # Nobody goes on before four are here, so a fifth would be seen.
+        with suppress(BrokenBarrierError):
+            full.wait()
+        time.sleep(0.02)
+        active.pop()
+
+    for world in worlds:
+        with sessions.begin() as session:
+            proposal = session.get_one(Proposal, world.propose(DEMO))
+            assert adopt(session, proposal, world.now)
+        world.hevy.before = once(look)
+        world.now += HOUR
+    asked: list[int] = []
+    work(*worlds, asked=asked)
+    assert (len(asked), max(most)) == (20, 4)
+
+
+def once(do: Callable[[], None]) -> Callable[[], None]:
+    left = [do]
+    return lambda: left.pop()() if left else None
 
 
 def test_the_account_that_waits_longest_goes_first(
