@@ -55,7 +55,7 @@ Uzupełniona 23.12 z odpowiedzi Dawida: testu technicznego nie było; Hevy Pro j
 | 021 | Uwierzytelniony klient Hevy (odczyty) i odświeżanie tokenów | B | Opus | **scalone** 24.12: (a) PR #22, (b) PR #26 (`Review 2/3: APPROVED`, critical-reviewer, CI zielone na fc6abba). Sugestie z rundy 2 w zadaniu 024 |
 | 024 | Poprawki po review klienta odczytów | B | Opus | **scalone** 24.12, PR #27, `Review 2/3: APPROVED` (critical-reviewer), CI zielone na 8ca6255. Dla zadania mapującego trening na silnik: `NotUsable` = brak wartości, nigdy 0; typ zestawu nie do użycia nie jest liczony. Pierwszy prawdziwy odczyt: czy każdy zestaw i ćwiczenie ma niepowtarzalny `index` |
 | 025 | Podgląd programu bez logowania w aplikacji | D | Opus | PR #29 (źródło +728, testy +558), CI zielone na 512ef87; `Review 1/3` u reviewer (Opus) w toku. Zrzuty: scratchpad `task-025/` |
-| 026 | Zapis do Hevy: klient zapisu, własność, jednorazowa kopia (migracja 0005); `accept_proposal`, dziennik zmian; `undo_last_change` | B/C | Opus | brief gotowy (`briefs/026-writing-to-hevy.md`), trzy PR-y; start po scaleniu #28; review: critical-reviewer (Fable) |
+| 026 | Zapis do Hevy: klient zapisu, własność, jednorazowa kopia (migracja 0005); `accept_proposal`, dziennik zmian; `undo_last_change` | B/C | Opus | (a) klient zapisu, własność, kopia: w toku (autor klienta odczytów); (b), (c) po scaleniu (a) i #28. Review: critical-reviewer (Fable). Następna migracja po 0005: 0006 |
 | 022 | `set_training_max`, `change_unit` w silniku | A | Opus | **scalone** 24.12, PR #24, `Review 1/3: APPROVED` (critical-reviewer), CI zielone na 5048427. Silnik kompletny dla 5/3/1. Dla serwera (`accept_proposal`): przesunąć `opened_at` przy zapisie; ocenić oczekujące treningi przed zastosowaniem zmiany; test na oba. Do decyzji Dawida: ostrzeżenie przy zmianie jednostki (tam i z powrotem zawsze zabiera 0,5 kg albo 1-2 lb). Porządki: README silnika (round trip nigdy nie jest tożsamością), linia >80 pod D11 (b), jedna funkcja na powtórzone kontrole |
 | 023 | Stan programu, ustawienia i propozycje w bazie (migracja 0004), dziesięć operacji bez zapisu do Hevy | C | Opus | (a) **scalone** 24.12, PR #25. (b) PR #28 (źródło +680, testy +635), CI zielone na 7061de0; `Review 1/3` u reviewer (Opus) w toku. Uwagi dla `accept_proposal` jak wyżej |
 | 016 | Tekst strony prywatności wg kontraktu + własny port testów przeglądarkowych | D/G | Opus | **scalone** 23.12, PR #17, `Review 2/3: APPROVED`, CI zielone na 28d97a6. Do sprawdzenia przez Dawida w aplikacji Hevy: ekran połączonych aplikacji. Sugestie na później: "can never change your settings" a preferencje przez propozycję; czas życia tokenu asystenta |
@@ -86,7 +86,7 @@ Brak.
 
 ## Licznik Fable
 
-Zadania zlecone: 55 (z review). Na Fable: 14 (projekt typów, review typów, review webhooka, review arytmetyki, projekt kontraktu, review `plan`, review 017a, review 017b, review `advance`, review odświeżania tokenów, review logowania w aplikacji, review zmiany TM i jednostki, review klienta odczytów, review poprawek klienta). To 27%: zgłoszone Dawidowi 23.12.
+Zadania zlecone: 56 (z review). Na Fable: 14 (projekt typów, review typów, review webhooka, review arytmetyki, projekt kontraktu, review `plan`, review 017a, review 017b, review `advance`, review odświeżania tokenów, review logowania w aplikacji, review zmiany TM i jednostki, review klienta odczytów, review poprawek klienta). To 27%: zgłoszone Dawidowi 23.12.
 
 ## Odpowiedzi Dawida 23.12 (wieczór)
 
