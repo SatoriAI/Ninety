@@ -5,6 +5,7 @@ description = "REST API, Hevy adapter, worker and MCP server for Ninety"
 requires-python = "==3.13.*"
 dependencies = [
     "alembic>=1.20",
+    "cryptography>=51.0",
     "fastapi>=0.168",
     "ninety-engine",
     "psycopg[binary]>=3.3",
