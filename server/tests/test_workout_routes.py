@@ -10,7 +10,9 @@ from pydantic import SecretStr
 from sqlalchemy import Engine, delete, text, update
 from sqlalchemy.orm import Session, sessionmaker
 
+from server.api.routes.programs import MAX_BODY_BYTES
 from server.api.routes.workouts import read_hevy_api
+from server.domain.accounts.removing import remove_account
 from server.domain.base import Base
 from server.domain.hevy_routines.connected import HevyAccount
 from server.domain.proposals.calculating import Skip
@@ -308,6 +310,44 @@ def test_a_rejected_proposal_and_an_assistants_are_not_named(
     assert user.read(f"/api/v1/proposals/{assistants.id}")["status"] == "pending"
 
 
+def test_without_a_program_a_workout_can_be_neither_counted_nor_judged_again(
+    app: FastAPI, database: Engine, account: HevyAccount, hevy: Reads
+) -> None:
+    other = connect(account.sessions, hevy, "user-2")
+    hevy.workouts.append(bench("w", 1))
+    workouts.announce(account.sessions, "w", "user-2")
+    workouts.drain_for(other, datetime.now(UTC))
+    workout = record(other, "w")
+    nobody = Caller(app, database, other.account_id, "user")
+    assert nobody.read(path(workout))["held"] == "no_program"
+    assert can(nobody, workout) == (False, False)
+
+
+def test_of_two_proposals_for_a_workout_the_newest_is_named(
+    user: Caller, account: HevyAccount
+) -> None:
+    workout = deliver(account, bench("w", 1))
+    [first] = proposals_of(account, workout)
+    assert accept(account, first, day(2))
+    # As when its change was undone and it was counted again.
+    second = count_by_hand(account, workout, "user", SQUAT)
+    with account.sessions.begin() as session:
+        waiting = session.get_one(Proposal, second.id)
+        waiting.program_version, waiting.expires_at = 2, day(1000)
+    assert user.read(path(workout))["proposal_id"] == str(second.id)
+    assert [one.status for one in proposals_of(account, workout)] == ["applied", "pending"]
+
+
+def test_no_answer_about_a_workout_is_kept_by_a_cache(user: Caller, account: HevyAccount) -> None:
+    workout = deliver(account, bench("w", 1, "62.5x5"))
+    for answer in (
+        user.get(WORKOUTS),
+        user.get(path(workout)),
+        user.post(DRY_RUNS, {"workout_id": str(workout.id)}),
+    ):
+        assert (answer.status_code, answer.headers["cache-control"]) == (200, "no-store")
+
+
 # Dry run
 
 
@@ -407,3 +447,22 @@ def test_a_dry_run_of_what_hevy_does_not_have_has_no_workout(
 def test_what_hevy_answers_in_another_shape_is_no_answer(user: Caller, hevy: Reads) -> None:
     hevy.listing = HevyError("status 400")
     assert refusal(user.post(DRY_RUNS, {"workout_id": None})) == UNAVAILABLE
+
+
+def test_a_dry_run_reads_no_large_body(user: Caller, hevy: Reads) -> None:
+    body = {"workout_id": None, "more": "x" * MAX_BODY_BYTES}
+    assert user.post(DRY_RUNS, body).status_code == 413
+    assert hevy.asked == []
+
+
+def test_an_account_removed_during_a_dry_run_is_signed_out(
+    user: Caller, account: HevyAccount, hevy: Reads
+) -> None:
+    def remove() -> None:
+        with account.sessions.begin() as session:
+            remove_account(session, "user-1")
+
+    hevy.workouts.append(bench("w", 1))
+    hevy.meanwhile = remove
+    answer = user.post(DRY_RUNS, {"workout_id": None})
+    assert refusal(answer) == (401, ["unauthorized"], [])

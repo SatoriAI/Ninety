@@ -139,7 +139,7 @@ Every table hangs off `accounts` through foreign keys that cascade, so deleting 
 ### Asking about workouts
 
 - **Lists are sorted by Ninety's own ID,** the last recorded first, because a workout that was never read has no start.
-- **What is derived and not stored** (`viewing.py`): `proposal_id` is the newest pending or applied proposal of origin `workout` or `user` that names the workout. `can_count` needs a workout held as `partial`, `off_plan` or `not_ninety`, and a track of its routine (any track, when it is from none of ours) that nothing holds and that was opened before the workout started. `can_recalculate` is false while the workout is queued, proposed, counted or awaiting a decision, for a simulated one, and while the account is paused.
+- **What is derived and not stored** (`viewing.py`): `proposal_id` is the newest pending or applied proposal of origin `workout` or `user` that names the workout. `can_count` needs a workout held as `partial`, `off_plan` or `not_ninety`, and a track of its routine (any track, when it is from none of ours) that nothing holds and that was opened before the workout started. `can_recalculate` is false while the workout is queued, proposed, counted or awaiting a decision, for a simulated one, and while the account is paused or has no program.
 - **`dry_run` is the same handling in a transaction that is always rolled back,** on a record made for it, so it cannot differ from what would happen and stores nothing.
 
 ## App (`app/`)
