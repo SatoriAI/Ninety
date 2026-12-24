@@ -45,13 +45,13 @@ async function askDirectly(
   unit: 'kg' | 'lb',
   asked: Pick<PreviewRequest, 'training_maxes' | 'week'>,
 ): Promise<ProgramPreview> {
-  const { items } = (await (await page.request.get(PROGRAMS)).json()) as { items: Offer[] };
+  const { items }: { items: Offer[] } = await (await page.request.get(PROGRAMS)).json();
   const preferences = items[0]?.defaults.find(({ bar }) => bar.unit === unit);
   const answer = await page.request.post(PREVIEW, {
     data: { program: '531', preferences, ...asked },
   });
   expect(answer.status()).toBe(200);
-  return (await answer.json()) as ProgramPreview;
+  return answer.json();
 }
 
 const setLine = ({ role, reps, amrap, load }: SetPlan) => [
@@ -113,7 +113,7 @@ test('a weight that arithmetic or a number type would change is printed as it ca
 }) => {
   let changed: ProgramPreview | undefined;
   await page.route(PREVIEW, async (route) => {
-    const answer = (await (await route.fetch()).json()) as ProgramPreview;
+    const answer: ProgramPreview = await (await route.fetch()).json();
     let made = 0;
     const strange = () => `${(made += 1)}2345678901234567890.${made}0`;
     for (const { exercises } of answer.routines) {
@@ -152,7 +152,7 @@ test('each lift can be entered in each of the three ways', async ({ page }) => {
   const training_maxes: PreviewRequest['training_maxes'] = {
     overhead_press: { method: 'direct', weight: kg('47.5') },
     deadlift: { method: 'tested_1rm', weight: kg('152.5') },
-    bench_press: { method: 'estimated_1rm', weight: kg('90'), reps: '5' },
+    bench_press: { method: 'estimated_1rm', weight: kg('90'), reps: 5 },
     squat: { method: 'direct', weight: kg('110') },
   };
   expect((await asking).postDataJSON()).toMatchObject({ training_maxes, week: 1 });
@@ -209,6 +209,8 @@ for (const [way, recover] of [
 
 for (const [reps, sentence] of [
   ['', t('preview.noReps')],
+  ['5.5', t('preview.notReps')],
+  ['9007199254740993', t('preview.tooLong')],
   ['0', 'Input should be greater than or equal to 1'],
 ] as const) {
   test(`reps typed as "${reps}" are refused beside the reps`, async ({ page }) => {
@@ -219,6 +221,7 @@ for (const [reps, sentence] of [
     await submit(page);
     await expect(repsOf(page, 'Squat')).toHaveAccessibleDescription(sentence);
     await expect(page.getByRole('alert')).toHaveText([sentence, t('preview.refused')]);
+    await expect(repsOf(page, 'Squat')).toHaveValue(reps);
 
     // Without the field, nothing says any more that something is marked.
     await choose(page, 'Squat', t('preview.method.direct'));
@@ -228,13 +231,15 @@ for (const [reps, sentence] of [
   });
 }
 
-test('a refusal quotes the reps that were typed, however long', async ({ page }) => {
+test('the most reps the app sends are quoted by the API as they were typed', async ({ page }) => {
   await open(page);
   await enterTrainingMaxes(page, '95');
   await choose(page, 'Squat', t('preview.method.estimated_1rm'));
-  await repsOf(page, 'Squat').fill('9007199254740993');
+  await repsOf(page, 'Squat').fill('9999');
   await submit(page);
-  await expect(page.getByRole('alert').first()).toContainText('from 9007199254740993 reps');
+  await expect(
+    field(page, 'Squat', t('preview.weight.estimated_1rm', { unit: 'kg' })),
+  ).toHaveAccessibleDescription(/from 9999 reps/);
 });
 
 for (const [what, change] of [

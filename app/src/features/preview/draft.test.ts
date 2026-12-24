@@ -1,6 +1,5 @@
 import { expect, test } from 'vitest';
 
-import type { components } from '@/api/schema';
 import { t } from '@/i18n/t';
 
 import {
@@ -51,7 +50,7 @@ test('what was typed becomes one entry per lift, in the unit and with its defaul
         bench_press: {
           method: 'estimated_1rm',
           weight: { amount: '200.5', unit: 'lb' },
-          reps: '5',
+          reps: 5,
         },
         squat: { method: 'direct', weight: { amount: '285.00', unit: 'lb' } },
       },
@@ -91,10 +90,7 @@ test('the samples are asked for without training maxes', () => {
 test('the training maxes of a plan are entered as they are written', () => {
   const weight = { amount: '110.50', unit: 'lb' } as const;
   const plan = { tracks: [{ track: 'squat', training_max: { weight, explanation: '' } }] };
-  const filled = withTrainingMaxesOf(
-    EMPTY,
-    plan as unknown as components['schemas']['ProgramPreview'],
-  );
+  const filled = withTrainingMaxesOf(EMPTY, plan);
   expect(filled.lifts).toEqual({ squat: { method: 'direct', weight: '110.50', reps: '' } });
 });
 

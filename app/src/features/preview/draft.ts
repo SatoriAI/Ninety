@@ -6,15 +6,9 @@ import { readReps, readWeight } from './typedNumber';
 
 type Schemas = components['schemas'];
 export type Offer = Schemas['ProgramOffer'];
-type Contract = Schemas['PreviewRequest'];
-type Entry = NonNullable<Contract['training_maxes']>[string];
-type Typed<E> = E extends { reps: number } ? Omit<E, 'reps'> & { reps: string } : E;
-type TrainingMaxes = Record<string, Typed<Entry>>;
-
-/** The contract's request with the reps as the digits that were typed. */
-export type PreviewRequest = Omit<Contract, 'training_maxes'> & {
-  training_maxes: TrainingMaxes | null;
-};
+export type PreviewRequest = Schemas['PreviewRequest'];
+type TrainingMaxes = NonNullable<PreviewRequest['training_maxes']>;
+type Entry = TrainingMaxes[string];
 
 export const METHODS = ['direct', 'tested_1rm', 'estimated_1rm'] as const;
 export type Method = Entry['method'] & (typeof METHODS)[number];
@@ -35,7 +29,10 @@ export function withLift(draft: Draft, track: string, change: Partial<TypedLift>
 }
 
 /** The training maxes of a plan, entered as they are written there. */
-export function withTrainingMaxesOf(draft: Draft, plan: Schemas['ProgramPreview']): Draft {
+export function withTrainingMaxesOf(
+  draft: Draft,
+  plan: { tracks: Pick<Schemas['TrackPosition'], 'track' | 'training_max'>[] },
+): Draft {
   const lifts = plan.tracks.map(({ track, training_max }): [string, TypedLift] => [
     track,
     { ...NOTHING_TYPED, weight: training_max.weight.amount },
@@ -75,7 +72,7 @@ export function readDraft(
     }
     const reps = readReps(typed.reps);
     if ('problem' in reps) problems[repsField(track)] = [t(reps.problem)];
-    else training_maxes[track] = { method, weight, reps: reps.value };
+    else training_maxes[track] = { method, weight, reps: Number(reps.value) };
   }
   if (Object.keys(problems).length > 0) return { problems };
   return { request: { ...sampleRequest(offer, draft), training_maxes } };

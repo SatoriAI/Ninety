@@ -35,3 +35,8 @@ test('reps are a whole number', () => {
   expect(readReps('5')).toEqual({ value: '5' });
   expect(readReps('5,5')).toEqual({ problem: 'preview.notReps' });
 });
+
+test('reps have at most four digits', () => {
+  expect(readReps('9999')).toEqual({ value: '9999' });
+  expect(readReps('10000')).toEqual({ problem: 'preview.tooLong' });
+});
