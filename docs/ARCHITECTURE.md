@@ -56,7 +56,7 @@ Every table hangs off `accounts` through foreign keys that cascade, so deleting 
 | --- | --- | --- |
 | `account_settings` | account that changed a switch | `automatic`, `mcp_writes`, `paused`. No row means all off. |
 | `programs` | account | The state, the preferences, whether it is a demo, and `version`, which every write of the state or the preferences raises. The program slug and the definition revision are generated from the state. |
-| `program_routines` | routine of the program | The change that owes it, how its last write ended, and the plan Hevy last took. |
+| `program_routines` | routine of the program | The change that owes it, how its last write ended, and the plan Hevy last took. Accepting a program makes a row for every routine, also for one Hevy never answered for: `read_program` expects it. |
 | `proposals` | proposal | Kind, origin, status and expiry; what was asked; the program before; and the whole program after, with the routines to write and the verdicts. |
 | `proposal_tracks` | track a proposal touches | A copy of the proposal's status, which the database keeps equal. A unique index allows one pending proposal per track. |
 

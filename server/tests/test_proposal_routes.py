@@ -169,6 +169,32 @@ def test_a_routine_hevy_refused_says_why(user: Caller, database: Engine) -> None
     assert read["bench_press"]["hevy"] == "written"
 
 
+def test_a_program_from_the_users_own_training_maxes_is_no_demo(user: Caller) -> None:
+    user.apply(user.propose(PROGRAM, DEMO | {"training_maxes": four(direct("95"))}))
+    assert user.read(PROGRAM)["demo"] is False
+
+
+def test_each_account_reads_what_hevy_holds_of_its_own_routines(
+    accounts: list[Caller], database: Engine
+) -> None:
+    failed: Json = {"hevy": "failed", "failure": "hevy_refused", "written_at": None}
+    written: Json = {"hevy": "written", "failure": None, "written_at": "2026-03-03T12:00:00Z"}
+    expected = {}
+    for caller, held in zip(accounts, (written, failed), strict=True):
+        proposal = caller.propose(PROGRAM, DEMO)
+        caller.apply(proposal)
+        expected[caller] = held | {"change_id": proposal["id"]}
+    with Session(database) as session, session.begin():
+        session.execute(
+            update(ProgramRoutine)
+            .where(ProgramRoutine.account_id == accounts[1].account)
+            .values(**failed, written_plan=None)
+        )
+    for caller, held in expected.items():
+        routines = caller.read(PROGRAM)["routines"]
+        assert [{name: routine[name] for name in held} for routine in routines] == [held] * 4
+
+
 def test_the_standing_is_that_of_the_lift_furthest_behind(user: Caller) -> None:
     user.with_program()
     seen = []
@@ -433,7 +459,8 @@ def test_preferences_that_cannot_be_planned_with_name_the_field(
 @pytest.mark.parametrize(
     ("entry", "field"),
     [
-        ({"method": "guess", "weight": weight("100")}, ""),
+        ({"method": "guess", "weight": weight("100")}, "method"),
+        ({"weight": weight("100")}, "method"),
         (direct("-1"), "direct.weight.amount"),
         (estimated("100", 0), "estimated_1rm.reps"),
         (direct("0"), "weight"),
@@ -445,9 +472,8 @@ def test_a_training_max_that_is_refused_names_the_field(
     user: Caller, entry: Json, field: str
 ) -> None:
     user.with_program()
-    fields = [field] if field else []
     asked = user.post(f"{SQUAT}/training-max", entry)
-    assert refusal(asked) == (422, ["invalid_request"], fields)
+    assert refusal(asked) == (422, ["invalid_request"], [field])
 
 
 @pytest.mark.parametrize("path", [PROGRAM, *(path for path, body in ASKED if body)])
@@ -509,6 +535,15 @@ def test_a_proposal_reads_the_same_after_the_program_has_moved(user: Caller) -> 
     user.apply(proposal)
     after = user.read(f"{PROPOSALS}/{proposal['id']}")
     assert (after["status"], after["effect"]) == ("applied", proposal["effect"])
+
+
+def test_a_proposal_from_a_workout_names_the_workout(user: Caller, database: Engine) -> None:
+    user.with_program()
+    proposal = user.propose(f"{SQUAT}/skip")
+    judged = {"kind": "workout", "origin": "workout", "workout_id": 7}
+    with Session(database) as session, session.begin():
+        session.execute(update(Proposal).where(Proposal.id == int(proposal["id"])).values(**judged))
+    assert user.read(f"{PROPOSALS}/{proposal['id']}") == proposal | judged | {"workout_id": "7"}
 
 
 @pytest.mark.parametrize("ask", ["read", "list", "reject", "program"])

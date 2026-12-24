@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Query
 
 from server.api.deps import AccountRowsDep, CurrentSession, SessionDep
 from server.api.errors import CodedError
@@ -82,11 +82,9 @@ def described(proposal: Proposal) -> schemas.Proposal:
 def current_proposal(
     proposal_id: str, current: CurrentSession, rows: AccountRowsDep, session: SessionDep
 ) -> Proposal:
-    number = read_id(proposal_id)
-    if number is None:
-        raise HTTPException(404)
     mark_stale(session, current.account_id, datetime.now(UTC))
-    return rows.one(Proposal, Proposal.id == number)
+    # What is no ID of ours is `None` here and equals no row.
+    return rows.one(Proposal, Proposal.id == read_id(proposal_id))
 
 
 CurrentProposal = Annotated[Proposal, Depends(current_proposal)]
