@@ -13,8 +13,8 @@ import pytest
 from pydantic import SecretStr
 
 from server.hevy import oauth
-from server.hevy.errors import HevyError, HevyUnavailable
-from server.hevy.oauth import HevyOAuthClient, read_grant
+from server.hevy.errors import HevyAccessRefused, HevyError, HevyUnavailable
+from server.hevy.oauth import HevyOAuthClient, read_grant, read_refreshed
 from server.hevy.oauth_stub import HevyOAuthStub
 
 # The shape developers.hevy.com documents, with made-up values.
@@ -107,6 +107,27 @@ def test_a_code_is_exchanged_with_a_form_in_the_body(serve: Callable[..., Any]) 
     assert grant.tokens.access.get_secret_value() == "marker-access"
     assert grant.tokens.refresh.get_secret_value() == "marker-refresh"
     assert grant.expires_in.total_seconds() == 3600
+
+
+def test_a_refresh_sends_the_documented_form_and_needs_no_user_in_the_answer(
+    serve: Callable[..., Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Hevy documents that a refresh does not return the user.
+    for field in ("user_id", "username", "profile_pic"):
+        monkeypatch.delitem(ANSWER, field)
+    with serve(200, {}) as received:
+        refreshed = CLIENT.refresh(SecretStr("refresh-1&"))
+    [(path, content_type, body)] = received
+    assert (path, content_type) == ("/api/token", "application/x-www-form-urlencoded")
+    assert parse_qs(body) == {
+        "grant_type": ["refresh_token"],
+        "refresh_token": ["refresh-1&"],
+        "client_id": ["client-1"],
+        "client_secret": ["marker-secret"],
+    }
+    assert refreshed.tokens.access.get_secret_value() == "marker-access"
+    assert refreshed.tokens.refresh.get_secret_value() == "marker-refresh"
+    assert refreshed.expires_in.total_seconds() == 3600
 
 
 def test_the_client_secret_does_not_follow_a_redirect(serve: Callable[..., Any]) -> None:
@@ -245,3 +266,43 @@ def test_a_code_of_the_stub_works_once() -> None:
     assert stub.exchange(code).hevy_user_id == "user-1"
     with pytest.raises(HevyError):
         stub.exchange(code)
+
+
+@pytest.mark.parametrize("status", [400, 401])
+@pytest.mark.parametrize(
+    "body", [b"", b"marker", b'{"error": "invalid_grant", "marker": 1}', b'{"error": {}}']
+)
+def test_a_refused_refresh_token_is_told_apart_without_quoting_hevy(
+    status: int, body: bytes
+) -> None:
+    with pytest.raises(HevyAccessRefused, match=str(status)) as refusal:
+        read_refreshed(status, body)
+    assert_nothing_of_hevys(refusal.value)
+
+
+@pytest.mark.parametrize(
+    ("status", "body"),
+    [
+        (401, b'{"error": "invalid_client"}'),
+        (400, b'{"error": "unauthorized_client"}'),
+        (400, b'{"error": "invalid_request"}'),
+        (400, b'{"error": "unsupported_grant_type"}'),
+        (302, b""),
+        (403, b""),
+        (404, b""),
+        (200, b'{"access_token": "marker"}'),
+    ],
+)
+def test_a_failed_refresh_that_is_not_about_the_token_does_not_blame_it(
+    status: int, body: bytes
+) -> None:
+    with pytest.raises(HevyError, match=str(status)) as refusal:
+        read_refreshed(status, body)
+    assert not isinstance(refusal.value, HevyAccessRefused)
+    assert_nothing_of_hevys(refusal.value)
+
+
+@pytest.mark.parametrize("status", [429, 500, 503])
+def test_an_overloaded_hevy_refuses_no_refresh_token(status: int) -> None:
+    with pytest.raises(HevyUnavailable, match=str(status)):
+        read_refreshed(status, b"")

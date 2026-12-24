@@ -44,6 +44,17 @@ From the authentication page of developers.hevy.com. Not yet exercised against t
 - **Refresh:** the same address with `grant_type=refresh_token`. Each refresh token works once, and a refresh does not return the user fields.
 - **Not documented:** the status and body of a refused exchange, the lifetime of a refresh token, and a revocation endpoint. Deleting a Ninety account therefore does not end the grant at Hevy, and webhook deliveries for that user may continue.
 
+## Refreshing tokens, read on 24 December 2026
+
+From the authentication and rate limit pages of developers.hevy.com. Not yet exercised against the live service.
+
+- **Request:** `POST https://hevy.com/api/token` with `grant_type=refresh_token`, `refresh_token`, `client_id` and `client_secret`, form-encoded like the exchange. No scope and no `redirect_uri`.
+- **Rotation:** "Each refresh token works once: the response has a new one and the old one stops working, so save it before you use the new access token. Don't refresh the same token from two places at once."
+- **Answer:** the same as for the exchange without `user_id`, `username` and `profile_pic`. The documentation prints no example of it, so that `expires_in` is there is an assumption; without it a refresh ends as `HevyError`.
+- **A refused refresh token:** the status and the body are not documented. Ninety takes a 400 or a 401 as "sign in again", except when the body names an `error` of RFC 6749 that is about the client (`invalid_client`, `invalid_request`, `unauthorized_client`, `unsupported_grant_type`): a wrong client secret must not disconnect every user. Any other status changes nothing. To check on staging: what Hevy answers to a spent refresh token, and what it answers to a wrong client secret.
+- **Not documented:** whether a refresh ends the previous access token before its hour is over, and whether a second use of a spent refresh token also ends the tokens that came after it.
+- **Rate limits:** each limit is a fixed window that starts with the first request. The page names only API endpoints, so whether the token endpoint counts is not documented.
+
 ## Open questions
 
 Answer each one with a test before writing code that depends on it. Record the answer, the date and how it was tested.
