@@ -1,6 +1,6 @@
 # STATUS
 
-Ostatnia aktualizacja: 24.12.2026 (sesja 1 trwa). Scalone PR-y: #1-#5, #7-#20 (21, w tym #21 i #22). Otwarte: #35, #36, #37, #38. Scalone 33 PR-y (#1-#5, #7-#34). Następna migracja: 0005. Na `Ninety-API` ustawione też `PUBLIC_URL` i `BEHIND_PROXY=true`.
+Ostatnia aktualizacja: 24.12.2026 (sesja 1 trwa). Scalone PR-y: #1-#5, #7-#20 (21, w tym #21 i #22). Otwarte: #36, #37, #38. Scalone 34 PR-y (#1-#5, #7-#35). Następna migracja: 0005. Na `Ninety-API` ustawione też `PUBLIC_URL` i `BEHIND_PROXY=true`.
 
 ## Stan względem bramki
 
@@ -192,3 +192,5 @@ Trzy blokujące naprawione wg autora; ok. 1360 linii źródeł (przyjęte). **De
 
 Kod przeczytany przez CTO (`accepting.py`, `finishing.py`, `opening_anew.py`). Scalenie po zielonym CI na stanie z `main`.
 **Decyzja CTO (przed pierwszym prawdziwym przyjęciem, w zadaniu workera ponowień 026 b2):** przy zapisie trzymać pierwszy odczyt rutyny obok najnowszego. Dziś: zapis dotarł bez odpowiedzi, użytkownik trenuje, przyjęcie wysłane ponownie → `replaced` to plan po treningu, a rutyna sprzed zmiany (z edycjami użytkownika) nie jest w żadnym rekordzie; cofnięcie zapisałoby własny plan. Cofnięcie nie może zapisać `replaced`, które niesie plan cofanej zmiany (`routines_before` ma poprzedni plan).
+
+PR #35 **scalony** 24.12 (CI zielone na 590139b, `main` zawarty). #37 i #38 muszą wciągnąć `main` (wspólne: `server/api/app.py`, `server/not_implemented_yet.txt`, `calculating.py`).
