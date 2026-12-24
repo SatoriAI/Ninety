@@ -7,12 +7,14 @@ from collections.abc import Mapping
 from datetime import datetime
 from decimal import Decimal
 
+from ninety_engine.explaining import refuse_unfit
+from ninety_engine.planning import plan_routines, refuse
 from ninety_engine.plans import Advance, Replan, RoutinePlan
 from ninety_engine.prefs import UserPrefs
 from ninety_engine.program import ProgramDefinition, TrackSlug
 from ninety_engine.rounding import nearer
-from ninety_engine.state import Outcome, ProgramState, WorkoutResult
-from ninety_engine.validating import validate_prefs, validate_program
+from ninety_engine.state import Outcome, ProgramState, TrackState, WorkoutResult
+from ninety_engine.validating import validate_prefs, validate_program, validate_state
 from ninety_engine.weights import KG_PER_LB as KG_PER_LB
 from ninety_engine.weights import Explained, Unit, Weight
 
@@ -31,7 +33,7 @@ def plan(
 
     A set's weight is `TM x percent / 100`, rounded once to a loadable weight, and is built
     together with its explanation. The same arguments always give the same plans."""
-    raise NotImplementedError
+    return plan_routines(program, state, prefs)
 
 
 def advance(
@@ -96,7 +98,40 @@ def initial_state(
     """Every track in cycle 1, stage 1, week 1 with no results, under the program's revision.
     `training_maxes` has one entry per track slug, from `training_max_from_1rm` or
     `direct_training_max`."""
-    raise NotImplementedError
+    refuse(validate_program(program))
+    if not isinstance(training_maxes, Mapping):
+        raise ValueError("The training maxes are a mapping with one entry per track")
+    slugs = [track.slug for track in program.tracks]
+    if missing := [slug for slug in slugs if slug not in training_maxes]:
+        raise ValueError(f"No training max for {', '.join(missing)}")
+    if unknown := [slug for slug in training_maxes if slug not in slugs]:
+        raise ValueError(f"The program has no track {', '.join(map(str, unknown))}")
+    for slug, tm in training_maxes.items():
+        if not isinstance(tm, Explained):
+            raise ValueError(f"The training max of {slug} is an Explained, not {tm!r}")
+        refuse_unfit(slug, tm.explanation)
+        # Without a grid a derived training max is the exact product, however long (D4).
+        if program.training_max.grid and tm.weight.decimal_places > TM_PLACES:
+            raise ValueError(
+                f"The training max of {slug} has at most {TM_PLACES} decimal places, "
+                f"not {tm.weight.digits}"
+            )
+    tracks = tuple(
+        TrackState(
+            track=slug,
+            training_max=training_maxes[slug],
+            cycle=1,
+            stage=1,
+            week=1,
+            results=(),
+            opened_at=opened_at,
+            first_stage_tm=training_maxes[slug].weight,
+        )
+        for slug in slugs
+    )
+    state = ProgramState(program.slug, program.revision, tracks)
+    refuse(validate_state(program, state))
+    return state
 
 
 def training_max_from_1rm(
