@@ -2,17 +2,19 @@
 
 from collections.abc import Callable
 from dataclasses import dataclass, replace
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from ninety_engine.codec import from_json, to_json
 from ninety_engine.plans import RoutinePlan
 from ninety_engine.program import ProgramDefinition
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from server.domain.accounts.locking import lock_account
 from server.domain.changes.following import follow
 from server.domain.changes.models import Change, ChangeRoutine
 from server.domain.changes.opening_anew import open_anew, tracks_planned
+from server.domain.changes.waiting import ONE_WRITE_AT_MOST, is_due
 from server.domain.hevy_routines.comparing import holds_plan
 from server.domain.hevy_routines.gate import WriteGate
 from server.domain.hevy_routines.writing import RoutineResult, write_routine
@@ -22,10 +24,6 @@ from server.domain.programs.reading import read_current_program
 from server.hevy.api import Routine
 
 type Clock = Callable[[], datetime]
-
-# How long one write keeps every other away from the same routine, for a process that died with it.
-# Longer than any write takes: each request to Hevy ends after 20 seconds.
-ONE_WRITE_AT_MOST = timedelta(minutes=15)
 
 
 @dataclass(frozen=True)
@@ -50,13 +48,19 @@ def finish_change(gate: WriteGate, change_id: int, clock: Clock) -> None:
         finish_routine(gate, change_id, slug, clock)
 
 
-def finish_routine(gate: WriteGate, change_id: int, slug: str, clock: Clock) -> None:
-    """Try one routine once. Nothing happens when somebody else is writing it."""
+def finish_routine(
+    gate: WriteGate, change_id: int, slug: str, clock: Clock, *, only_when_due: bool = False
+) -> RoutineResult | None:
+    """Try one routine once. `None` when there was nothing to do: Hevy holds it, a newer change owes
+    it, or somebody else is writing it.
+
+    A user who asks again is not kept waiting, and may ask for one that has failed. Whoever is not
+    asked tries `only_when_due`."""
     account = gate.account
     with account.sessions.begin() as session:
-        owed = begin(session, account.account_id, change_id, slug, clock())
+        owed = begin(session, account.account_id, change_id, slug, clock(), only_when_due)
     if owed is None:
-        return
+        return None
 
     def keep(held: Routine | None) -> None:
         with account.sessions.begin() as session:
@@ -65,16 +69,24 @@ def finish_routine(gate: WriteGate, change_id: int, slug: str, clock: Clock) -> 
     result = write_routine(gate, owed.definition, owed.plan, clock(), keep)
     with account.sessions.begin() as session:
         end(session, owed, result, clock())
+    return result
 
 
 def begin(
-    session: Session, account_id: int, change_id: int, slug: str, now: datetime
+    session: Session,
+    account_id: int,
+    change_id: int,
+    slug: str,
+    now: datetime,
+    only_when_due: bool,
 ) -> OwedRoutine | None:
     lock_account(session, account_id)
     row = session.get(ProgramRoutine, (account_id, slug))
     if row is None or row.change_id != change_id or row.hevy == "written":
         return None
     if row.writing_since is not None and now - row.writing_since < ONE_WRITE_AT_MOST:
+        return None
+    if only_when_due and not waits_and_is_due(session, change_id, slug, now):
         return None
     change = session.get_one(Change, change_id)
     [planned] = [one for one in change.result["plans"] if one["session"] == slug]
@@ -91,6 +103,15 @@ def begin(
     )
 
 
+def waits_and_is_due(session: Session, change_id: int, slug: str, now: datetime) -> bool:
+    """Asked under the lock, because another worker can have tried it since it was found due."""
+    # What does not wait has no `pending_since`, so it is never due.
+    asked = select(is_due(now)).where(
+        ChangeRoutine.change_id == change_id, ChangeRoutine.session == slug
+    )
+    return session.scalar(asked) is True
+
+
 def keep_replaced(session: Session, owed: OwedRoutine, held: Routine | None, now: datetime) -> None:
     """Record what the write is about to replace.
 
@@ -103,12 +124,15 @@ def keep_replaced(session: Session, owed: OwedRoutine, held: Routine | None, now
             session, owed.account_id, held, owed.definition, plan
         )
 
+    content = held and held.model_dump(mode="json")
     entry = session.get_one(ChangeRoutine, (owed.change_id, owed.session))
-    if entry.read_at is not None and holds(owed.plan):
+    first = entry.read_at is None
+    if not first and holds(owed.plan):
         return
     # Of a routine that is gone, or never was, nothing differed: `created` says that.
     differed = held is not None and owed.last_written is not None and not holds(owed.last_written)
-    entry.replaced = held and held.model_dump(mode="json")
+    entry.held_before = content if first else entry.held_before
+    entry.replaced = content
     entry.read_at, entry.differed = now, differed
 
 
