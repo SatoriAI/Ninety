@@ -63,6 +63,7 @@ Uzupełniona 23.12 z odpowiedzi Dawida: testu technicznego nie było; Hevy Pro j
 | 031 | Aplikacja: konfiguracja programu, ekran propozycji, odrzucenie, lista propozycji (bez przyjęcia) | D | Opus | **scalone** 24.12, PR #36, `Review 2/3: APPROVED` (reviewer), CI zielone na 04f983d. Zostaje: fokus po przygotowaniu/odrzuceniu; powrót do formularza w trakcie oczekiwania nic nie mówi (propozycja jest na stronie głównej); nowe zrzuty; strona prywatności o liczbach w karcie. Lista „co musi wiedzieć ekran przyjęcia” w komentarzu rundy 2 na PR #36 |
 | 032 | Ocena treningów czekających w kolejce przed zmianą ręczną / zmianą jednostki (funkcja dla jednego konta, 503 gdy nie da się odczytać) | B | Opus | do zlecenia po #37/#38 |
 | 033 | Worker ponowień zapisów (026 b2): 24 h, pierwszy odczyt rutyny, migracja 0008 | B | Opus | w toku (`briefs/033-retry-worker.md`); review krytyczne |
+| 034 | Aplikacja: przyjęcie propozycji, ekran zmiany, stan rutyn na stronie głównej, lista zmian (bez cofnięcia) | D | Opus | w toku (`briefs/034-app-accepting.md`) |
 | 022 | `set_training_max`, `change_unit` w silniku | A | Opus | **scalone** 24.12, PR #24, `Review 1/3: APPROVED` (critical-reviewer), CI zielone na 5048427. Silnik kompletny dla 5/3/1. Dla serwera (`accept_proposal`): przesunąć `opened_at` przy zapisie; ocenić oczekujące treningi przed zastosowaniem zmiany; test na oba. Do decyzji Dawida: ostrzeżenie przy zmianie jednostki (tam i z powrotem zawsze zabiera 0,5 kg albo 1-2 lb). Porządki: README silnika (round trip nigdy nie jest tożsamością), linia >80 pod D11 (b), jedna funkcja na powtórzone kontrole |
 | 023 | Stan programu, ustawienia i propozycje w bazie (migracja 0004), dziesięć operacji bez zapisu do Hevy | C | Opus | **scalone** 24.12: (a) PR #25, (b) PR #28 (`Review 2/3: APPROVED`, reviewer, CI zielone na 7e79c70). Seria żądań: zadanie 027, warunek wdrożenia |
 | 016 | Tekst strony prywatności wg kontraktu + własny port testów przeglądarkowych | D/G | Opus | **scalone** 23.12, PR #17, `Review 2/3: APPROVED`, CI zielone na 28d97a6. Do sprawdzenia przez Dawida w aplikacji Hevy: ekran połączonych aplikacji. Sugestie na później: "can never change your settings" a preferencje przez propozycję; czas życia tokenu asystenta |
@@ -93,7 +94,7 @@ Brak.
 
 ## Licznik Fable
 
-Zadania zlecone: 71 (z review), Fable 20. Na Fable: 19 (projekt typów, review typów, review webhooka, review arytmetyki, projekt kontraktu, review `plan`, review 017a, review 017b, review `advance`, review odświeżania tokenów, review logowania w aplikacji, review zmiany TM i jednostki, review klienta odczytów, review poprawek klienta, review klienta zapisu, review dopuszczania żądań, review porządków aplikacji, review treningów, review przyjęcia propozycji). To 29%: zgłoszone Dawidowi 23.12.
+Zadania zlecone: 72 (z review), Fable 20. Na Fable: 19 (projekt typów, review typów, review webhooka, review arytmetyki, projekt kontraktu, review `plan`, review 017a, review 017b, review `advance`, review odświeżania tokenów, review logowania w aplikacji, review zmiany TM i jednostki, review klienta odczytów, review poprawek klienta, review klienta zapisu, review dopuszczania żądań, review porządków aplikacji, review treningów, review przyjęcia propozycji). To 29%: zgłoszone Dawidowi 23.12.
 
 ## Odpowiedzi Dawida 23.12 (wieczór)
 
