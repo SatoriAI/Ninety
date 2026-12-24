@@ -11,8 +11,7 @@ from threading import Event
 
 from sqlalchemy.exc import SQLAlchemyError
 
-from server.api.app import hevy_for
-from server.api.hevy_reads import hevy_reads_for
+from server.api.app import hevy_door_for, hevy_for
 from server.config.settings import Settings
 from server.domain.accounts.sealing import TokenSealer
 from server.domain.database import session_factory
@@ -40,10 +39,8 @@ def main() -> None:
     for signal_number in (signal.SIGTERM, signal.SIGINT):
         signal.signal(signal_number, lambda *_: stop.set())
     sealer = TokenSealer(b64decode(settings.token_encryption_key.get_secret_value()))
-    work = partial(
-        drain, session_factory(settings), hevy_for(settings), sealer, hevy_reads_for(settings)
-    )
-    run(work, stop)
+    door = hevy_door_for(hevy_for(settings), sealer)
+    run(partial(drain, session_factory(settings), door), stop)
 
 
 if __name__ == "__main__":

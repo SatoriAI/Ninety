@@ -7,14 +7,11 @@ from server.api.deps import (
     AccountRowsDep,
     CurrentCaller,
     CurrentSession,
-    HevyDep,
-    SealerDep,
+    HevyDoorDep,
     SessionDep,
     SessionFactoryDep,
-    SettingsDep,
 )
 from server.api.errors import CodedError
-from server.api.hevy_reads import hevy_reads_for
 from server.api.routes.program import no_program
 from server.api.routes.programs import BoundedRoute, refuse
 from server.api.routes.proposals import described_effect, read_id
@@ -27,26 +24,16 @@ from server.domain.workouts.asking import NotAnswered
 from server.domain.workouts.dry_running import dry_run as judge_only
 from server.domain.workouts.models import Workout
 from server.domain.workouts.viewing import WorkoutView, newest_workouts, view
-from server.hevy.api import HevyApi
 
 router = APIRouter(
     tags=["workouts"], route_class=BoundedRoute, dependencies=[Depends(forbid_storing)]
 )
 
 
-async def read_hevy_api(settings: SettingsDep) -> HevyApi:
-    return hevy_reads_for(settings)
-
-
 async def read_hevy_account(
-    caller: CurrentCaller,
-    sessions: SessionFactoryDep,
-    oauth: HevyDep,
-    sealer: SealerDep,
-    reads: Annotated[HevyApi, Depends(read_hevy_api)],
+    caller: CurrentCaller, sessions: SessionFactoryDep, door: HevyDoorDep
 ) -> HevyAccount:
-    """The account that is asking, never one that a request names."""
-    return HevyAccount(caller.account_id, sessions, oauth, sealer, reads)
+    return door.account(sessions, caller.account_id)
 
 
 HevyAccountDep = Annotated[HevyAccount, Depends(read_hevy_account)]

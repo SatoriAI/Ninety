@@ -18,7 +18,7 @@ from ninety_engine.prefs import Plate, UserPrefs, default_prefs
 from ninety_engine.program import TrackSlug
 from ninety_engine.state import Outcome, ProgramState
 from ninety_engine.weights import Unit, Weight
-from sqlalchemy import URL, Engine, create_engine, delete, func, inspect, select, text
+from sqlalchemy import URL, Engine, create_engine, delete, func, inspect, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -26,6 +26,7 @@ from server.domain.accounts.locking import AccountGone
 from server.domain.accounts.models import Account, SessionKind
 from server.domain.accounts.removing import remove_account
 from server.domain.base import Base
+from server.domain.changes.models import Change
 from server.domain.programs.catalogue import PROGRAMS
 from server.domain.programs.models import Program, ProgramRoutine
 from server.domain.programs.previewing import UNPLANNABLE, Entered, OneRepMax, Refused
@@ -270,18 +271,18 @@ def test_what_hevy_held_before_is_the_plan_it_last_took(
 ) -> None:
     routines = plan(FIVE_THREE_ONE, from_json(ProgramState, program.state), KG)
     written = {routine.session: to_json(routine) for routine in routines[1:]}
-    session.add_all(
-        ProgramRoutine(
+    owed_by = session.scalars(select(Change.id)).one()
+    for routine in routines:
+        held = ProgramRoutine(
             account_id=account,
             session=routine.session,
-            change_id=1,
+            change_id=owed_by,
             hevy="written" if routine.session in written else "failed",
             failure=None if routine.session in written else "hevy_routine_limit",
             written_plan=written.get(routine.session),
             written_at=NOW if routine.session in written else None,
         )
-        for routine in routines
-    )
+        session.merge(held)
     everything = proposed(session, account, NewPreferences(replace(KG, warmup=False)), "assistant")
     assert everything.routines_before == written
     one = proposed(session, account, Skip(SQUAT))
@@ -293,9 +294,8 @@ def test_what_hevy_holds_for_somebody_else_is_not_shown(session: Session, accoun
     other = add_account(session, "user-2")
     adopt(session, proposed(session, other, DEMO))
     adopt(session, proposed(session, account, DEMO))
-    theirs = {"change_id": 1, "hevy": "written", "written_plan": {}, "written_at": NOW}
-    session.add(ProgramRoutine(account_id=other, session="squat", **theirs))
-    session.flush()
+    theirs = update(ProgramRoutine).where(ProgramRoutine.account_id == other)
+    session.execute(theirs.values(hevy="written", written_plan={}, written_at=NOW))
     assert proposed(session, account, Skip(SQUAT)).routines_before == {}
 
 
@@ -477,12 +477,14 @@ def test_replacing_a_program_touches_the_tracks_of_both() -> None:
 
 @pytest.mark.usefixtures("program")
 def test_a_proposal_is_stale_once_the_program_has_moved(session: Session, account: int) -> None:
-    squat, bench = proposed(session, account, Skip(SQUAT)), proposed(session, account, Skip(BENCH))
-    assert adopt(session, squat)
+    bench = proposed(session, account, Skip(BENCH))
+    # Not by a proposal that is accepted, which the others follow.
+    session.execute(update(Program).values(version=Program.version + 1))
     assert not adopt(session, bench)
-    assert (status(session, squat), status(session, bench)) == ("applied", "stale")
+    assert status(session, bench) == "stale"
+    assert adopt(session, proposed(session, account, Skip(SQUAT)))
     again = proposed(session, account, Skip(BENCH))
-    assert again.program_version == 2
+    assert again.program_version == 3
     assert result_of(again).state.track(SQUAT).week == 2
     assert adopt(session, again)
 
@@ -677,7 +679,10 @@ def test_an_assistant_rejects_its_own_proposals_and_no_other(
 # The tables
 
 
-NEW_TABLES = {"account_settings", "programs", "program_routines", "proposals", "proposal_tracks"}
+NEW_TABLES = {
+    *("account_settings", "programs", "program_routines", "proposals", "proposal_tracks"),
+    *("changes", "change_routines"),
+}
 
 
 def fill(session: Session, user: str) -> int:
@@ -686,7 +691,6 @@ def fill(session: Session, user: str) -> int:
     replace_switches(session, account, Switches(automatic=True))
     adopt(session, proposed(session, account, DEMO))
     proposed(session, account, Skip(SQUAT))
-    session.add(ProgramRoutine(account_id=account, session="squat", change_id=1, hevy="pending"))
     session.flush()
     return account
 
@@ -770,13 +774,13 @@ def test_the_tables_can_be_taken_away_from_under_their_rows_and_come_back(
     with empty_database(development_url, f"{database.url.database}_filled") as url:
         monkeypatch.setenv("DATABASE_URL", url.render_as_string(hide_password=False))
         engine = create_engine(url)
-        command.upgrade(Config(ALEMBIC_INI), "0004")
+        command.upgrade(Config(ALEMBIC_INI), "head")
         for user in ("user-1", "user-2"):
             with Session(engine) as session, session.begin():
                 fill(session, user)
             command.downgrade(Config(ALEMBIC_INI), "0003")
             assert not NEW_TABLES & set(inspect(engine).get_table_names())
-            command.upgrade(Config(ALEMBIC_INI), "0004")
+            command.upgrade(Config(ALEMBIC_INI), "head")
         with Session(engine) as session:
             assert session.scalar(select(func.count()).select_from(Account)) == 2
             assert session.scalar(select(func.count()).select_from(Proposal)) == 0

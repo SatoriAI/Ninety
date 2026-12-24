@@ -84,6 +84,8 @@ class ScriptedWrites(HevyWritesStub):
         self.calls: list[str] = []
         self.fail_at: dict[int, tuple[str, BaseException]] = {}
         self.meanwhile: Callable[[str], object] = lambda _: None
+        self.before: Callable[[], object] = lambda: None
+        self.after: Callable[[], object] = lambda: None
 
     def create_folder(self, access: SecretStr, title: str) -> str:
         return self._play(
@@ -105,9 +107,11 @@ class ScriptedWrites(HevyWritesStub):
         when, failure = self.fail_at.pop(len(self.calls), ("", None))
         self.calls.append(name)
         self.meanwhile(name)
+        self.before()
         if failure is not None and when == "before":
             raise failure
         answer = do()
+        self.after()
         if failure is not None:
             raise failure
         return answer
@@ -168,7 +172,7 @@ PRESS, DEADLIFT, BENCH, SQUAT = plans()
 
 
 def write(gate: WriteGate, routine: RoutinePlan = BENCH, now: datetime = NOW) -> RoutineResult:
-    return write_routine(gate, FIVE_THREE_ONE, routine, now)
+    return write_routine(gate, FIVE_THREE_ONE, routine, now, lambda _: None)
 
 
 def ours(hevy: HevyApiStub) -> list[Routine]:
@@ -488,7 +492,8 @@ def test_a_refused_write_is_failed_and_logged_without_values(
     write(gate)
     caplog.set_level(logging.DEBUG)
     writes.fail_at[3] = ("before", HevyError("Hevy refused a write with 400"))
-    assert write(gate, now=LATER) == RoutineResult("failed", "hevy_refused")
+    heavier = plans(amount=100)[2]
+    assert write(gate, heavier, LATER) == RoutineResult("failed", "hevy_refused")
     assert "bench_press failed: Hevy refused a write with 400" in caplog.text
     assert "marker" not in caplog.text
 
@@ -550,7 +555,7 @@ def test_the_users_routines_are_not_read_again_once_there_is_a_copy(
     gate: WriteGate, hevy: HevyApiStub, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     write(gate)
-    monkeypatch.setattr(hevy, "routines", lambda _: pytest.fail("Hevy must not be asked"))
+    monkeypatch.setattr(hevy, "routine_folders", lambda _: pytest.fail("It is copied again"))
     assert write(gate, now=LATER) == WRITTEN
 
 

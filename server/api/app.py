@@ -6,6 +6,7 @@ from server.api.admission import CONNECTIONS
 from server.api.errors import install_error_handlers
 from server.api.rate_limit import RateLimiter
 from server.api.routes import (
+    changes,
     health,
     hevy_stub,
     program,
@@ -21,6 +22,8 @@ from server.api.web_app import WebApp
 from server.config.settings import Settings
 from server.domain.accounts.sealing import TokenSealer
 from server.domain.database import session_factory
+from server.domain.hevy_routines.opening import HevyDoor, door_to_hevy, door_to_the_stand_in
+from server.hevy.local_stub import LocalHevy
 from server.hevy.oauth import HevyOAuth, HevyOAuthClient
 from server.hevy.oauth_stub import HevyOAuthStub
 
@@ -34,6 +37,12 @@ def hevy_for(settings: Settings) -> HevyOAuth:
         settings.hevy_client_secret,
         redirect_uri=f"{settings.public_url}{session.CALLBACK_PATH}",
     )
+
+
+def hevy_door_for(oauth: HevyOAuth, sealer: TokenSealer) -> HevyDoor:
+    if isinstance(oauth, HevyOAuthStub):
+        return door_to_the_stand_in(oauth, sealer, LocalHevy())
+    return door_to_hevy(oauth, sealer)
 
 
 def create_app() -> FastAPI:
@@ -51,6 +60,7 @@ def create_app() -> FastAPI:
     app.state.sessions = session_factory(settings, CONNECTIONS)
     app.state.hevy = hevy_for(settings)
     app.state.sealer = TokenSealer(b64decode(settings.token_encryption_key.get_secret_value()))
+    app.state.hevy_door = hevy_door_for(app.state.hevy, app.state.sealer)
     app.state.rate_limiter = RateLimiter()
     install_error_handlers(app)
     app.include_router(health.router)
@@ -60,6 +70,7 @@ def create_app() -> FastAPI:
     app.include_router(program.router)
     app.include_router(proposals.router)
     app.include_router(workouts.router)
+    app.include_router(changes.router)
     app.include_router(webhooks.router)
     if isinstance(app.state.hevy, HevyOAuthStub):
         app.include_router(hevy_stub.router)
