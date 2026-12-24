@@ -25,6 +25,8 @@ from server.tests.test_hevy_access import (
 
 NOW = datetime.now(UTC)
 HOUR = timedelta(hours=1)
+MINUTE = timedelta(minutes=1)
+SECOND = timedelta(seconds=1)
 
 
 class Question:
@@ -45,8 +47,8 @@ class Question:
 
 @pytest.fixture
 def account_id(sessions: sessionmaker[Session]) -> int:
-    """An account whose access token lasts another hour."""
-    return sign_in(sessions, "old", NOW + HOUR)
+    """An account whose access token was given half an hour ago."""
+    return sign_in(sessions, "old", NOW + HOUR / 2)
 
 
 def test_a_question_is_asked_with_a_refreshed_token_when_the_old_one_has_expired(
@@ -83,8 +85,25 @@ def test_a_refusal_of_a_new_access_token_disconnects_nobody_and_is_an_error(
     with pytest.raises(HevyError, match="401") as failure:
         ask_hevy(sessions, ScriptedHevy(), SEALER, account_id, NOW, question)
     assert type(failure.value) is HevyError
+    assert failure.value.__context__ is None
     assert question.asked == ["marker-access-old", "marker-access-refreshed-1"]
     assert stored_refresh_token(sessions) == "marker-refresh-refreshed-1"
+
+
+@pytest.mark.parametrize(("age", "refreshes"), [(5 * MINUTE - SECOND, 0), (5 * MINUTE, 1)])
+def test_no_refresh_token_is_spent_when_hevy_refuses_a_token_it_gave_under_5_minutes_ago(
+    sessions: sessionmaker[Session], age: timedelta, refreshes: int
+) -> None:
+    account_id = sign_in(sessions, "old", NOW + HOUR - age)
+    before = row(sessions)
+    hevy = ScriptedHevy()
+    question = Question("marker-access-old", "marker-access-refreshed-1")
+    for _ in range(3):
+        with pytest.raises(HevyError, match="moments ago" if refreshes == 0 else "Hevy refused"):
+            ask_hevy(sessions, hevy, SEALER, account_id, NOW, question)
+    # Also the token that replaced the old one is not replaced again.
+    assert len(hevy.sent) == refreshes
+    assert (row(sessions) == before) == (refreshes == 0)
 
 
 def test_only_a_refused_refresh_token_disconnects(

@@ -33,9 +33,10 @@ def ask_hevy[Answer](
     try:
         return question(access)
     except HevyAccessRefused as refusal:
-        logger.warning("Asking Hevy again with a new token: %s", refusal)
+        logger.warning("Hevy did not accept an access token: %s", refusal)
     renewed = usable_access_token(sessions, hevy, sealer, account_id, now, refused=access)
     try:
         return question(renewed)
     except HevyAccessRefused:
-        raise HevyError("Hevy refused a new access token with 401") from None
+        pass  # Raised below, so that the error does not keep this one in it.
+    raise HevyError("Hevy refused a new access token with 401")

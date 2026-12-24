@@ -1,10 +1,13 @@
 """Reading from the Hevy API with a user's access token. Nothing here changes anything in Hevy."""
 
+import json
+import re
+from collections.abc import Callable
 from decimal import Decimal
-from typing import Protocol
-from urllib.parse import quote, urlencode
+from typing import Annotated, Protocol
+from urllib.parse import urlencode
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, SecretStr
+from pydantic import AwareDatetime, BaseModel, BeforeValidator, ConfigDict, Field, SecretStr
 
 from server.hevy.errors import HevyAccessRefused, HevyError
 from server.hevy.transport import read_answer, send
@@ -20,6 +23,42 @@ FOLDERS_PER_PAGE = 10
 # Hevy says how many pages there are. Following it further than this would use up the rate limit
 # that all accounts share.
 MAX_PAGES = 200
+# The documentation shows UUIDs. An ID becomes part of a path, so it can be nothing that means more.
+WORKOUT_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
+# A double, which is what a service like this computes with, prints at most 17.
+MAX_SIGNIFICANT_DIGITS = 20
+MOST_DECIMAL_PLACES = 30
+
+
+def number(most: int, least: int = 0) -> BeforeValidator:
+    """Accepts what JSON writes as a number, and nothing that only converts to one: no text, no
+    `true`. Not a `float` either, because no weight may have been one."""
+
+    def check(value: object) -> int | Decimal:
+        # The range first: turning 1e999999999 into digits would take all the memory there is.
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, int | Decimal)
+            or not least <= value <= most
+        ):
+            raise ValueError("Not a number in the range")
+        if isinstance(value, Decimal):
+            _, digits, exponent = value.as_tuple()
+            if len(digits) > MAX_SIGNIFICANT_DIGITS or int(exponent) < -MOST_DECIMAL_PLACES:
+                raise ValueError("Too many digits")
+        return value
+
+    return BeforeValidator(check)
+
+
+# Bounds nobody's training reaches. They keep out what can only be a mistake.
+Kilograms = Annotated[Decimal, number(10_000)]
+Measure = Annotated[Decimal, number(10_000_000)]
+Reps = Annotated[int, number(10_000)]
+Count = Annotated[int, number(10_000_000)]
+# What a database column holds. Whether the order of a folder can be negative is not documented.
+FolderId = Annotated[int, number(2**63 - 1)]
+FolderIndex = Annotated[int, number(2**31 - 1, least=-(2**31))]
 
 
 class HevyRecord(BaseModel):
@@ -39,16 +78,16 @@ class ExerciseTemplate(HevyRecord):
 
 
 class RoutineFolder(HevyRecord):
-    id: int
-    index: int
+    id: FolderId
+    index: FolderIndex
     title: str
     created_at: AwareDatetime
     updated_at: AwareDatetime
 
 
 class RepRange(HevyRecord):
-    start: int | None = None
-    end: int | None = None
+    start: Reps | None = None
+    end: Reps | None = None
 
 
 class PinnedNote(HevyRecord):
@@ -56,22 +95,22 @@ class PinnedNote(HevyRecord):
 
 
 class RoutineSet(HevyRecord):
-    index: int
+    index: Count
     type: str
-    weight_kg: Decimal | None = None
-    reps: int | None = None
+    weight_kg: Kilograms | None = None
+    reps: Reps | None = None
     rep_range: RepRange | None = None
-    distance_meters: Decimal | None = None
-    duration_seconds: Decimal | None = None
-    custom_metric: Decimal | None = None
+    distance_meters: Measure | None = None
+    duration_seconds: Measure | None = None
+    custom_metric: Measure | None = None
 
 
 class RoutineExercise(HevyRecord):
-    index: int
+    index: Count
     title: str
     exercise_template_id: Identifier
-    superset_id: int | None = None
-    rest_seconds: int | None = None
+    superset_id: Count | None = None
+    rest_seconds: Count | None = None
     pinned_notes: tuple[PinnedNote, ...] = ()
     sets: tuple[RoutineSet, ...]
 
@@ -82,21 +121,21 @@ class Routine(HevyRecord):
 
     id: Identifier
     title: str
-    folder_id: int | None = None
+    folder_id: FolderId | None = None
     created_at: AwareDatetime
     updated_at: AwareDatetime
     exercises: tuple[RoutineExercise, ...]
 
 
 class WorkoutSet(HevyRecord):
-    index: int
+    index: Count
     type: str
-    weight_kg: Decimal | None = None
-    reps: int | None = None
+    weight_kg: Kilograms | None = None
+    reps: Reps | None = None
 
 
 class WorkoutExercise(HevyRecord):
-    index: int
+    index: Count
     exercise_template_id: Identifier
     sets: tuple[WorkoutSet, ...]
 
@@ -111,7 +150,8 @@ class Workout(HevyRecord):
 
 
 class Page[Item](HevyRecord):
-    page_count: int
+    page: Count
+    page_count: Count
     items: tuple[Item, ...]
 
 
@@ -153,8 +193,10 @@ class HevyApiClient:
         return read_pages(RoutinePage, access, "/v1/routines", ROUTINES_PER_PAGE)
 
     def workout(self, access: SecretStr, workout_id: str) -> Workout | None:
-        status, body = get(access, f"/v1/workouts/{quote(workout_id, safe='')}")
-        return None if status == 404 else read_answer(Workout, "workout", status, body)
+        if WORKOUT_ID.fullmatch(workout_id) is None:
+            raise HevyError("This cannot be the ID of a workout")
+        status, body = get(access, f"/v1/workouts/{workout_id}")
+        return None if status == 404 else read_answer(exactly(Workout), "workout", status, body)
 
 
 def read_pages[Item](
@@ -163,12 +205,29 @@ def read_pages[Item](
     items: list[Item] = []
     for page in range(1, MAX_PAGES + 1):
         status, body = get(access, f"{path}?{urlencode({'page': page, 'pageSize': page_size})}")
-        answer = read_answer(shape, path, status, body)
+        answer = read_answer(exactly(shape), path, status, body)
+        if answer.page != page:
+            raise HevyError(f"The {path} endpoint answered with another page than page {page}")
         items += answer.items
         if page >= answer.page_count:
             return items
     # Part of a list is never returned as the whole of it.
     raise HevyError(f"The {path} endpoint has more than {MAX_PAGES} pages")
+
+
+def exactly[Record: HevyRecord](shape: type[Record]) -> Callable[[bytes], Record]:
+    """Parse JSON without a float on the way, which is what the parser of pydantic makes of it."""
+
+    def parse(body: bytes) -> Record:
+        return shape.model_validate(
+            json.loads(body, parse_float=Decimal, parse_constant=refuse_constant)
+        )
+
+    return parse
+
+
+def refuse_constant(name: str) -> None:
+    raise ValueError(f"{name} is not JSON")
 
 
 def get(access: SecretStr, path: str) -> tuple[int, bytes]:

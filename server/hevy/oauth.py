@@ -93,7 +93,7 @@ class RefusedGrant(BaseModel):
 
 
 def read_grant(status: int, body: bytes) -> Grant:
-    answer = read_answer(TokenAnswer, "token", status, body)
+    answer = read_answer(TokenAnswer.model_validate_json, "token", status, body)
     return Grant(
         hevy_user_id=answer.user_id,
         tokens=HevyTokens(answer.access_token, answer.refresh_token),
@@ -104,7 +104,7 @@ def read_grant(status: int, body: bytes) -> Grant:
 def read_refreshed(status: int, body: bytes) -> RefreshedTokens:
     if status in (400, 401) and is_refused_grant(body):
         raise HevyAccessRefused(f"The token endpoint refused a refresh token with {status}")
-    answer = read_answer(RefreshAnswer, "token", status, body)
+    answer = read_answer(RefreshAnswer.model_validate_json, "token", status, body)
     return RefreshedTokens(
         tokens=HevyTokens(answer.access_token, answer.refresh_token),
         expires_in=timedelta(seconds=answer.expires_in),

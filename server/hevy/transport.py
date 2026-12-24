@@ -4,12 +4,12 @@ import http.client
 import socket
 import threading
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from contextlib import suppress
 from datetime import timedelta
 from typing import Literal
 
-from pydantic import BaseModel, ValidationError
+from pydantic import ValidationError
 
 from server.hevy.errors import HevyError, HevyUnavailable
 
@@ -40,6 +40,7 @@ def send(
     late = threading.Event()
     timer = None
     failure = None
+    sendable = True
     connection = connect(host)
     try:
         connection.connect()
@@ -54,9 +55,11 @@ def send(
         # `read` with a limit does not say so when Hevy hung up early.
         if response.length and len(answer) < max_answer_bytes:
             failure = "IncompleteRead"
-    # `ValueError` is what a token that cannot be a header raises, and it quotes the token.
-    except (OSError, http.client.HTTPException, ValueError) as error:
+    except (OSError, http.client.HTTPException) as error:
         failure = type(error).__name__
+    except ValueError:
+        # What a token that cannot be a header raises, and it quotes the token.
+        sendable = False
     finally:
         if timer is not None:
             timer.cancel()
@@ -64,6 +67,8 @@ def send(
     # First, because an answer cut off at the deadline can look like a complete one.
     if late.is_set():
         raise HevyUnavailable("No answer from Hevy before the deadline")
+    if not sendable:
+        raise HevyError("The request to Hevy holds something that cannot be sent")
     if failure is not None:
         raise HevyUnavailable(f"No answer from Hevy: {failure}")
     return status, answer
@@ -76,8 +81,8 @@ def hang_up(connected: socket.socket, late: threading.Event) -> None:
         connected.shutdown(socket.SHUT_RDWR)
 
 
-def read_answer[Answer: BaseModel](
-    shape: type[Answer], endpoint: str, status: int, body: bytes
+def read_answer[Answer](
+    parse: Callable[[bytes], Answer], endpoint: str, status: int, body: bytes
 ) -> Answer:
     # Only the status goes into an error: the body is Hevy's text and can quote the request. For the
     # same reason an error is raised here outside `except`, which would keep the original in it.
@@ -88,10 +93,12 @@ def read_answer[Answer: BaseModel](
     if status != 200:
         raise HevyError(f"The {endpoint} endpoint answered {status}")
     try:
-        return shape.model_validate_json(body)
+        return parse(body)
     except ValidationError as error:
         # Where the problem is, in the names of our own fields. Never what was there.
         places = {".".join(map(str, problem["loc"])) for problem in error.errors()}
+    except (ValueError, ArithmeticError, RecursionError):
+        places = {"not JSON"}
     raise HevyError(
         f"The {endpoint} endpoint answered 200 with something unusable: {sorted(places)[:3]}"
     )
