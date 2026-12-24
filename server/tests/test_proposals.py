@@ -60,8 +60,16 @@ not_in_the_engine_yet = pytest.mark.xfail(
 
 
 @pytest.fixture
-def session(database: Engine) -> Iterator[Session]:
-    with Session(database) as session:
+def engine(database: Engine) -> Iterator[Engine]:
+    """Not the shared one, whose pool would keep a connection for every thread of a test here."""
+    engine = create_engine(database.url)
+    yield engine
+    engine.dispose()
+
+
+@pytest.fixture
+def session(engine: Engine) -> Iterator[Session]:
+    with Session(engine) as session:
         yield session
         session.rollback()
         session.execute(delete(Account))
@@ -385,13 +393,13 @@ def test_the_proposals_of_another_account_are_left_alone(session: Session, accou
     assert status(session, theirs) == "pending"
 
 
-def wait_for_a_blocked_query(database: Engine) -> None:
+def wait_for_a_blocked_query(engine: Engine) -> None:
     blocked = text(
         "SELECT count(*) FROM pg_stat_activity"
         " WHERE datname = current_database() AND wait_event_type = 'Lock'"
     )
     for _ in range(500):
-        with database.connect() as connection:
+        with engine.connect() as connection:
             if connection.scalar(blocked):
                 return
         time.sleep(0.01)
@@ -401,12 +409,12 @@ def wait_for_a_blocked_query(database: Engine) -> None:
 @pytest.mark.usefixtures("program")
 @pytest.mark.parametrize("first_by", ["user", "assistant"])
 def test_of_two_proposals_made_at_once_the_second_sees_the_first(
-    session: Session, account: int, database: Engine, first_by: SessionKind
+    session: Session, account: int, engine: Engine, first_by: SessionKind
 ) -> None:
     session.commit()
 
     def second() -> str:
-        with Session(database) as other, other.begin():
+        with Session(engine) as other, other.begin():
             answer = propose(other, account, "assistant", Skip(SQUAT), NOW)
             return answer.status if isinstance(answer, Proposal) else str(answer)
 
@@ -414,7 +422,7 @@ def test_of_two_proposals_made_at_once_the_second_sees_the_first(
     with ThreadPoolExecutor(1) as pool:
         waiting = pool.submit(second)
         try:
-            wait_for_a_blocked_query(database)
+            wait_for_a_blocked_query(engine)
         finally:
             session.commit()
         answer = waiting.result(timeout=10)
@@ -425,12 +433,12 @@ def test_of_two_proposals_made_at_once_the_second_sees_the_first(
 
 @pytest.mark.usefixtures("program")
 def test_a_crowd_of_proposals_for_one_lift_leaves_one(
-    session: Session, account: int, database: Engine
+    session: Session, account: int, engine: Engine
 ) -> None:
     session.commit()
 
     def ask(_: int) -> bool:
-        with Session(database) as other, other.begin():
+        with Session(engine) as other, other.begin():
             return isinstance(propose(other, account, "user", Skip(SQUAT), NOW), Proposal)
 
     with ThreadPoolExecutor(8) as pool:
