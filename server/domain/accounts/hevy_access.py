@@ -21,6 +21,9 @@ logger = logging.getLogger(__name__)
 
 # A token is not used closer than this to its end, so that reading many pages finishes with it.
 EXPIRY_MARGIN = timedelta(minutes=5)
+# An access token with more than this left is in the first 5 minutes of its documented hour. If
+# Hevy refuses it, that is not for its age, and a new one would not help.
+JUST_ISSUED = timedelta(minutes=55)
 # How long to wait for another caller's refresh, which gives up after `DEADLINE_SECONDS`.
 PATIENCE = timedelta(seconds=30)
 # Between two looks at whether that refresh is over.
@@ -61,8 +64,11 @@ def usable_access_token(
     sealer: TokenSealer,
     account_id: int,
     now: datetime,
+    *,
+    refused: SecretStr | None = None,
 ) -> SecretStr:
-    """Return the stored access token, refreshed first when it is about to expire.
+    """Return the stored access token, refreshed first when it is about to expire, or when it is the
+    one that Hevy has `refused`. Not when Hevy gave it moments ago: that is a `HevyError`.
 
     Raises `NotConnected` when the user has to sign in again, what the sealer raises when the tokens
     do not open, what Hevy raises, and the errors of the database and its pool. Only the first says
@@ -71,14 +77,17 @@ def usable_access_token(
     Like signing in, it commits by itself: no transaction is open while Hevy answers."""
     with sessions.begin() as session:
         seen = read_tokens(session, sealer, account_id)
-    if seen.are_fresh(now):
+    if seen.are_fresh(now) and seen.tokens.access != refused:
         return seen.tokens.access
+    if seen.tokens.access == refused and seen.expires_at - now > JUST_ISSUED:
+        # Whatever the reason is, each read would spend a refresh token on it.
+        raise HevyError("Hevy refused an access token that it gave moments ago")
     with refreshing_alone(sessions, account_id) as turn:
         with sessions.begin() as session:
             # Again, because another caller may have refreshed them. With a lock, because a sign-in
             # that is about to commit is about to replace them.
             stored = read_tokens(session, sealer, account_id, for_update=True)
-        if stored.are_fresh(now):
+        if stored.are_fresh(now) and stored.tokens.access != refused:
             return stored.tokens.access
         if turn.had_to_wait and stored.ciphertext == seen.ciphertext:
             # That refresh failed, and Hevy may have spent the token all the same.

@@ -55,6 +55,28 @@ From the authentication and rate limit pages of developers.hevy.com. Not yet exe
 - **Not documented:** whether a refresh ends the previous access token before its hour is over, and whether a second use of a spent refresh token also ends the tokens that came after it.
 - **Rate limits:** each limit is a fixed window that starts with the first request. The page names only API endpoints, so whether the token endpoint counts is not documented.
 
+## Reading, read on 24 December 2026
+
+From `openapi.json`, the authentication page and the rate limit page of developers.hevy.com. Not yet exercised against the live service.
+
+- **Requests:** `GET https://api.hevyapp.com/v1/...` with `Authorization: Bearer <access token>`.
+- **Lists:** `exercise_templates` (at most 100 a page), `routine_folders` and `routines` (at most 10). They take `page`, from 1, and `pageSize`, and answer `{page, page_count, <name of the list>}`. Nothing is said about the order, or about a list that changes between two pages.
+- **One workout:** `GET /v1/workouts/{workoutId}` answers the workout itself, and 404 for one that does not exist. `GET /v1/routines/{routineId}` wraps the routine in `{routine}` and documents 400 but no 404.
+- **No field is marked as required** in the schemas of these answers. Ninety requires the ones that are not documented as nullable and that it uses.
+- **Routine:** `folder_id` is a nullable number. Each exercise has `index`, `title`, `rest_seconds`, `pinned_notes`, `exercise_template_id`, `superset_id` and `sets`; each set has `index`, `type`, `weight_kg`, `reps`, `rep_range` (`start`, `end`), `distance_meters`, `duration_seconds` and `custom_metric`.
+- **Workout sets** have the same fields with `rpe` and without `rep_range`.
+- **Exercise templates** carry `equipment`, for example `barbell`, and `type`, for example `weight_reps`.
+- **User identity:** `GET /v1/user/info` returns the ID, names and units, and needs `read-profile`, which Ninety does not request. The user ID from the exchange is enough.
+- **What Ninety accepts:** weights from 0 to 10,000 kg and reps from 0 to 10,000, written as JSON numbers with at most 20 significant digits and 30 decimal places, and read without a float on the way. A workout ID of letters, digits, `-` and `_`, at most 64: the documentation shows UUIDs. Anything else is a `HevyError` that names the field.
+- **To check on the first real read:**
+  - what Hevy answers to an expired, a revoked and an under-scoped access token;
+  - whether an empty list has `page_count` 0 or 1, whether its `page` is still 1, and what a page past the last one answers;
+  - whether numbers such as `reps`, `index` and the `id` of a folder arrive as whole numbers, since the documentation calls them `number`;
+  - the order of a list, and whether it is stable between pages;
+  - the real size of a page of ten routines against the limit of 8 MB.
+- **429:** "Wait for the window to pass before retrying." When the window began is not said, so Ninety waits a whole one, 5 minutes.
+- **Not documented:** the answers to an expired, revoked or under-scoped access token. Ninety takes a 401 as a reason to refresh and ask once more; a 401 on the new token, or on one given less than 5 minutes ago, is an error and disconnects nobody, because only a refused refresh token does. Also not documented: what a list answers when it is empty, and the answer to a page past the last one. To check on staging.
+
 ## Open questions
 
 Answer each one with a test before writing code that depends on it. Record the answer, the date and how it was tested.
