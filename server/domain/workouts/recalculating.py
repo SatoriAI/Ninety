@@ -56,6 +56,8 @@ def recalculate_one(
         return workout
     with account.sessions.begin() as session:
         mark_stale(session, account_id, now)
+        # Held, because the clean-up deletes records without the lock of the account.
+        session.execute(select(Workout.id).where(Workout.id == workout_id).with_for_update())
         record = find_record(session, account_id, workout_id)
         if record is None:
             return NotAnswered.NOT_FOUND
@@ -92,12 +94,13 @@ def recalculate_new(account: HevyAccount, now: datetime) -> list[WorkoutView] | 
             if workout.start_time <= created_at or api.PATH_ID.fullmatch(workout.id) is None:
                 continue
             add_record(session, account_id, workout.id, now)
-            record = session.scalars(
-                select(Workout).where(
-                    Workout.account_id == account_id, Workout.hevy_id == workout.id
-                )
-            ).one()
-            if was_never_judged(record, read_standing(session, account_id)):
+            record = session.scalar(
+                select(Workout)
+                .where(Workout.account_id == account_id, Workout.hevy_id == workout.id)
+                .with_for_update()
+            )
+            # Gone when the clean-up deleted an old one just now. The next call makes another.
+            if record is not None and was_never_judged(record, read_standing(session, account_id)):
                 judge_now(session, record, workout, now)
                 judged.append(record)
         return view(session, account_id, judged)

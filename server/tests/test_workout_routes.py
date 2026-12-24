@@ -1,6 +1,7 @@
 """The workout operations over HTTP. How a workout is judged is in `test_judging_workouts.py`."""
 
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from typing import Any
 
@@ -9,6 +10,7 @@ from fastapi import FastAPI
 from ninety_engine.program import TrackSlug
 from pydantic import SecretStr
 from sqlalchemy import Engine, delete, func, select, text, update
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
 from server.api.routes.programs import MAX_BODY_BYTES
@@ -21,8 +23,10 @@ from server.domain.proposals.calculating import NewProgram, Skip
 from server.domain.proposals.models import Proposal
 from server.domain.proposals.proposing import propose
 from server.domain.webhooks.models import WebhookRecording
-from server.domain.workouts import judging
+from server.domain.workouts import judging, recalculating
 from server.domain.workouts.models import Workout
+from server.domain.workouts.queueing import add_record
+from server.domain.workouts.viewing import can_recalculate
 from server.hevy.api import Workout as HevyWorkout
 from server.hevy.errors import HevyError, HevyUnavailable
 from server.tests import workouts
@@ -489,6 +493,19 @@ def test_a_lift_that_was_opened_after_the_workout_started_is_closed_and_another_
     assert count(user, workout, "squat").status_code == 201
 
 
+def test_of_two_counts_at_once_the_second_sees_the_first(
+    user: Caller, account: HevyAccount
+) -> None:
+    """Both were told that it can be counted."""
+    workout = deliver(account, bench("w", 1, routine=None))
+    assert can(user, workout)[0]
+    with ThreadPoolExecutor(2) as pool:
+        lifts = ("squat", "bench_press")
+        answers = list(pool.map(lambda lift: count(user, workout, lift).status_code, lifts))
+    assert sorted(answers) == [201, 409]
+    assert len(proposals_of(account, workout)) == 1
+
+
 def test_a_count_that_expired_leaves_the_workout_countable_again(
     user: Caller, account: HevyAccount
 ) -> None:
@@ -601,6 +618,62 @@ def test_a_record_deleted_while_hevy_answered_is_not_found(
     hevy.meanwhile = forget
     response = user.post(RECALCULATIONS, {"workout_id": str(workout.id)})
     assert refusal(response) == NOT_FOUND
+
+
+def test_the_clean_up_waits_for_a_workout_that_is_judged_again(
+    user: Caller, account: HevyAccount, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """It takes no lock of the account, so the record itself is held once Hevy has answered."""
+    workout = deliver(account, bench("w", 1, "62.5x5"))
+    waited = []
+
+    def forget_meanwhile(*arguments: Any) -> Any:
+        with account.sessions() as session:
+            session.execute(text("SET LOCAL lock_timeout = '100ms'"))
+            try:
+                session.execute(delete(Workout))
+                waited.append(False)
+            except OperationalError:
+                waited.append(True)
+        return can_recalculate(*arguments)
+
+    monkeypatch.setattr(recalculating, "can_recalculate", forget_meanwhile)
+    recalculated(user, workout)
+    # Before Hevy is asked, nothing is held.
+    assert waited == [False, True]
+    with account.sessions.begin() as session:
+        session.execute(update(Workout).values(status="failed", held=None))
+    assert [one["held"] for one in recalculated(user)] == ["partial"]
+    assert waited == [False, True, True]
+
+
+def test_a_record_deleted_while_the_newest_are_judged_stops_no_other(
+    user: Caller, hevy: Reads, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def add_and_forget(session: Session, account_id: int, hevy_id: str, now: datetime) -> None:
+        add_record(session, account_id, hevy_id, now)
+        if hevy_id == "vanishes":
+            session.execute(delete(Workout))
+
+    monkeypatch.setattr(recalculating, "add_record", add_and_forget)
+    hevy.workouts += [bench("vanishes", 1), bench("w", 2)]
+    assert [one["status"] for one in recalculated(user)] == ["proposed"]
+
+
+def test_a_workout_the_worker_has_just_claimed_is_judged_once(
+    user: Caller, account: HevyAccount, hevy: Reads
+) -> None:
+    def ask_too() -> None:
+        hevy.meanwhile = lambda: None
+        assert [one["status"] for one in recalculated(user)] == ["proposed"]
+
+    hevy.workouts.append(bench("w", 1))
+    workouts.announce(account.sessions, "w")
+    hevy.meanwhile = ask_too
+    workouts.drain_for(account, datetime.now(UTC))
+    workout = record(account, "w")
+    assert (workout.status, workout.queued_at) == ("proposed", None)
+    assert len(proposals_of(account, workout)) == 1
 
 
 def test_without_a_workout_the_unjudged_ones_since_the_program_are_judged_the_oldest_first(
