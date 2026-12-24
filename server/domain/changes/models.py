@@ -116,6 +116,14 @@ class ChangeRoutine(OwnedByAccount, Base):
             name="read_before_replaced",
         ),
         CheckConstraint("hevy <> 'written' OR read_at IS NOT NULL", name="read_before_written"),
+        CheckConstraint("held_before IS NULL OR read_at IS NOT NULL", name="read_before_held"),
+        # The worker looks for them every few seconds.
+        Index(
+            "ix_change_routines_pending",
+            "account_id",
+            "session",
+            postgresql_where="hevy = 'pending'",
+        ),
     )
 
     change_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
@@ -129,7 +137,10 @@ class ChangeRoutine(OwnedByAccount, Base):
     tried_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     written_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created: Mapped[bool | None]
-    # The whole routine as Hevy held it before the last write was sent, which replaces all of it: a
+    # The whole routine as Hevy held it before this change first wrote to it, whatever later tries
+    # found. An undo writes it back. Null when there was none.
+    held_before: Mapped[Any | None] = mapped_column(JSONB(none_as_null=True))
+    # The same as Hevy held it before the last write was sent, which replaces all of it: a
     # `Routine` of `server/hevy/api.py`, as it writes itself. Null when there was none.
     replaced: Mapped[Any | None] = mapped_column(JSONB(none_as_null=True))
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
