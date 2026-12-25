@@ -7,6 +7,8 @@ import pytest
 from ninety_engine.weights import Unit, Weight
 from pydantic import SecretStr
 
+from server.domain.hevy_routines.describing import exercises_of
+from server.hevy.api import Routine, exactly
 from server.hevy.contents import ExerciseContent, RoutineContent, SetContent
 from server.hevy.errors import (
     HevyAccessRefused,
@@ -27,11 +29,11 @@ CONTENT = RoutineContent(
     exercises=(
         ExerciseContent(
             template_id="79D0BB3A",
-            note='Cycle 1, week 1\nTM 95 kg "x"',
+            notes=('Cycle 1, week 1\nTM 95 kg "x"',),
             sets=(
-                SetContent("warmup", Weight("37.5", Unit.KG), 5),
-                SetContent("normal", Weight("122.470", Unit.KG), 3),
-                SetContent("normal", Weight(100, Unit.KG), 5),
+                SetContent.planned("warmup", Weight("37.5", Unit.KG), 5),
+                SetContent.planned("normal", Weight("122.470", Unit.KG), 3),
+                SetContent.planned("normal", Weight(100, Unit.KG), 5),
             ),
         ),
     ),
@@ -84,13 +86,82 @@ def test_a_routine_is_created_and_updated_with_the_documented_body(hevy: Hevy) -
     }
 
 
+HELD = {
+    "id": "routine-1",
+    "title": "My bench",
+    "folder_id": 42,
+    "created_at": "2026-01-01T00:00:00Z",
+    "updated_at": "2026-01-01T00:00:00Z",
+    "exercises": [
+        {
+            "index": 0,
+            "title": "Bench Press (Barbell)",
+            "exercise_template_id": "79D0BB3A",
+            "rest_seconds": 90,
+            "superset_id": 1,
+            "pinned_notes": [{"id": "n1", "content": "Belt"}, {"id": "n2", "content": "Pause"}],
+            "sets": [
+                {"index": 0, "type": "failure", "weight_kg": 80.5, "reps": 8, "rep_range": None},
+                {"index": 1, "type": "dropset", "weight_kg": 0, "rep_range": {"start": 8}},
+                {"index": 2, "type": "warmup", "rep_range": {"start": 8, "end": 12.5}},
+                {"index": 3, "type": "normal", "rep_range": {"start": None, "end": None}},
+            ],
+        },
+        {
+            "index": 1,
+            "title": "Stairs",
+            "exercise_template_id": "STAIRS",
+            "pinned_notes": [],
+            "sets": [
+                {"index": 0, "type": "normal", "distance_meters": 1609.5, "custom_metric": 12.5},
+                {"index": 1, "type": "normal", "duration_seconds": 60.0, "weight_kg": -20},
+            ],
+        },
+    ],
+}
+
+
+def test_whatever_a_user_can_put_in_a_routine_can_be_written_back() -> None:
+    held = exactly(Routine)(json.dumps(HELD).encode())
+    body = json.loads(as_json(RoutineContent(held.title, "42", exercises_of(held))))
+    assert body == {
+        "routine": {
+            "title": "My bench",
+            "folder_id": 42,
+            "exercises": [
+                {
+                    "exercise_template_id": "79D0BB3A",
+                    # Rest times and supersets are not written (`RoutineWrite` in the contract).
+                    "pinned_notes": [{"content": "Belt"}, {"content": "Pause"}],
+                    "sets": [
+                        {"type": "failure", "weight_kg": 80.5, "reps": 8},
+                        {"type": "dropset", "weight_kg": 0, "rep_range": {"start": 8, "end": None}},
+                        {"type": "warmup", "rep_range": {"start": 8, "end": 12.5}},
+                        {"type": "normal"},
+                    ],
+                },
+                {
+                    "exercise_template_id": "STAIRS",
+                    # An empty list takes the notes away, and none would leave them.
+                    "pinned_notes": [],
+                    "sets": [
+                        # Hevy reads out any number and takes only whole meters.
+                        {"type": "normal", "distance_meters": 1610, "custom_metric": 12.5},
+                        {"type": "normal", "weight_kg": -20, "duration_seconds": 60},
+                    ],
+                },
+            ],
+        }
+    }
+
+
 def test_the_body_has_the_digits_of_each_weight_and_of_the_folder() -> None:
     # As text: read back as numbers, 100 is equal to the 100.0 that a float would leave.
     body = as_json(CONTENT)
     assert re.findall(r'"weight_kg": ([^,]+),', body) == ["37.5", "122.47", "100"]
     assert '"folder_id": 42,' in body
     long = Weight("61.234969950000001", Unit.KG)
-    assert '"weight_kg": 61.234969950000001,' in set_as_json(SetContent("normal", long, 5))
+    assert '"weight_kg": 61.234969950000001,' in set_as_json(SetContent.planned("normal", long, 5))
 
 
 @pytest.mark.parametrize("folder_id", ["", "-1", "7.0", "7e0", "42, 7", "\u0664"])
@@ -101,7 +172,7 @@ def test_a_folder_id_that_is_not_digits_is_never_put_in_a_body(folder_id: str) -
 
 def test_a_weight_in_pounds_is_never_sent() -> None:
     with pytest.raises(ValueError, match="kilograms"):
-        SetContent("normal", Weight(135, Unit.LB), 5)
+        SetContent.planned("normal", Weight(135, Unit.LB), 5)
 
 
 @pytest.mark.parametrize("write", WRITES)

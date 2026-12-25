@@ -46,7 +46,7 @@ from server.domain.proposals.models import Proposal
 from server.domain.proposals.proposing import propose
 from server.domain.settings.switches import Switches, replace_switches
 from server.domain.workouts.models import Workout
-from server.hevy.api import Routine, RoutineFolder
+from server.hevy.api import PinnedNote, RepRange, Routine, RoutineFolder
 from server.hevy.api_stub import HevyApiStub
 from server.hevy.errors import HevyError, HevyUnavailable
 from server.hevy.local_stub import own_exercises
@@ -61,6 +61,7 @@ DEMO = NewProgram(FIVE_THREE_ONE.slug, KG, None)
 PRESS, DEADLIFT, BENCH, SQUAT = (track.slug for track in FIVE_THREE_ONE.tracks)
 LIFTS = [PRESS, DEADLIFT, BENCH, SQUAT]
 SILENT = HevyUnavailable("no answer")
+EIGHT = RepRange(start=8, end=12)
 
 
 class Reads(HevyApiStub):
@@ -413,6 +414,86 @@ def test_what_a_routine_held_before_the_change_stays_in_the_record(world: World)
     [entry] = world.results(proposal).values()
     assert entry.held_before == theirs.model_dump(mode="json")
     assert (entry.replaced, entry.read_at) == (trained.model_dump(mode="json"), world.now)
+
+
+REFUSED = HevyError("Hevy refused a write with 400")
+
+
+@pytest.mark.parametrize("failure", [REFUSED, NotConnected()], ids=["refused", "lost"])
+def test_what_the_user_changes_before_any_write_arrived_is_what_the_change_found(
+    world: World, failure: Exception
+) -> None:
+    world.with_program()
+    proposal = world.propose(Skip(SQUAT))
+    world.writes.fail_at = {0: ("before", failure), 1: ("after", SILENT)}
+    world.accept(proposal)
+    [entry] = world.results(proposal).values()
+    assert not entry.may_have_written
+    edited = world.train("Squat")
+    world.accept(proposal)
+    # This one arrived, and nobody knows. What comes after it is not the user's any more.
+    trained = world.train("Squat")
+    assert world.accept(proposal) is None
+    [entry] = world.results(proposal).values()
+    assert entry.may_have_written
+    assert entry.held_before == edited.model_dump(mode="json")
+    assert entry.replaced == trained.model_dump(mode="json")
+
+
+def test_a_refusal_after_silence_does_not_say_that_nothing_was_written(world: World) -> None:
+    world.with_program()
+    before = world.ours()["Squat"]
+    proposal = world.propose(Skip(SQUAT))
+    world.writes.fail_at = {0: ("after", SILENT), 1: ("before", REFUSED)}
+    world.accept(proposal)
+    world.train("Squat")
+    world.accept(proposal)
+    [entry] = world.results(proposal).values()
+    assert (entry.hevy, entry.may_have_written) == ("failed", True)
+    world.train("Squat")
+    assert world.accept(proposal) is None
+    [entry] = world.results(proposal).values()
+    assert entry.held_before == before.model_dump(mode="json")
+
+
+def test_a_routine_that_was_created_and_not_named_was_not_there_before_the_change(
+    world: World,
+) -> None:
+    proposal = world.propose(DEMO)
+    world.writes.fail_at[2] = ("before", REFUSED)
+    world.accept(proposal)
+    entry = world.results(proposal)[PRESS]
+    assert (entry.hevy, entry.may_have_written) == ("failed", True)
+    [title] = [title for title in world.ours() if title.startswith("Overhead press")]
+    world.train(title)
+    assert world.accept(proposal) is None
+    assert world.results(proposal)[PRESS].held_before is None
+
+
+def test_what_a_full_account_refused_was_not_written(world: World) -> None:
+    world.writes.most_routines = 1
+    proposal = world.propose(DEMO)
+    world.accept(proposal)
+    assert not any(entry.may_have_written for entry in world.results(proposal).values())
+
+
+@pytest.mark.parametrize("changed", ["rep range", "second note", "title"])
+def test_the_smallest_change_of_the_user_is_told_and_kept(world: World, changed: str) -> None:
+    world.with_program()
+    squat = world.ours()["Squat"]
+    first, *others = squat.exercises[0].sets
+    change: dict[str, object] = {"sets": (first.model_copy(update={"rep_range": EIGHT}), *others)}
+    if changed == "second note":
+        note = PinnedNote(content="Belt")
+        change = {"pinned_notes": (*squat.exercises[0].pinned_notes, note)}
+    theirs = squat.model_copy(update={"exercises": (squat.exercises[0].model_copy(update=change),)})
+    if changed == "title":
+        theirs = squat.model_copy(update={"title": "Leg day"})
+    world.hevy.stored_routines[world.hevy.stored_routines.index(squat)] = theirs
+    proposal = world.propose(Skip(SQUAT))
+    world.accept(proposal)
+    [entry] = world.results(proposal).values()
+    assert (entry.differed, entry.held_before) == (True, theirs.model_dump(mode="json"))
 
 
 def test_what_was_first_found_missing_stays_missing_in_the_record(world: World) -> None:
@@ -953,12 +1034,18 @@ def test_only_the_newest_change_that_is_not_the_first_can_be_undone(world: World
         (
             "read_before_written",
             "UPDATE change_routines SET read_at = NULL, differed = NULL, replaced = NULL,"
-            " held_before = NULL",
+            " held_before = NULL, may_have_written = false",
         ),
         (
             "read_before_held",
             "UPDATE change_routines SET hevy = 'pending', pending_since = now(), written_at = NULL,"
-            " created = NULL, read_at = NULL, differed = NULL, replaced = NULL",
+            " created = NULL, read_at = NULL, differed = NULL, replaced = NULL,"
+            " may_have_written = false",
+        ),
+        (
+            "read_before_sent",
+            "UPDATE change_routines SET read_at = NULL, differed = NULL, replaced = NULL,"
+            " held_before = NULL",
         ),
         ("owed_by_a_change", "UPDATE program_routines SET change_id = 0"),
         (
