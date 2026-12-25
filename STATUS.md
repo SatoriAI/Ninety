@@ -321,3 +321,13 @@ Sugestie wzięte w tej samej rundzie: zakresy (nieznane odrzucane w funkcji, sta
 Trzymało się (79 mutacji, 72): kod jednorazowy przy 10 równoległych wymianach, rozdzielenie tokenów MCP i REST w obie strony, nic z sekretów w logach, migracja w górę/w dół.
 Do briefów B2 / OAuth / `/mcp`: listy recenzenta w komentarzu PR #54 (token endpoint zatwierdza transakcję przy odmowie; limit na nieuwierzytelnionym endpoincie; `/mcp` tylko `find_access`; zapis przez narzędzie sprawdza dostęp ponownie w transakcji).
 Zlecenia: 110, Fable 38.
+
+### 25.12: PR #53, `Review 1/3: CHANGES REQUESTED` (815d5d2)
+
+Blokujące: jedno fałszywe zdanie przy usuwaniu konta („zapis do Hevy jest najpierw kończony” - nie jest; zmiana czterech rutyn może zostać w połowie). Zlecone autorowi (a934971) razem z: dwoma zdaniami trybu automatycznego (pominięta seria jest wstrzymywana, nie przyjmowana; propozycja asystenta - prawda zależy od `mcp_writes`), trzema liniami strony prywatności (logi z numerem konta, adres IP do limitu zapytań; czas trzymania logów przez hosta - **Dawid**), testami dwóch niepilnowanych strażników.
+Trzymało się: 18 kombinacji przełączników, usunięcie konta end to end, każda liczba strony prywatności zgodna z kodem, 29/32 mutacji.
+Następne zadania:
+- **Serwer**: test porównujący tabelę retencji aplikacji ze stałymi serwera (nic tego dziś nie pilnuje); `update_settings` zastępuje trzy przełączniki bez wersji - wąska luka między odczytem a zapisem.
+- **Ekran treningów**: `held` ma też `paused`, `awaiting_decision`, `no_program`; `can_count`/`can_recalculate` z API; przy trybie automatycznym przeliczenie może zostać od razu zapisane - powiedzieć przed przyciskiem; `queued` ≠ `failed`; luka po 14 dniach jest normalna.
+- **Ekran zgody**: zatwierdzenie w dwóch krokach; nie może brzmieć, jakby samo pozwalało na zapis; zmienić oba teksty „żaden asystent nie może się jeszcze podłączyć”.
+Zlecenia: 111, Fable 38.
