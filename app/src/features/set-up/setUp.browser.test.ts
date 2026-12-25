@@ -167,6 +167,8 @@ for (const [how, path, answer, buttons] of [
         route.request().method() === 'DELETE' ? answer(route) : route.continue(),
       );
     }
+    // A press right after the one that led here would be taken for the rest of it.
+    await page.waitForTimeout(500);
     for (const label of buttons) await button(page, t(label)).tap();
     await expect(page).toHaveURL('/sign-in');
     await expect.poll(() => kept(page)).toBeNull();

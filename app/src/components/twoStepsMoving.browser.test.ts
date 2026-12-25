@@ -383,8 +383,12 @@ test('a double press on the way to the home page does not sign out there', async
   await expect(link).toBeVisible();
   await stopClock(page);
   await link.tap();
-  await page.clock.runFor(300);
   const signOut = button(page, t('home.signOut'));
+  // Reading the home page takes as long as it takes, but for the page it is 400 ms at most.
+  for (let step = 0; step < 40 && !(await signOut.isVisible()); step += 1) {
+    await page.waitForTimeout(100);
+    await page.clock.runFor(10);
+  }
   await expect(signOut).toBeVisible();
   const { x, y } = await centre(signOut);
   await page.mouse.click(x, y);
