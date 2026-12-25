@@ -50,7 +50,7 @@ from server.hevy.errors import HevyError, HevyUnavailable
 from server.hevy.lifts import TITLES
 from server.hevy.writing import as_json
 from server.hevy.writing_stub import HevyWritesStub
-from server.tests.accounts import remove_user
+from server.tests.accounts import remove_user, remove_while_it_writes
 from server.tests.test_hevy_access import REFUSED, SEALER, ScriptedHevy, attach
 from server.worker import clean_up
 
@@ -734,7 +734,7 @@ def test_an_account_removed_during_a_write_leaves_nothing_stored(
     def remove(call: str) -> None:
         if call == "create":
             with sessions.begin() as session:
-                remove_user(session, "user-1")
+                remove_while_it_writes(session, "user-1")
 
     writes.meanwhile = remove
     assert write(gate) == RoutineResult("failed", "hevy_not_connected")

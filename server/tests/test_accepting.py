@@ -49,7 +49,7 @@ from server.hevy.api import PinnedNote, RepRange, Routine, RoutineFolder
 from server.hevy.api_stub import HevyApiStub
 from server.hevy.errors import HevyError, HevyUnavailable
 from server.hevy.local_stub import own_exercises
-from server.tests.accounts import remove_user, wait_for_a_blocked_query
+from server.tests.accounts import remove_while_it_writes, wait_for_a_blocked_query
 from server.tests.test_hevy_access import SEALER, ScriptedHevy, attach
 from server.tests.test_hevy_routines import USERS_FOLDER, USERS_ROUTINE, Died, ScriptedWrites
 
@@ -826,7 +826,7 @@ def test_an_account_removed_meanwhile_ends_the_request_and_leaves_nothing_stored
     def remove(name: str) -> None:
         if name == call:
             with world.sessions.begin() as session:
-                remove_user(session, "user-1")
+                remove_while_it_writes(session, "user-1")
 
     world.writes.meanwhile = remove
     if call == "read":

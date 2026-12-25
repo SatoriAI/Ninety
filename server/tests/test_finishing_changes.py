@@ -41,7 +41,12 @@ from server.domain.proposals.models import Proposal
 from server.domain.settings.switches import Switches, replace_switches
 from server.hevy.errors import HevyError, HevyRoutineLimit
 from server.hevy.transport import RATE_LIMIT_WINDOW
-from server.tests.accounts import adopt, remove_user, wait_for_a_blocked_query
+from server.tests.accounts import (
+    adopt,
+    remove_user,
+    remove_while_it_writes,
+    wait_for_a_blocked_query,
+)
 from server.tests.test_accepting import (
     BENCH,
     DEMO,
@@ -494,7 +499,7 @@ def test_an_account_that_was_removed_meanwhile_is_left_alone(
 
     def remove(*_: object) -> None:
         with world.sessions.begin() as session:
-            remove_user(session, "user-1")
+            remove_while_it_writes(session, "user-1")
 
     with world.sessions.begin() as session:
         [due] = due_routines(session, world.now)
