@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from server.api.admission import CONNECTIONS
 from server.api.errors import install_error_handlers
 from server.api.rate_limit import RateLimiter
+from server.api.response_headers import GuardedApi
 from server.api.routes import (
     changes,
     health,
@@ -47,7 +48,7 @@ def hevy_door_for(oauth: HevyOAuth, sealer: TokenSealer) -> HevyDoor:
 
 def create_app() -> FastAPI:
     settings = Settings()  # A missing secret stops the process here, before it accepts a request.
-    app = FastAPI(
+    app = GuardedApi(
         title="Ninety API",
         version="1",
         generate_unique_id_function=lambda route: route.name,

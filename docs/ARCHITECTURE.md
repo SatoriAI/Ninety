@@ -64,6 +64,28 @@ A request that uses the database holds its connection until the commit, and in b
 - A request that waits for its account's lock keeps its place, and that has no time limit. The bound per account is what leaves the other places free.
 - All of this is per process. A second one doubles the places, the connections and what one account can hold.
 
+### Response headers
+
+`server/api/response_headers.py` sets them, around the whole application, so that the answer to an error of ours has them too. A page is what `web_app.py` serves: the exported page and its files. An answer is everything else.
+
+| Header | On | Why |
+| --- | --- | --- |
+| `Content-Security-Policy` | pages | `default-src 'none'`, and then only what the build needs. `script-src 'self'`: its bundles, no inline script and no `eval`. `style-src` with two hashes: the style element of the exported page, and the empty one that React Native Web adds and fills through its sheet. `connect-src 'self'`: the token can be sent nowhere else by a request. `base-uri`, `form-action` and `frame-ancestors` are `'none'`; none of the three falls back to `default-src`. |
+| `Content-Security-Policy` | answers | `default-src 'none'; frame-ancestors 'none'`: JSON that somebody opens as a page loads nothing. |
+| `X-Content-Type-Options: nosniff` | all | Nothing is taken for a script or a style that was not sent as one. |
+| `Cross-Origin-Resource-Policy: same-origin` | answers | No other origin can load an answer, not even without reading it. |
+| `Cross-Origin-Opener-Policy: same-origin` | pages | A window of another origin that opened the app, or that it opened, has no handle on it. |
+| `Permissions-Policy` | pages | Denies the camera, the location and the other features the app does not use. |
+| `Referrer-Policy: no-referrer` | pages, the sign-in callback | Addresses of the app, and the code in one of them, are told to nobody. |
+| `X-Frame-Options: DENY` | pages | `frame-ancestors` for a browser that does not know it. |
+| `Strict-Transport-Security: max-age=31536000` | all | Only in a deployment whose `PUBLIC_URL` is https. Without `includeSubDomains` and `preload`, because the domain is the host's. |
+
+- **The hash of the page's style is calculated from the export when the server starts,** so it follows the build. An inline script is not given a hash: the build has none, and one that appears must be noticed. The browser tests fail when a browser reports a violation, in any of them.
+- **When the app needs something new,** an image or a font say, a browser test reports it and the policy gets that one source.
+- **A write to `insertRule` is what fills the second style element.** Chromium allows it under this policy. The text of the CSP standard would let a policy without `'unsafe-eval'` stop it, which is an open question there.
+- **No CORS.** The app and the API have one origin, so no answer has an `Access-Control-` header and a preflight gets a refusal.
+- **`/docs` and `/redoc`** have no policy, because they load the scripts of others. They exist in a local run only.
+
 ### Tables of a program
 
 Every table hangs off `accounts` through foreign keys that cascade, so deleting the account deletes them. Engine values are stored in the engine's own JSON form (`engine/README.md`).
