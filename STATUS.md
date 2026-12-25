@@ -357,3 +357,11 @@ Zlecenia: 118, Fable 43.
 - **PR #57** (048): autor rozszerza `UnstoredRoute` na wszystkie routery, potem review.
 - Do Dawida (opcjonalnie): dopuścić w środowisku `www.rfc-editor.org`, żeby wykonawcy i recenzenci czytali RFC u źródła.
 Zlecenia: 121, Fable 44.
+
+### 25.12 późny wieczór: PR #58, `Review 1/3: CHANGES REQUESTED` (16371a6)
+
+Reguła 2 się trzyma (brak drogi do zapisu w Hevy bez ostrzeżenia), ale pięć blokujących, wszystkie przyjęte i zlecone autorowi (a934971): (1) kontrolki przesuwają się podczas ładowania i naciśnięcie trafia w inną akcję - **reguła**: żadnej kontrolki wysyłającej, dopóki nie przeczytano wszystkiego, co decyduje o układzie; późniejsze odczyty niczego nie przesuwają; (2) podwójne naciśnięcie wiersza listy przelicza trening - `OneStepButton` wszędzie; (3) „Judged again” przy odmowie Hevy; (4) stary podgląd po zmianie programu; (5) fałszywe zdanie „like one that you have just finished”.
+**Znana luka (kontrakt):** tryb automatyczny włączony gdzie indziej między odczytem ustawień a żądaniem → przeliczenie zostaje od razu zapisane. Aplikacja nie może tego wiedzieć; zamknięcie wymaga warunku w żądaniu („tylko zaproponuj”). Na razie zapisane, nie zlecone.
+Następne zadania aplikacji: „Look for new workouts” (przeliczenie bez treningu; do 10 treningów, przy trybie automatycznym kilka zapisów → to samo ostrzeżenie i dwa kroki; zdanie, że tylko treningi od utworzenia programu); ekran zgody dla asystentów.
+**Maszyna zrestartowała się w trakcie review**; recenzent uruchomił ponownie `dockerd` i kontener `ninety-db-1` (wolumen nietknięty).
+Zlecenia: 123, Fable 44.
