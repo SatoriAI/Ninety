@@ -4,6 +4,7 @@ import logging
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
+from enum import Enum
 from functools import partial
 
 from sqlalchemy import and_, exists, select
@@ -13,7 +14,6 @@ from server.domain.accounts.hevy_access import NotConnected
 from server.domain.accounts.models import HevyConnection
 from server.domain.hevy_routines.connected import HevyAccount
 from server.domain.proposals.proposing import mark_all_stale
-from server.domain.workouts.asking import NotAnswered
 from server.domain.workouts.judging import Accept, judge_workout
 from server.domain.workouts.models import Workout
 from server.domain.workouts.queueing import (
@@ -60,7 +60,13 @@ def drain(
             pool.submit(judge_claimed, account, workouts, now, accept)
 
 
-def judge_waiting(account: HevyAccount, now: datetime) -> NotAnswered | None:
+class Unjudged(Enum):
+    HEVY_NOT_CONNECTED = "hevy_not_connected"
+    # Others can have been judged, unlike when Hevy was not reached at all.
+    SOME = "workouts_unjudged"
+
+
+def judge_waiting(account: HevyAccount, now: datetime) -> Unjudged | None:
     """Judge what one account still has in the queue, as `drain` does, before a change moves its
     program. `None` when nothing is left that a change could make stale unjudged.
 
@@ -82,7 +88,7 @@ def judge_waiting(account: HevyAccount, now: datetime) -> NotAnswered | None:
         lost = session.scalar(
             select(HevyConnection.lost_at).where(HevyConnection.account_id == account_id)
         )
-    return NotAnswered.HEVY_NOT_CONNECTED if lost else NotAnswered.HEVY_UNAVAILABLE
+    return Unjudged.HEVY_NOT_CONNECTED if lost else Unjudged.SOME
 
 
 def judge_claimed(

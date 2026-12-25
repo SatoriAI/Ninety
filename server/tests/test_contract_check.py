@@ -78,6 +78,12 @@ def test_the_contract_says_which_operations_have_a_limit_of_requests(app: FastAP
         assert said == (name in limited), name
 
 
+def test_the_contract_requires_what_a_verdict_and_a_routine_always_have() -> None:
+    schemas = CONTRACT["components"]["schemas"]
+    for name in ("Verdict", "RoutineChange"):
+        assert set(schemas[name]["required"]) == schemas[name]["properties"].keys()
+
+
 def test_an_app_that_serves_the_contract_passes() -> None:
     assert problems(schema_of(SERVED), schema_of(SERVED), []) == []
 

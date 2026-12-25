@@ -2,6 +2,14 @@
 
 One dated entry per decision: the decision, why, and what was rejected. Newest first.
 
+## 2026-12-25: The contract requires what is always sent, and a 503 says what it left alone
+
+- **`Verdict.name` and `RoutineChange.replaces` are in `required`.** They were always sent, and the app's fixtures carry them now.
+- **`accept_proposal` and `undo_last_change` have two sentences for 503 `hevy_unavailable`.** When Hevy could not be read at all, nothing was changed, and the sentence says that. When a workout that waited could not be judged, others can have been, so the sentence says that the program and the routines were not changed. The code is the same, because the client does the same: send it again.
+- **The two operations that sign in have the body limit of the others,** 8 KiB, and answer 413 `content_too_large`.
+
+Tasks affected: none has to change. A client can rely on the two fields.
+
 ## 2026-12-25: The first write to a user's Hevy account is the user's own act
 
 An assistant accepts and undoes nothing until a change the user accepted has taken the copy of what the user had in Hevy, whatever `mcp_writes` says, and it never accepts or finishes the change that makes the first program (`Proposal.first_change`); both answer 403 `assistant_not_allowed`, and automatic mode asks for the same copy. With that first write Ninety creates its folder and routines, which nothing takes back; asking only for `first_change` was rejected, because the user's first change can end before it has reached Hevy, and the next one would then be the first write.
