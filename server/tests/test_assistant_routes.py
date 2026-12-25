@@ -1,5 +1,6 @@
 """The four operations of connecting an assistant, as a client meets them."""
 
+import re
 from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any
@@ -11,12 +12,15 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session, sessionmaker
 
+from server.api.deps import admit_transaction
+from server.api.errors import CodedError
+from server.api.routes.programs import MAX_BODY_BYTES
 from server.domain.accounts import assistant_requests
 from server.domain.accounts.assistant_grants import Issued, find_access
 from server.domain.accounts.assistant_requests import Decided, look_up_request
 from server.domain.accounts.locking import AccountGone
 from server.domain.accounts.models import AssistantGrant, AssistantRequest
-from server.domain.accounts.sessions import end_all_sessions
+from server.domain.accounts.sessions import SESSION_LIFETIME, end_all_sessions
 from server.tests.accounts import NOW, add_account
 from server.tests.test_assistants import (
     ASKED,
@@ -36,6 +40,7 @@ __all__ = ["account", "nothing_left"]
 LOOKUP = "/api/v1/assistant-requests/lookup"
 DECISION = "/api/v1/assistant-requests/decision"
 ASSISTANTS = "/api/v1/assistants"
+SETTINGS = "/api/v1/settings"
 
 
 @pytest.fixture
@@ -71,6 +76,32 @@ def test_a_program_on_the_users_device_is_announced(
     handle = stored(sessions, local, datetime.now(NOW.tzinfo))
     shown = client.post(LOOKUP, json={"request": handle}, headers=signed_in).json()
     assert (shown["redirect_host"], shown["loopback"]) == ("127.0.0.1", True)
+    # Who asks is told apart from where the answer goes.
+    assert shown["client_host"] == "assistant.test"
+
+
+@pytest.mark.parametrize("approve", ["true", "yes", "on", 1, 1.0, "false", 0, None, [True]])
+def test_only_a_json_boolean_decides(
+    client: TestClient, sessions: sessionmaker[Session], signed_in: dict[str, str], approve: object
+) -> None:
+    today = datetime.now(NOW.tzinfo)
+    handle = stored(sessions, now=today)
+    refused = client.post(DECISION, json={"request": handle, "approve": approve}, headers=signed_in)
+    assert (refused.status_code, sorted(refused.json()["fields"])) == (422, ["approve"])
+    with sessions() as session:
+        assert look_up_request(session, handle, today) is not None
+
+
+def test_the_list_has_no_access_that_has_ended_and_says_since_when_the_rest_is_there(
+    client: TestClient, sessions: sessionmaker[Session], account: int, signed_in: dict[str, str]
+) -> None:
+    today = datetime.now(NOW.tzinfo)
+    connected(sessions, account, replace(ASKED, client_name="Ended"), today - SESSION_LIFETIME)
+    connected(sessions, account, replace(ASKED, client_name="Current"), today)
+    [listed] = client.get(ASSISTANTS, headers=signed_in).json()["items"]
+    assert listed["client_name"] == "Current"
+    assert datetime.fromisoformat(listed["created_at"]) == today
+    assert datetime.fromisoformat(listed["expires_at"]) == today + SESSION_LIFETIME
 
 
 def test_an_approval_sends_the_browser_back_with_a_code_that_becomes_the_assistant(
@@ -245,3 +276,46 @@ def test_no_answer_of_the_four_is_kept_by_a_cache(
     ]
     assert [answer.status_code for answer in answers] == [200, 200, 200, 204]
     assert [answer.headers["cache-control"] for answer in answers] == ["no-store"] * 4
+
+
+FOUR = [("POST", LOOKUP), ("POST", DECISION), ("GET", ASSISTANTS), ("DELETE", f"{ASSISTANTS}/1")]
+
+
+@pytest.mark.parametrize(("method", "path"), [*FOUR, ("GET", SETTINGS), ("PUT", SETTINGS)])
+def test_no_error_of_the_four_or_of_the_settings_is_kept_by_a_cache(
+    app: FastAPI,
+    client: TestClient,
+    sessions: sessionmaker[Session],
+    account: int,
+    signed_in: dict[str, str],
+    method: str,
+    path: str,
+) -> None:
+    def refuse_all() -> None:
+        raise CodedError(429, "Too many requests at once.", "rate_limited", {"Retry-After": "1"})
+
+    def ask(headers: dict[str, str], address: str = path, **sent: Any) -> int:
+        answer = client.request(method, address, headers=headers, **sent)
+        assert answer.headers.get_list("cache-control") == ["no-store"]
+        return answer.status_code
+
+    good: dict[str, Any] = {"request": "h" * 43, "approve": True}
+    if path == SETTINGS:
+        good = {"automatic": False, "mcp_writes": False, "paused": False}
+    assistant = bearer(user_token(sessions, account, "assistant"))
+    statuses = {ask({}, json=good)}
+    if (method, path) != ("GET", SETTINGS):
+        statuses.add(ask(assistant, json=good))
+    if path in (LOOKUP, DECISION) or method == "DELETE":
+        statuses.add(ask(signed_in, json=good))
+    if method in ("POST", "PUT"):
+        statuses.add(ask(signed_in, json={}))
+        statuses.add(ask(signed_in, json={"more": "x" * MAX_BODY_BYTES}))
+    if path == ASSISTANTS:
+        statuses.add(ask(signed_in, f"{path}?cursor=x"))
+    app.dependency_overrides[admit_transaction] = refuse_all
+    statuses.add(ask(signed_in, json=good))
+    # Each one the contract names.
+    route = "/api/v1/assistants/{assistant_id}" if method == "DELETE" else path
+    said = app.openapi()["paths"][route][method.lower()]["description"]
+    assert statuses == {int(status) for status in re.findall(r"\b(4\d\d)\s+`", said)}

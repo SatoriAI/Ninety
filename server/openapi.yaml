@@ -1340,7 +1340,7 @@ components:
         approve:
           type: boolean
           description: True to connect the assistant with the scopes `look_up_assistant_request` showed;
-            false to refuse.
+            false to refuse. A string or a number in its place is refused.
       type: object
       required: [request, approve]
     AssistantPage:

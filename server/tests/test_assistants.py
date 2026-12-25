@@ -618,7 +618,7 @@ NOT_STORED = {
         "https://assistant.test/" + "c" * 490,
         "https://assistant.test/client.json#v2",
     ],
-    "state": ["s" * 513, "nul\x00", "half \ud800", "é", "tab\t", "line\n"],
+    "state": ["s" * 513, "nul\x00", "half \ud800", "é", "tab\t", "line\n", "del\x7f"],
     "code_challenge": ["", "c" * 42, "c" * 44, "c" * 42 + "=", "c" * 42 + "é", VERIFIER + "\n"],
     "resource": [
         "https://ninety.test/api/v1",
