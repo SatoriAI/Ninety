@@ -74,7 +74,7 @@ Every table hangs off `accounts` through foreign keys that cascade, so deleting 
 | `programs` | account | The state, the preferences, whether it is a demo, and `version`, which every write of the state or the preferences raises. The program slug and the definition revision are generated from the state. |
 | `program_routines` | routine of the program | The change that owes it, how its last write ended, and the plan Hevy last took. Accepting a program makes a row for every routine, also for one Hevy never answered for: `read_program` expects it. |
 | `proposals` | proposal | Kind, origin, status and expiry; the workout it was calculated from; what was asked; the program before; and the whole program after, with the routines to write and the verdicts. |
-| `changes` | change that was made | Like a proposal: the program before, the whole program after, the routines, the verdicts. Written once and never changed. An undo will be a row of its own. |
+| `changes` | change that was made | Like a proposal: the program before, the whole program after, the routines, the verdicts. Written once and never changed. An undo is a row of its own, which names the change it undoes. |
 | `change_routines` | routine of a change | What became of its write, since when it is pending, and the whole routine as Hevy held it twice: before the change first wrote to it (`held_before`), and immediately before the last write (`replaced`). |
 | `proposal_tracks` | track a proposal touches | A copy of the proposal's status, which the database keeps equal. A unique index allows one pending proposal per track. |
 
@@ -124,6 +124,28 @@ Every table hangs off `accounts` through foreign keys that cascade, so deleting 
 - **`mcp_writes` is asked when a request begins and again when it moves the program,** each time with the account locked. A change that was accepted while it was on is written to the end by that request, also when the user switches it off meanwhile. Sending the acceptance again is a new request, and is refused then.
 - **The workouts that wait are not judged before a manual change or a change of unit yet,** as section 8.7 of the rules asks. `claim` in `server/domain/workouts/queueing.py` takes due workouts of any account, and this needs those of one account, at once. It makes a difference only to a proposal of an assistant, which gives way to a workout that is judged first. Any other holds its tracks, so such a workout waits for it and is `stale` once it is accepted, judged before or after.
 - **Migration 0007 takes the programs with it when it is downgraded.** Their routines name changes that are gone, and nothing before it could make a program.
+
+### Undoing a change
+
+`undo` in `server/domain/changes/undoing.py` has the steps of accepting. An undo is a change: its routines have the same gate, hold, 24 hours and worker, and it takes them over from the change it undoes, whose plan nobody writes any more.
+
+1. **Look** (lock on the account): the change is this account's, an assistant may write, and it is the newest one that is no undo and not undone. The first change is never undone, because Hevy has no delete. For a change that is already undone the answer is its undo, whose open routines are tried again.
+2. **Ask Hevy for the routines,** unless none is to be written. No answer: 503, and nothing was changed.
+3. **Move the program back** (lock on the account): look again; write the state, the preferences and the demo mode from before the change, with a new version; record the undo; make it the one that owes the routines of the undone change.
+4. **For each routine** what accepting does.
+
+- **`opened_at`.** Every track whose routine the undo writes is opened at the undo and again at the write, like after any change, and no track is opened earlier than it was. So what was done on the undone plan is `stale`. The undone workout is the exception, in `state_to_judge_by` of `server/domain/workouts/judging.py`: it is judged by the `opened_at` its lift had before the change, while the lift is in the same cycle and week with the same training max. The value is read from `changes.state_before`. For a workout that was counted and undone twice it is the one from before the first time.
+- **What is written.** `held_before` of the undone change: the title, the exercises, their sets and their pinned notes. In three cases it is something else:
+
+  | The undone change | What the undo writes |
+  | --- | --- |
+  | found no routine (`held_before` is null) | the engine's plan for the program before the change; the routine stays |
+  | may not have written this routine at all | nothing: whatever Hevy holds is the user's |
+  | found a routine that did not have the plan from before it, because an earlier change was never written | the engine's plan for the program before the change, or Hevy would hold older numbers than the program |
+
+- **`written_plan`** is the plan from before the change after each of these. When the user had edited the routine, the next change says `differed`, as it would have without the change and its undo.
+- **What follows, in the same transaction.** Pending proposals that touch a track of the undone change end as `stale`, and the workouts behind them are queued. The others are calculated again and go on. The workout behind the change is `undone`, and nothing but the user's `recalculate` judges it again. Its lift was opened after it, so it cannot be counted by hand, also when it is held as `partial` then.
+- **When a new program is undone,** `programs.created_at` goes back to the acceptance of the program before.
 
 ### Finishing what a change owes
 
@@ -181,6 +203,7 @@ The worker process `python -m server.worker.finish_changes` calls `finish_what_w
 - **What is derived and not stored** (`viewing.py`): `proposal_id` is the newest pending or applied proposal of origin `workout` or `user` that names the workout. `can_count` needs a workout held as `partial`, `off_plan` or `not_ninety`, and a track of its routine (any track, when it is from none of ours) that nothing holds and that was opened before the workout started. `can_recalculate` is false while the workout is queued, proposed, counted or awaiting a decision, for a simulated one, and while the account is paused or has no program.
 - **`recalculate` changes nothing until Hevy has answered.** With a workout it judges that one again. Without one it reads one page, the 10 newest workouts, and judges those that started after the program was created and were never judged: new to Ninety, still queued, `failed`, or held as `paused` or `no_program`. What the engine refuses stays in the queue for the worker.
 - **`dry_run` is the same handling in a transaction that is always rolled back,** on a record made for it, so it cannot differ from what would happen and stores nothing.
+- **A workout whose change was undone** is the one that is not judged by the program as it stands: see [Undoing a change](#undoing-a-change). `dry_run` does not know of that, and says `stale`.
 - **`simulate_workout`** makes the sets from the plan, judges them and drops them.
 
 ## App (`app/`)

@@ -22,3 +22,15 @@ def open_anew(state: ProgramState, tracks: Collection[str], at: datetime) -> Pro
             for track in state.tracks
         ),
     )
+
+
+def never_earlier(state: ProgramState, current: ProgramState) -> ProgramState:
+    """With no track opened earlier than it is in `current`."""
+    opened = {track.track: track.opened_at for track in current.tracks}
+    return replace(
+        state,
+        tracks=tuple(
+            replace(track, opened_at=max(track.opened_at, opened.get(track.track, track.opened_at)))
+            for track in state.tracks
+        ),
+    )

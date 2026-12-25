@@ -28,12 +28,25 @@ def holds_plan(
     definition: ProgramDefinition,
     plan: RoutinePlan,
 ) -> bool:
-    """Under its title or the one with the code, which Ninety gives a routine until it is named."""
     known = session.scalars(select(HevyExercise).where(HevyExercise.account_id == account_id))
     templates = {row.lift: row.template_id for row in known}
-    name = name_of(definition, plan)
-    titles = [name]
-    if row := session.get(HevyRoutine, (account_id, plan.session)):
-        titles.append(title_with_code(name, row.code))
-    planned = describe(plan, name, "0", templates)
-    return routine.title in titles and exercises_of(routine) == planned.exercises
+    planned = describe(plan, name_of(definition, plan), "0", templates)
+    return has_title(session, account_id, routine, plan.session, planned.title) and (
+        exercises_of(routine) == planned.exercises
+    )
+
+
+def holds_routine(
+    session: Session, account_id: int, routine: Routine, slug: str, other: Routine
+) -> bool:
+    return has_title(session, account_id, routine, slug, other.title) and (
+        exercises_of(routine) == exercises_of(other)
+    )
+
+
+def has_title(session: Session, account_id: int, routine: Routine, slug: str, title: str) -> bool:
+    """Or the one with the code, which Ninety gives a routine until it is named."""
+    row = session.get(HevyRoutine, (account_id, slug))
+    return routine.title == title or (
+        row is not None and routine.title == title_with_code(title, row.code)
+    )

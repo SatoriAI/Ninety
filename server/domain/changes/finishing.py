@@ -15,10 +15,10 @@ from server.domain.changes.following import follow
 from server.domain.changes.models import Change, ChangeRoutine
 from server.domain.changes.opening_anew import open_anew, tracks_planned
 from server.domain.changes.waiting import ONE_WRITE_AT_MOST, is_due
-from server.domain.hevy_routines.comparing import holds_plan
+from server.domain.hevy_routines.comparing import holds_plan, holds_routine
 from server.domain.hevy_routines.gate import WriteGate
 from server.domain.hevy_routines.models import HevyRoutine
-from server.domain.hevy_routines.writing import RoutineResult, write_routine
+from server.domain.hevy_routines.writing import LEFT_ALONE, LeftAlone, RoutineResult, write_routine
 from server.domain.programs.catalogue import PROGRAMS
 from server.domain.programs.models import Program, ProgramRoutine
 from server.domain.programs.reading import read_current_program
@@ -39,6 +39,8 @@ class OwedRoutine:
     last_written: RoutinePlan | None
     # `ChangeRoutine.may_have_written` before this try.
     had_written: bool
+    # For an undo, what Hevy held before the change it undoes. `None` writes the plan.
+    put_back: Routine | LeftAlone | None
     began: datetime
 
 
@@ -69,7 +71,7 @@ def finish_routine(
         with account.sessions.begin() as session:
             keep_replaced(session, owed, held, clock())
 
-    result = write_routine(gate, owed.definition, owed.plan, clock(), keep)
+    result = write_routine(gate, owed.definition, owed.plan, clock(), keep, put_back=owed.put_back)
     with account.sessions.begin() as session:
         end(session, owed, result, clock())
     return result
@@ -108,8 +110,25 @@ def begin(
         plan=from_json(RoutinePlan, planned),
         last_written=row.written_plan and from_json(RoutinePlan, row.written_plan),
         had_written=entry.may_have_written,
+        put_back=None if change.undoes is None else to_put_back(session, change, slug),
         began=now,
     )
+
+
+def to_put_back(session: Session, undo: Change, slug: str) -> Routine | LeftAlone | None:
+    """What Hevy held before the undone change is the user's version of the plan before it. Unless
+    that plan was not in Hevy by then: the numbers would be older than the program is now, so the
+    plan is written, as it is when there was no routine.
+
+    Asked with the hold on the routine, so no try of the undone change is still going on."""
+    undone = session.get_one(Change, undo.undoes)
+    [planned] = [one for one in undo.result["plans"] if one["session"] == slug]
+    if undone.routines_before.get(slug) != planned:
+        return None
+    entry = session.get_one(ChangeRoutine, (undone.id, slug))
+    if not entry.may_have_written:
+        return LEFT_ALONE
+    return entry.held_before and Routine.from_stored(entry.held_before)
 
 
 def waits_and_is_due(session: Session, change_id: int, slug: str, now: datetime) -> bool:
@@ -129,7 +148,8 @@ def keep_replaced(session: Session, owed: OwedRoutine, held: Routine | None, now
 
     Each reading is stored right before a write is sent. When an earlier try has read and Hevy now
     holds the whole plan, nothing is left to replace, whoever brought it there, and the reading
-    before that stays. Anything less is replaced now, whatever the earlier try may have done."""
+    before that stays. Anything less is replaced now, whatever the earlier try may have done. An
+    undo writes what the routine was, so that takes the place of the plan."""
 
     def holds(plan: RoutinePlan) -> bool:
         return held is not None and holds_plan(
@@ -138,7 +158,13 @@ def keep_replaced(session: Session, owed: OwedRoutine, held: Routine | None, now
 
     content = held and held.model_dump(mode="json")
     entry = session.get_one(ChangeRoutine, (owed.change_id, owed.session))
-    if entry.read_at is not None and holds(owed.plan):
+    if isinstance(owed.put_back, Routine):
+        arrived = held is not None and holds_routine(
+            session, owed.account_id, held, owed.session, owed.put_back
+        )
+    else:
+        arrived = holds(owed.plan)
+    if entry.read_at is not None and arrived:
         return
     # Of a routine that is gone, or never was, nothing differed: `created` says that.
     differed = held is not None and owed.last_written is not None and not holds(owed.last_written)

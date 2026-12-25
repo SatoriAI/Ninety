@@ -12,6 +12,7 @@ from server.domain.proposals.calculating import Skip
 from server.domain.proposals.models import Proposal
 from server.domain.webhooks.models import WebhookRecording
 from server.domain.workouts.models import Workout
+from server.hevy import api
 from server.tests.test_accepting import (
     BENCH,
     DEMO,
@@ -39,14 +40,24 @@ def world(sessions: sessionmaker[Session]) -> Iterator[World]:
         session.execute(delete(WebhookRecording))
 
 
-def trained(world: World, lift: str, title: str, at: datetime) -> tuple[Workout, Proposal]:
-    """A workout as planned, from the routine in Hevy, and what it moves."""
+def in_hevy(
+    world: World, lift: str, title: str, at: datetime, name: str = "w", sets: str | None = None
+) -> api.Workout:
+    """A workout from the routine with this title, with the sets it plans when none are given."""
     account, routine = world.gate.account, world.ours()[title]
-    sets = ", ".join(sets_as_planned(account, lift))
+    planned = sets or ", ".join(sets_as_planned(account, lift))
     template = {"exercise_template_id": routine.exercises[0].exercise_template_id}
-    done = hevy_workout(f"w-{lift}", at, sets, lift, routine.id)
+    done = hevy_workout(f"{name}-{lift}", at, planned, lift, routine.id)
     exercises = (*done.exercises[:1], done.exercises[1].model_copy(update=template))
-    workout = deliver(account, done.model_copy(update={"exercises": exercises}), world.now)
+    return done.model_copy(update={"exercises": exercises})
+
+
+def trained(
+    world: World, lift: str, title: str, at: datetime, name: str = "w"
+) -> tuple[Workout, Proposal]:
+    """A workout as planned, from the routine in Hevy, and what it moves."""
+    account = world.gate.account
+    workout = deliver(account, in_hevy(world, lift, title, at, name), world.now)
     [proposal] = proposals_of(account, workout)
     return workout, proposal
 
