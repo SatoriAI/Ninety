@@ -19,6 +19,7 @@ from server.api.schemas import changes as schemas
 from server.api.schemas.program import HevyWrite, RoutineFailure
 from server.domain.changes.listing import LoggedChange, logged, newest_changes
 from server.domain.changes.models import Change, ChangeRoutine
+from server.domain.changes.replacing import replaced_by
 from server.domain.changes.undoing import NotUndone, undo
 
 router = APIRouter(tags=["changes"], dependencies=[Depends(forbid_storing)])
@@ -46,7 +47,7 @@ def described(entry: LoggedChange) -> schemas.Change:
         created_at=change.created_at,
         proposal_id=as_id(change.proposal_id),
         workout_id=as_id(change.workout_id),
-        effect=described_effect(change),
+        effect=described_effect(change, replaced_by(change, entry.routines)),
         routines=[described_write(routine) for routine in entry.routines],
         undoes=as_id(change.undoes),
         undone_by=as_id(entry.undone_by),
@@ -68,11 +69,12 @@ def list_changes(
     ] = None,
     limit: Annotated[int, Query(ge=1, le=100, description="The most items to return.")] = 20,
 ) -> schemas.ChangePage:
-    """List the change log, newest first: every change with the program and the routines
-    before and after, and the calculation.
+    """List the change log, newest first by Ninety's own ID, which is the order they were made
+    in: every change with the program and the routines before and after, and the
+    calculation.
 
     Hevy: no call.
-    Errors: 401 `unauthorized`, 422 `invalid_request`."""
+    Errors: 401 `unauthorized`, 422 `invalid_request`, 429 `rate_limited`."""
     before = None if cursor is None else read_id(cursor)
     if cursor is not None and before is None:
         refuse("query", {"cursor": ["is not the `next_cursor` of a page"]})
@@ -91,7 +93,7 @@ def read_change(
     """Read one change.
 
     Hevy: no call.
-    Errors: 401 `unauthorized`, 404 `not_found`."""
+    Errors: 401 `unauthorized`, 404 `not_found`, 429 `rate_limited`."""
     change = rows.one(Change, Change.id == read_id(change_id))
     [entry] = logged(session, current.account_id, [change])
     return described(entry)
@@ -117,10 +119,14 @@ def undo_last_change(
 
     An assistant may undo the last change when `mcp_writes` is on, and not when it is off.
 
+    A 503 can have judged workouts that waited, and they keep their verdicts. The program and
+    its changes are unchanged.
+
     Hevy: writes routines, only ones Ninety created.
-    Errors: 401 `unauthorized`, 403 `mcp_writes_off`, 403 `hevy_not_connected`,
-    404 `not_found`, 409 `change_not_undoable` (the change was never undone and `can_undo`
-    is false), 503 `hevy_unavailable`."""
+    Errors: 401 `unauthorized`, 403 `mcp_writes_off`, 403 `hevy_not_connected`, 404
+    `not_found`, 409 `change_not_undoable` (the change was never undone and `can_undo` is
+    false), 429 `rate_limited`, 503 `hevy_unavailable` (also when Hevy refuses or answers in
+    a form Ninety cannot read, and while a workout that waits is not judged)."""
     number = read_id(change_id)
     if number is None:
         raise HTTPException(404)

@@ -62,6 +62,7 @@ from server.tests.test_hevy_routines import USERS_ROUTINE, Died
 
 HOUR = timedelta(hours=1)
 GIVEN_UP = ("failed", "hevy_unavailable")
+TAKEN_OVER = ("failed", "taken_over")
 
 
 def work(world: World, *others: World, asked: list[int] | None = None) -> None:
@@ -268,7 +269,7 @@ def test_a_routine_that_a_newer_change_took_over_ends_for_the_older_one(world: W
     silence(world)
     world.accept(newer)
     work(world)
-    assert world.ended(older) == {SQUAT: GIVEN_UP}
+    assert world.ended(older) == {SQUAT: TAKEN_OVER}
     assert world.ended(newer) == {SQUAT: PENDING}
     row = world.owed(SQUAT)
     assert (row.hevy, row.change_id) == ("pending", world.change(newer).id)
@@ -277,7 +278,7 @@ def test_a_routine_that_a_newer_change_took_over_ends_for_the_older_one(world: W
     world.writes.calls.clear()
     work(world)
     assert world.writes.calls == ["update"]
-    assert (world.ended(older), world.ended(newer)) == ({SQUAT: GIVEN_UP}, {SQUAT: WRITTEN})
+    assert (world.ended(older), world.ended(newer)) == ({SQUAT: TAKEN_OVER}, {SQUAT: WRITTEN})
 
 
 def test_an_older_change_that_is_still_writing_says_itself_how_that_ended(world: World) -> None:

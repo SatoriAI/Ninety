@@ -8,15 +8,15 @@ from sqlalchemy.dialects.postgresql import insert
 
 from server.domain.accounts.locking import lock_account
 from server.domain.hevy_routines.connected import HevyAccount
+from server.domain.hevy_routines.declining import Declined
 from server.domain.hevy_routines.models import HevyExercise
-from server.hevy.errors import HevyError
 from server.hevy.lifts import TITLES
 
 
 def find_exercises(
     account: HevyAccount, lifts: Collection[str], now: datetime
 ) -> Mapping[str, str]:
-    """Return the template ID of each lift. `HevyError` when Hevy has not exactly one exercise of
+    """Return the template ID of each lift. `Declined` when Hevy has not exactly one exercise of
     its own with the title of a lift: nothing is written with a guess."""
     known = read_known(account)
     if not known.keys() >= set(lifts):
@@ -24,7 +24,7 @@ def find_exercises(
         known = read_known(account)
     for lift in lifts:
         if lift not in known:
-            raise HevyError(f"Hevy does not have exactly one exercise for the lift {lift}")
+            raise Declined(f"Hevy does not have exactly one exercise for the lift {lift}")
     return known
 
 

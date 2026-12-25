@@ -1,5 +1,7 @@
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
+from server.domain.changes.models import Change
 from server.domain.hevy_routines.copying import has_copy
 from server.domain.proposals.models import Proposal
 from server.domain.settings.switches import read_switches
@@ -18,4 +20,23 @@ def ninety_may_accept(session: Session, proposal: Proposal) -> bool:
         and switches.automatic
         and not switches.paused
         and has_copy(session, proposal.account_id)
+        and not was_turned_down(session, proposal)
     )
+
+
+def was_turned_down(session: Session, proposal: Proposal) -> bool:
+    """Whether the user has said no to this workout before: rejected a proposal for it, or undid
+    what it changed. However often it is judged again since, that is not taken back for them."""
+    rejected = select(Proposal.id).where(
+        Proposal.account_id == proposal.account_id,
+        Proposal.workout_id == proposal.workout_id,
+        Proposal.status == "rejected",
+        # An assistant rejects its own, and whoever does, the workout stays as it was.
+        Proposal.origin != "assistant",
+    )
+    undone = select(Change.id).where(
+        Change.account_id == proposal.account_id,
+        Change.workout_id == proposal.workout_id,
+        Change.kind == "undo",
+    )
+    return session.scalar(select(or_(rejected.exists(), undone.exists()))) is True

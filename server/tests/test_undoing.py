@@ -14,12 +14,14 @@ from ninety_engine.codec import from_json
 from ninety_engine.five_three_one import FIVE_THREE_ONE
 from ninety_engine.plans import Advance
 from ninety_engine.prefs import Plate, default_prefs
+from ninety_engine.program import TrackSlug
 from ninety_engine.state import Outcome
 from ninety_engine.weights import Unit, Weight
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from server.domain.accounts.hevy_access import NotConnected
+from server.domain.accounts.models import SessionKind
 from server.domain.changes.accepting import NotAccepted
 from server.domain.changes.listing import logged
 from server.domain.changes.models import Actor, Change, ChangeRoutine
@@ -38,10 +40,13 @@ from server.domain.proposals.calculating import (
 )
 from server.domain.proposals.deciding import reject
 from server.domain.proposals.models import Proposal
+from server.domain.proposals.proposing import PROPOSAL_LIFETIME, mark_stale
 from server.domain.settings.switches import Switches, replace_switches
 from server.domain.webhooks.models import WebhookRecording
+from server.domain.workouts.counting import NotCounted, propose_count
 from server.domain.workouts.models import Workout
 from server.domain.workouts.recalculating import recalculate_one
+from server.domain.workouts.viewing import view
 from server.hevy.api import PinnedNote, RepRange, Routine, RoutineExercise, RoutineSet
 from server.hevy.contents import ExerciseContent
 from server.hevy.errors import HevyError
@@ -182,7 +187,7 @@ def test_an_undo_puts_back_the_program_and_what_the_user_had_done_as_planned(
         if asked != "a workout":
             done = done_as_planned(world, SQUAT, "My squat", world.now - MINUTE, sets="20x5")
         workout = deliver(world.gate.account, done, world.now)
-        asked = CountAnyway(workout.id, SQUAT, Outcome.COMPLETE, done.start_time)
+        asked = CountAnyway(workout.id, SQUAT, Outcome.COMPLETE, done.start_time, world.state())
         if workout.status == "proposed":
             asked = None
     before, held, opened = world.stands(), world.held(), world.state()
@@ -380,7 +385,7 @@ def test_the_worker_finishes_an_undo_and_never_the_change_it_undid(world: UndoWo
     assert (world.ends(change), world.ends(made)) == ({SQUAT: PENDING}, {SQUAT: PENDING})
     world.now += HOUR
     world.work()
-    assert world.ends(change) == {SQUAT: ("failed", "hevy_unavailable")}
+    assert world.ends(change) == {SQUAT: ("failed", "taken_over")}
     assert world.ends(made) == {SQUAT: WRITTEN}
     assert world.held() == held
     for _ in range(3):
@@ -656,6 +661,132 @@ def test_only_the_workout_whose_change_was_undone_is_excepted(world: UndoWorld) 
     world.accept(moved.id)
     world.undone(world.change(moved.id).id)
     assert recalculated(world, waiting) == ("held", "stale")
+
+
+# Counting by hand again
+
+
+def by_hand(
+    world: UndoWorld, workout: Workout, lift: TrackSlug = SQUAT, by: SessionKind = "user"
+) -> object:
+    """The ID of the proposal, or why there is none."""
+    with world.sessions.begin() as session:
+        answer = propose_count(
+            session, world.account, by, workout.id, lift, Outcome.COMPLETE, world.now
+        )
+        return answer.id if isinstance(answer, Proposal) else answer
+
+
+def seen(world: UndoWorld, workout: Workout) -> tuple[str, str | None, bool]:
+    with world.sessions.begin() as session:
+        mark_stale(session, world.account, world.now)
+        [one] = view(session, world.account, [session.get_one(Workout, workout.id)])
+        return one.status, one.held, one.can_count
+
+
+def counted_and_undone(world: UndoWorld, workout: Workout, lift: TrackSlug = SQUAT) -> None:
+    proposal = by_hand(world, workout, lift)
+    assert isinstance(proposal, int), proposal
+    assert world.accept(proposal) is None
+    assert seen(world, workout) == ("counted", None, False)
+    world.now += MINUTE
+    world.undone(world.change(proposal).id)
+    world.now += MINUTE
+
+
+@pytest.fixture
+def partial(world: UndoWorld) -> Workout:
+    """One that moves nothing by itself."""
+    world.now += HOUR
+    done = done_as_planned(world, SQUAT, "Squat", world.now - MINUTE, sets="20x5")
+    workout = deliver(world.gate.account, done, world.now)
+    assert (workout.status, workout.held) == ("held", "partial")
+    return workout
+
+
+def test_a_count_by_hand_that_was_undone_can_be_made_again(
+    world: UndoWorld, partial: Workout
+) -> None:
+    for _ in range(2):
+        counted_and_undone(world, partial)
+        assert seen(world, partial) == ("undone", None, True)
+    # Read again, it is held for what it was held for, and can be counted all the same.
+    assert recalculated(world, partial) == ("held", "partial")
+    assert seen(world, partial) == ("held", "partial", True)
+    proposal = by_hand(world, partial)
+    assert isinstance(proposal, int)
+    assert world.accept(proposal) is None
+    assert world.state().track(SQUAT).week == 2
+
+
+def test_a_second_count_that_expires_leaves_the_workout_undone(
+    world: UndoWorld, partial: Workout
+) -> None:
+    counted_and_undone(world, partial)
+    assert isinstance(by_hand(world, partial, by="assistant"), int)
+    assert seen(world, partial) == ("undone", None, True)
+    assert isinstance(by_hand(world, partial), int)
+    assert seen(world, partial) == ("proposed", None, False)
+    world.now += PROPOSAL_LIFETIME
+    assert seen(world, partial) == ("undone", None, True)
+
+
+def test_an_undone_count_is_closed_once_its_lift_stands_elsewhere(
+    world: UndoWorld, partial: Workout
+) -> None:
+    counted_and_undone(world, partial)
+    world.made(HEAVIER)
+    assert seen(world, partial) == ("undone", None, False)
+    assert by_hand(world, partial) is NotCounted.CLOSED
+
+
+def test_what_the_engine_counted_is_not_counted_by_hand_after_an_undo(world: UndoWorld) -> None:
+    world.now += HOUR
+    workout, moved = trained(world, SQUAT, "Squat", world.now - MINUTE)
+    world.accept(moved.id)
+    world.undone(world.change(moved.id).id)
+    assert seen(world, workout) == ("undone", None, False)
+    assert by_hand(world, workout) is NotCounted.CLOSED
+
+
+def test_only_the_lift_that_was_counted_is_open_for_it_again(world: UndoWorld) -> None:
+    world.now += HOUR
+    done = done_as_planned(world, SQUAT, "Squat", world.now - MINUTE)
+    workout = deliver(world.gate.account, done.model_copy(update={"routine_id": None}), world.now)
+    assert workout.held == "not_ninety"
+    counted_and_undone(world, workout)
+    # The bench stands where it stood, and was opened later.
+    world.undone(world.made(NewTrainingMax(BENCH, Weight(60, Unit.KG))))
+    assert by_hand(world, workout, BENCH) is NotCounted.CLOSED
+    assert isinstance(by_hand(world, workout), int)
+
+
+def test_a_count_for_another_lift_after_an_undo_opens_the_first_no_earlier(
+    world: UndoWorld,
+) -> None:
+    world.now += HOUR
+    done = done_as_planned(world, SQUAT, "Squat", world.now - MINUTE)
+    workout = deliver(world.gate.account, done.model_copy(update={"routine_id": None}), world.now)
+    counted_and_undone(world, workout)
+    squat = world.state().track(SQUAT)
+    proposal = by_hand(world, workout, BENCH)
+    assert isinstance(proposal, int)
+    assert world.accept(proposal) is None
+    assert (world.state().track(BENCH).week, world.state().track(SQUAT)) == (2, squat)
+
+
+def test_it_is_the_last_change_that_says_whether_it_was_counted_by_hand(
+    world: UndoWorld, partial: Workout
+) -> None:
+    counted_and_undone(world, partial)
+    assert partial.started_at is not None
+    corrected = done_as_planned(world, SQUAT, "Squat", partial.started_at)
+    world.hevy.workouts[:] = [corrected.model_copy(update={"id": partial.hevy_id})]
+    assert recalculated(world, partial) == ("proposed", None)
+    proposal = world.pending()
+    assert world.accept(proposal) is None
+    world.undone(world.change(proposal).id)
+    assert seen(world, partial) == ("undone", None, False)
 
 
 # At once, and where it can stop

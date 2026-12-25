@@ -1,6 +1,6 @@
 """What a client is told about a workout, and what it may ask for next."""
 
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -13,6 +13,7 @@ from server.domain.programs.reading import CurrentProgram, read_current_program
 from server.domain.proposals.listing import holders
 from server.domain.proposals.models import Proposal
 from server.domain.settings.switches import read_switches
+from server.domain.workouts.judging import NEVER_UNDONE, UndoneChanges, undone_changes
 from server.domain.workouts.models import Workout, WorkoutSource, WorkoutStatus
 
 # Where the engine moved nothing and the user may know better (section 8.3 of the rules).
@@ -24,7 +25,8 @@ class Standing:
     """What the answers depend on besides the workout itself."""
 
     program: CurrentProgram | None
-    held_tracks: Collection[str]
+    # By track, the proposal that holds it.
+    held_tracks: Mapping[str, int]
     paused: bool
 
 
@@ -45,14 +47,15 @@ def read_standing(session: Session, account_id: int) -> Standing:
     """Call `mark_stale` first: what has ended holds nothing."""
     return Standing(
         program=read_current_program(session, account_id),
-        held_tracks=holders(session, account_id).keys(),
+        held_tracks=holders(session, account_id),
         paused=read_switches(session, account_id).paused,
     )
 
 
 def view(session: Session, account_id: int, rows: Sequence[Workout]) -> list[WorkoutView]:
     standing = read_standing(session, account_id)
-    proposed = _proposals_of(session, [row.id for row in rows])
+    proposed = proposals_of(session, [row.id for row in rows])
+    undone = undone_changes(session, account_id, [row.id for row in rows])
     return [
         WorkoutView(
             id=row.id,
@@ -63,7 +66,8 @@ def view(session: Session, account_id: int, rows: Sequence[Workout]) -> list[Wor
             verdicts=row.verdicts,
             proposal_id=proposed.get(row.id),
             can_count=any(
-                track not in standing.held_tracks and counts_for(row, track, standing.program)
+                track not in standing.held_tracks
+                and counts_for(row, track, standing.program, undone.get(row.id, NEVER_UNDONE))
                 for track in tracks_of(row, standing.program)
             ),
             can_recalculate=can_recalculate(row, standing),
@@ -101,15 +105,18 @@ def tracks_of(workout: Workout, program: CurrentProgram | None) -> list[TrackSlu
     ]
 
 
-def counts_for(workout: Workout, track: TrackSlug, program: CurrentProgram | None) -> bool:
-    """Whether it can be counted by hand for one of `tracks_of`, once nothing holds the track. The
-    last condition is the engine's (section 8.7 of the rules)."""
+def counts_for(
+    workout: Workout, track: TrackSlug, program: CurrentProgram | None, undone: UndoneChanges
+) -> bool:
+    """Whether it can be counted by hand for one of `tracks_of`, once nothing holds the track. One
+    that was, and is `undone`, has shown that it can be. The last condition is the engine's (section
+    8.7 of the rules)."""
+    held = workout.status == "held" and workout.held in COUNTABLE
     return (
         program is not None
-        and workout.status == "held"
-        and workout.held in COUNTABLE
+        and (held or (workout.status == "undone" and undone.by_hand))
         and workout.started_at is not None
-        and workout.started_at > program.state.track(track).opened_at
+        and workout.started_at > undone.opened_at(program.state.track(track))
     )
 
 
@@ -126,7 +133,7 @@ def can_recalculate(workout: Workout, standing: Standing) -> bool:
     )
 
 
-def _proposals_of(session: Session, workout_ids: Sequence[int]) -> Mapping[int, int]:
+def proposals_of(session: Session, workout_ids: Sequence[int]) -> Mapping[int, int]:
     """By workout, the pending or applied proposal for it. An assistant's is not named. The newest
     when there are two, as after an undo."""
     found = session.execute(

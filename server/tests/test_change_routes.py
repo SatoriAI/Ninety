@@ -13,10 +13,12 @@ from sqlalchemy.orm import Session
 from server.api.routes import changes as change_routes
 from server.api.routes import proposals as proposal_routes
 from server.domain.accounts.models import Account
-from server.domain.changes.accepting import NotAccepted
+from server.domain.changes.accepting import Clock, NotAccepted, apply
+from server.domain.changes.models import Actor
 from server.domain.changes.undoing import NotUndone
+from server.domain.hevy_routines.gate import WriteGate
 from server.domain.settings.switches import Switches, replace_switches
-from server.hevy.errors import HevyUnavailable
+from server.hevy.errors import HevyError, HevyUnavailable
 from server.hevy.local_stub import LocalHevy
 from server.tests.test_hevy_access import SEALER, ScriptedHevy, attach
 from server.tests.test_program_routes import LIFTS, Json
@@ -185,6 +187,60 @@ def test_an_undo_is_a_change_that_is_read_like_the_others(user: Caller) -> None:
     after = user.read(PROGRAM)
     assert after["tracks"] == before["tracks"]
     assert after["routines"][3]["change_id"] == undo["id"]
+
+
+def test_whether_a_routine_is_replaced_is_what_ninety_knows_and_then_what_the_write_found(
+    user: Caller, app: FastAPI
+) -> None:
+    accept(user, user.propose(PROGRAM, DEMO))
+    hevy = app.state.hevy_door.gate(app.state.sessions, user.account)._writes.account
+
+    def replaces(answer: Json) -> bool:
+        [routine] = answer["effect"]["routines"]
+        assert routine["before"] is not None
+        there: bool = routine["replaces"]
+        return there
+
+    proposal = user.propose(f"{SQUAT}/skip")
+    assert replaces(proposal)
+    [squat] = [one for one in hevy.stored_routines if one.title == "Squat"]
+    hevy.stored_routines.remove(squat)
+    assert replaces(user.read(f"{PROPOSALS}/{proposal['id']}"))
+    accepted = accept(user, proposal)
+    change = user.read(f"{CHANGES}/{accepted['change_id']}")
+    assert change["routines"][0]["created"]
+    # The routine that was created is there now, and was not when the change came.
+    assert not replaces(accepted) and not replaces(change)
+    assert replaces(user.propose(f"{SQUAT}/skip"))
+
+
+def test_a_routine_whose_content_never_arrived_is_replaced_although_nothing_was_there_before(
+    user: Caller, app: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    writes = app.state.hevy_door.gate(app.state.sessions, user.account)._writes
+
+    def refuse(*_: object) -> None:
+        raise HevyError("Hevy refused a write with 400")
+
+    monkeypatch.setattr(writes, "update_routine", refuse)
+    accept(user, user.propose(PROGRAM, DEMO))
+    [routine] = user.propose(f"{SQUAT}/skip")["effect"]["routines"]
+    assert (routine["before"], routine["replaces"]) == (None, True)
+
+
+def test_a_change_that_has_not_read_hevy_says_what_ninety_had_written(
+    user: Caller, app: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    accept(user, user.propose(PROGRAM, DEMO))
+    proposal = user.propose(f"{SQUAT}/skip")
+    monkeypatch.setattr(proposal_routes, "accept", accept_and_write_nothing)
+    accepted = accept(user, proposal)
+    assert accepted["effect"] == proposal["effect"]
+
+
+def accept_and_write_nothing(gate: WriteGate, number: int, by: Actor, clock: Clock) -> None:
+    with gate.account.sessions.begin() as session:
+        assert isinstance(apply(session, gate.account.account_id, number, by, clock()), int)
 
 
 def test_an_assistant_accepts_as_itself_once_the_user_allows_it(user: Caller) -> None:

@@ -74,8 +74,9 @@ paths:
         with `#code=` in the fragment: a single-use code for `create_session`, bound to this
         sign-in, that expires within minutes. When signing in did not work it redirects with
         `#error=` and one `SignInError` slug instead. Every case it handles is a redirect; the
-        error body of the `default` response is met only by a request that is not Hevy's. A
-        session token is never put in an address.
+        error body of the `default` response is met only by a request that is not Hevy's, and
+        with 429 `rate_limited` when too many arrive at once. A session token is never put in an
+        address.
 
         Hevy's tokens are encrypted from the moment they are stored, here, with the unfinished
         sign-in, and belong to no account yet. `create_session` attaches them to the account.
@@ -129,7 +130,7 @@ paths:
         Read the current session.
 
         Hevy: no call.
-        Errors: 401 `unauthorized`.
+        Errors: 401 `unauthorized`, 429 `rate_limited`.
       operationId: read_session
       responses:
         '200':
@@ -187,7 +188,7 @@ paths:
         Sign out: end this session. Other sessions, the program and the Hevy connection stay.
 
         Hevy: no call.
-        Errors: 401 `unauthorized`.
+        Errors: 401 `unauthorized`, 429 `rate_limited`.
       operationId: delete_session
       responses:
         '204':
@@ -210,7 +211,7 @@ paths:
         program and the Hevy connection stay.
 
         Hevy: no call.
-        Errors: 401 `unauthorized`, 403 `assistant_not_allowed`.
+        Errors: 401 `unauthorized`, 403 `assistant_not_allowed`, 429 `rate_limited`.
       operationId: delete_all_sessions
       responses:
         '204':
@@ -276,7 +277,7 @@ paths:
         written anywhere.
 
         Hevy: no call.
-        Errors: 422 `invalid_request`, 429 `rate_limited`.
+        Errors: 413 `content_too_large`, 422 `invalid_request`, 429 `rate_limited`.
       operationId: preview_program
       requestBody:
         content:
@@ -305,7 +306,7 @@ paths:
         Read the switches of the account.
 
         Hevy: no call.
-        Errors: 401 `unauthorized`.
+        Errors: 401 `unauthorized`, 429 `rate_limited`.
       operationId: read_settings
       responses:
         '200':
@@ -331,7 +332,8 @@ paths:
 
         Hevy: no call.
         Errors: 401 `unauthorized`, 403 `assistant_not_allowed` (an assistant never changes what
-        an assistant may do), 422 `invalid_request`.
+        an assistant may do), 413 `content_too_large`, 422 `invalid_request`, 429
+        `rate_limited`.
       operationId: update_settings
       requestBody:
         content:
@@ -363,7 +365,7 @@ paths:
         weight and its explanation, and whether Hevy holds that plan.
 
         Hevy: no call.
-        Errors: 401 `unauthorized`, 404 `no_program`.
+        Errors: 401 `unauthorized`, 404 `no_program`, 429 `rate_limited`.
       operationId: read_program
       responses:
         '200':
@@ -393,7 +395,8 @@ paths:
         routines. It touches every track.
 
         Hevy: no call.
-        Errors: 401 `unauthorized`, 409 `proposal_pending`, 422 `invalid_request`.
+        Errors: 401 `unauthorized`, 409 `proposal_pending`, 413 `content_too_large`, 422
+        `invalid_request`, 429 `rate_limited`.
       operationId: propose_program
       requestBody:
         content:
@@ -429,8 +432,8 @@ paths:
         alters no routine is still a proposal, with no routine in its effect.
 
         Hevy: no call.
-        Errors: 401 `unauthorized`, 404 `no_program`, 409 `proposal_pending`,
-        422 `invalid_request`.
+        Errors: 401 `unauthorized`, 404 `no_program`, 409 `proposal_pending`, 413
+        `content_too_large`, 422 `invalid_request`, 429 `rate_limited`.
       operationId: propose_preferences
       requestBody:
         content:
@@ -462,8 +465,8 @@ paths:
         max. The track keeps its position and only its routine is planned again.
 
         Hevy: no call.
-        Errors: 401 `unauthorized`, 404 `no_program`, 404 `not_found` (no such track),
-        409 `proposal_pending`, 422 `invalid_request`.
+        Errors: 401 `unauthorized`, 404 `no_program`, 404 `not_found` (no such track), 409
+        `proposal_pending`, 413 `content_too_large`, 422 `invalid_request`, 429 `rate_limited`.
       operationId: propose_training_max
       security:
       - SessionToken: []
@@ -509,8 +512,8 @@ paths:
         Prepare moving one track to its next week without a workout, recorded as skipped.
 
         Hevy: no call.
-        Errors: 401 `unauthorized`, 404 `no_program`, 404 `not_found` (no such track),
-        409 `proposal_pending`.
+        Errors: 401 `unauthorized`, 404 `no_program`, 404 `not_found` (no such track), 409
+        `proposal_pending`, 429 `rate_limited`.
       operationId: propose_skip
       security:
       - SessionToken: []
@@ -538,10 +541,10 @@ paths:
       tags: [proposals]
       summary: List Proposals
       description: |-
-        List proposals, newest first.
+        List proposals, newest first: by Ninety's own ID, the last one made first.
 
         Hevy: no call.
-        Errors: 401 `unauthorized`, 422 `invalid_request`.
+        Errors: 401 `unauthorized`, 422 `invalid_request`, 429 `rate_limited`.
       operationId: list_proposals
       security:
       - SessionToken: []
@@ -595,7 +598,7 @@ paths:
         Read one proposal.
 
         Hevy: no call.
-        Errors: 401 `unauthorized`, 404 `not_found`.
+        Errors: 401 `unauthorized`, 404 `not_found`, 429 `rate_limited`.
       operationId: read_proposal
       security:
       - SessionToken: []
@@ -636,6 +639,8 @@ paths:
         accepting again after a routine is removed in Hevy creates only the missing ones. An
         applied proposal cannot be rejected.
 
+        A change that `first_change` announces cannot be undone, because Hevy has no delete.
+
         Accepting makes `stale` every other pending proposal that touches the same tracks.
         Pending proposals for other tracks are recalculated in the same transaction and stay
         pending: the same ID, the same origin, a new effect.
@@ -643,10 +648,16 @@ paths:
         An assistant may accept any proposal that exists, whatever its origin, when `mcp_writes`
         is on, and none when it is off.
 
+        A 503 can have judged workouts that waited, and they keep their verdicts. The program is
+        unchanged, and so is the proposal, unless it is an assistant's and one of those workouts
+        displaced it.
+
         Hevy: writes routines, only ones Ninety created. Creates the folder and the routines
         when the program is new, and again when one it owns is gone.
-        Errors: 401 `unauthorized`, 403 `mcp_writes_off`, 403 `hevy_not_connected`,
-        404 `not_found`, 409 `proposal_stale`, 409 `proposal_rejected`, 503 `hevy_unavailable`.
+        Errors: 401 `unauthorized`, 403 `mcp_writes_off`, 403 `hevy_not_connected`, 404
+        `not_found`, 409 `proposal_stale`, 409 `proposal_rejected`, 429 `rate_limited`, 503
+        `hevy_unavailable` (also when Hevy refuses or answers in a form Ninety cannot read, and
+        while a workout that waits is not judged).
       operationId: accept_proposal
       security:
       - SessionToken: []
@@ -682,8 +693,8 @@ paths:
         `mcp_writes` is on or off. A workout's proposal and the user's are rejected by the user.
 
         Hevy: no call.
-        Errors: 401 `unauthorized`, 403 `assistant_not_allowed`, 404 `not_found`,
-        409 `proposal_applied`.
+        Errors: 401 `unauthorized`, 403 `assistant_not_allowed`, 404 `not_found`, 409
+        `proposal_applied`, 429 `rate_limited`.
       operationId: reject_proposal
       security:
       - SessionToken: []
@@ -711,10 +722,11 @@ paths:
       tags: [workouts]
       summary: List Workouts
       description: |-
-        List what Ninety decided about each workout it was told of, newest first.
+        List what Ninety decided about each workout it was told of, newest first: by Ninety's
+        own ID, the last one recorded first, and not by when the workout started.
 
         Hevy: no call.
-        Errors: 401 `unauthorized`, 422 `invalid_request`.
+        Errors: 401 `unauthorized`, 422 `invalid_request`, 429 `rate_limited`.
       operationId: list_workouts
       security:
       - SessionToken: []
@@ -768,7 +780,7 @@ paths:
         Read what Ninety decided about one workout.
 
         Hevy: no call.
-        Errors: 401 `unauthorized`, 404 `not_found`.
+        Errors: 401 `unauthorized`, 404 `not_found`, 429 `rate_limited`.
       operationId: read_workout
       security:
       - SessionToken: []
@@ -797,12 +809,15 @@ paths:
       summary: Propose Count Anyway
       description: |-
         Prepare counting a held workout anyway, with the outcome the user chose. The week is
-        then counted by hand: no logged set is stored or quoted.
+        then counted by hand: no logged set is stored or quoted. After such a count was undone,
+        the workout can be counted by hand again while `can_count` is true.
 
         Hevy: no call.
-        Errors: 401 `unauthorized`, 404 `no_program`, 404 `not_found`, 409 `proposal_pending`
-        (a pending proposal of origin `workout` or `user` holds the track), 409 `workout_closed`
-        (`can_count` is false for any other reason), 422 `invalid_request`.
+        Errors: 401 `unauthorized`, 404 `no_program`, 404 `not_found`, 409 `proposal_pending` (a
+        pending proposal of origin `workout` or `user` holds the track), 409 `workout_closed`
+        (`can_count` is false for any other reason), 413 `content_too_large`, 422
+        `invalid_request` (also for a `track` the workout cannot be counted for: one its routine
+        does not hold), 429 `rate_limited`.
       operationId: propose_count_anyway
       security:
       - SessionToken: []
@@ -841,12 +856,16 @@ paths:
         an undo. Without one it asks Hevy for the workouts it has not judged.
 
         Each workout is handled as if Hevy had just announced it: a workout that moves a track
-        gets a proposal, and in automatic mode the server then accepts that proposal.
+        gets a proposal, and in automatic mode the server then accepts that proposal. Never the
+        proposal of a workout that had one the user rejected, or whose change was undone: that
+        one waits for the user, in automatic mode too.
 
         Hevy: reads workouts. In automatic mode the accepted proposals write routines.
-        Errors: 401 `unauthorized`, 403 `assistant_not_allowed`, 403 `hevy_not_connected`,
-        404 `no_program`, 404 `not_found`, 409 `workout_closed` (`can_recalculate` is false),
-        422 `invalid_request`, 503 `hevy_unavailable`.
+        Errors: 401 `unauthorized`, 403 `assistant_not_allowed`, 403 `hevy_not_connected`, 404
+        `no_program`, 404 `not_found`, 409 `workout_closed` (`can_recalculate` is false), 413
+        `content_too_large`, 422 `invalid_request`, 429 `rate_limited`, 503 `hevy_unavailable`
+        (also when Hevy refuses or answers in a form Ninety cannot read; a workout that was
+        named is `failed` then instead).
       operationId: recalculate
       requestBody:
         content:
@@ -876,11 +895,17 @@ paths:
       description: |-
         Judge a workout against the program as it stands and return what it would do, without
         storing or writing anything: no workout record, no proposal, no change. A workout that
-        was already counted is judged like any other, so it is usually `stale`.
+        was already counted is judged like any other, so it is usually `stale`. For one whose
+        change was undone it says what `recalculate` would do. Like a workout announced now, it
+        can also be held as `paused` or `awaiting_decision`.
+
+        Without a workout it takes the newest in Hevy, and passes over any it cannot read.
 
         Hevy: reads one workout.
         Errors: 401 `unauthorized`, 403 `hevy_not_connected`, 404 `no_program`, 404 `not_found`,
-        404 `no_workout` (Hevy has none), 422 `invalid_request`, 503 `hevy_unavailable`.
+        404 `no_workout` (Hevy has none), 413 `content_too_large`, 422 `invalid_request`, 429
+        `rate_limited`, 503 `hevy_unavailable` (also when Hevy refuses or answers in a form
+        Ninety cannot read).
       operationId: dry_run
       requestBody:
         content:
@@ -915,8 +940,9 @@ paths:
         created in Hevy.
 
         Hevy: no call. In automatic mode the accepted proposal writes a routine.
-        Errors: 401 `unauthorized`, 403 `assistant_not_allowed`, 404 `no_program`,
-        404 `not_found` (no such track), 409 `not_demo`, 422 `invalid_request`.
+        Errors: 401 `unauthorized`, 403 `assistant_not_allowed`, 404 `no_program`, 404
+        `not_found` (no such track), 409 `not_demo`, 413 `content_too_large`, 422
+        `invalid_request`, 429 `rate_limited`.
       operationId: simulate_workout
       requestBody:
         content:
@@ -944,11 +970,12 @@ paths:
       tags: [changes]
       summary: List Changes
       description: |-
-        List the change log, newest first: every change with the program and the routines
-        before and after, and the calculation.
+        List the change log, newest first by Ninety's own ID, which is the order they were made
+        in: every change with the program and the routines before and after, and the
+        calculation.
 
         Hevy: no call.
-        Errors: 401 `unauthorized`, 422 `invalid_request`.
+        Errors: 401 `unauthorized`, 422 `invalid_request`, 429 `rate_limited`.
       operationId: list_changes
       security:
       - SessionToken: []
@@ -993,7 +1020,7 @@ paths:
         Read one change.
 
         Hevy: no call.
-        Errors: 401 `unauthorized`, 404 `not_found`.
+        Errors: 401 `unauthorized`, 404 `not_found`, 429 `rate_limited`.
       operationId: read_change
       security:
       - SessionToken: []
@@ -1037,10 +1064,14 @@ paths:
 
         An assistant may undo the last change when `mcp_writes` is on, and not when it is off.
 
+        A 503 can have judged workouts that waited, and they keep their verdicts. The program and
+        its changes are unchanged.
+
         Hevy: writes routines, only ones Ninety created.
-        Errors: 401 `unauthorized`, 403 `mcp_writes_off`, 403 `hevy_not_connected`,
-        404 `not_found`, 409 `change_not_undoable` (the change was never undone and `can_undo`
-        is false), 503 `hevy_unavailable`.
+        Errors: 401 `unauthorized`, 403 `mcp_writes_off`, 403 `hevy_not_connected`, 404
+        `not_found`, 409 `change_not_undoable` (the change was never undone and `can_undo` is
+        false), 429 `rate_limited`, 503 `hevy_unavailable` (also when Hevy refuses or answers in
+        a form Ninety cannot read, and while a workout that waits is not judged).
       operationId: undo_last_change
       security:
       - SessionToken: []
@@ -1075,7 +1106,7 @@ paths:
         undone. The same removal runs by itself 30 days after Hevy access is lost.
 
         Hevy: no call. The routines already written stay in the user's Hevy account.
-        Errors: 401 `unauthorized`, 403 `assistant_not_allowed`.
+        Errors: 401 `unauthorized`, 403 `assistant_not_allowed`, 429 `rate_limited`.
       operationId: delete_account
       responses:
         '204':
@@ -1099,10 +1130,11 @@ components:
           type: string
         kind:
           $ref: '#/components/schemas/ChangeKind'
+          description: '`undo` for an undo; otherwise the kind of the proposal it came from.'
         applied_by:
           $ref: '#/components/schemas/Actor'
-          description: 'Who accepted or undid: `user` in the app, `assistant` through MCP, `ninety` in
-            automatic mode.'
+          description: 'Who accepted or undid: `user` in the app, `assistant` through MCP, `ninety` in automatic mode,
+            which never undoes.'
         created_at:
           type: string
           format: date-time
@@ -1110,7 +1142,7 @@ components:
           anyOf:
           - type: string
           - type: 'null'
-          description: '`null` for an undo.'
+          description: '`null` for an undo, which no proposal prepares.'
         workout_id:
           anyOf:
           - type: string
@@ -1151,6 +1183,12 @@ components:
       description: |-
         One change Ninety made: the program and the routines before and after, and the
         calculation.
+
+        An undo is a change too, of kind `undo`. Its `undoes` names the change it reverted, whose
+        `undone_by` names the undo; its `proposal_id` is `null`, its `workout_id` is that of the
+        reverted change, and its effect leads back to the program before that change. It is
+        never undone itself. Finishing one that has a routine `failed` or `pending` is sending
+        `undo_last_change` again with the ID in its `undoes`.
     ChangeKind:
       type: string
       enum:
@@ -1167,7 +1205,7 @@ components:
           items:
             $ref: '#/components/schemas/Change'
           type: array
-          description: Newest first.
+          description: Newest first, by Ninety's own ID.
         next_cursor:
           anyOf:
           - type: string
@@ -1218,8 +1256,8 @@ components:
           anyOf:
           - type: string
           - type: 'null'
-          description: A workout Ninety has recorded. `null` takes the newest workout in Hevy, judged
-            or not.
+          description: A workout Ninety has recorded. `null` takes the newest workout in Hevy that
+            Ninety can read, judged or not.
       type: object
       required: [workout_id]
     Effect:
@@ -1261,6 +1299,12 @@ components:
               type: string
             type: array
           type: object
+        proposal_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: The pending proposal that holds the track, the oldest one when several hold
+            tracks the request touches. Only sent with the code `proposal_pending`.
       type: object
       required: [detail, codes, fields]
       description: Every error the API returns.
@@ -1270,6 +1314,7 @@ components:
       - unauthorized
       - not_found
       - invalid_request
+      - content_too_large
       - rate_limited
       - internal_error
       - sign_in_expired
@@ -1295,7 +1340,10 @@ components:
         - `not_found` (404): no such thing, or it is somebody else's.
         - `invalid_request` (422): the request is malformed or breaks a rule; `fields` says
           where. Every operation that takes a body, a path or a query can answer it.
-        - `rate_limited` (429): too many requests; try again later.
+        - `content_too_large` (413): the body is over 8 KiB. Every operation that takes a body can
+          answer it, except the two that sign in.
+        - `rate_limited` (429): too many requests; `Retry-After` says after how many seconds to
+          try again. Every operation but `read_health` can answer it.
         - `internal_error` (500): ours.
         - `sign_in_expired` (409): the sign-in code is unknown, spent or expired, or the verifier
           does not match. Start signing in again.
@@ -1305,15 +1353,17 @@ components:
           switches them on. With them on an assistant may accept any proposal that exists and
           undo the last change.
         - `hevy_not_connected` (403): Hevy no longer accepts the stored tokens. Sign in again.
-        - `hevy_unavailable` (503): Hevy could not be reached before anything was attempted.
-          Nothing was changed; the same request can be sent again. Once Hevy has written or
+        - `hevy_unavailable` (503): before anything was attempted, Hevy could not be reached,
+          refused, or answered in a form Ninety cannot read. The program and Hevy are unchanged;
+          the same request can be sent again. Every operation that reads Hevy can answer it. Once Hevy has written or
           refused anything the change stands, and a refusal is a `failed` routine of that
           change with a `RoutineFailure`, never this code.
         - `no_program` (404): the account has no program yet.
         - `no_workout` (404): Hevy has no workout to judge.
         - `not_demo` (409): only a demo program takes a simulated workout.
         - `proposal_pending` (409): a track this would change is held by a pending proposal of
-          origin `workout` or `user`. That one is accepted or rejected first, by the user.
+          origin `workout` or `user`, named in `ErrorBody.proposal_id`. That one is accepted or
+          rejected first, by the user.
         - `proposal_stale` (409): the proposal is `stale`, as `Proposal.status` says. Ask again.
         - `proposal_rejected` (409): the proposal was rejected and cannot be accepted.
         - `proposal_applied` (409): the proposal was applied and cannot be rejected. Undo its change.
@@ -1678,14 +1728,14 @@ components:
           anyOf:
           - $ref: '#/components/schemas/RoutineFailure'
           - type: 'null'
-          description: 'Why the write failed; `null` unless `hevy` is `failed`. `hevy_routine_limit`:
-            the routine had to be created and a free Hevy account holds four; remove one in Hevy. `hevy_not_connected`:
-            Hevy no longer accepts the stored tokens; sign in again. `hevy_refused`: the write
-            could not be made for a reason Ninety cannot mend. Hevy refused it, Hevy has no single built-in
-            exercise for one of the lifts, or a routine or folder in Hevy is in a state Ninety will not
-            touch, as when it cannot tell which one is its own. `hevy_unavailable`: Hevy did not answer
-            for 24 hours. The change that owes the routine is finished by sending its operation again,
-            as `RoutineWrite` says.'
+          description: 'Why the write failed; `null` unless `hevy` is `failed`. `hevy_routine_limit`: the routine had to be
+            created and a free Hevy account holds four; remove one in Hevy. `hevy_not_connected`: Hevy no longer
+            accepts the stored tokens; sign in again. `hevy_refused`: Hevy refused the write, or answered in a
+            form Ninety cannot read. `not_written_by_ninety`: Ninety itself declined to write it, because Hevy
+            has no single built-in exercise for one of the lifts, or because a routine or folder in Hevy is in a
+            state Ninety will not touch, as when it cannot tell which one is its own. `taken_over` is said of a
+            change and never here. `hevy_unavailable`: Hevy did not answer for 24 hours. The change that owes
+            the routine is finished by sending its operation again, as `RoutineWrite` says.'
         written_at:
           anyOf:
           - type: string
@@ -1798,6 +1848,15 @@ components:
           - type: string
           - type: 'null'
           description: The change it became, once applied. The state of each routine in Hevy is there.
+        first_change:
+          type: boolean
+          description: 'True when accepting this is the first change of the account. Ninety copies the routines the user
+            has in Hevy before that change writes there, and it cannot be undone. It stays true once the
+            proposal is applied.'
+        demo:
+          type: boolean
+          description: 'True when the program is a demo program after accepting this: one made from sample training maxes,
+            or a change of one.'
         effect:
           $ref: '#/components/schemas/Effect'
       type: object
@@ -1810,6 +1869,8 @@ components:
       - decided_at
       - workout_id
       - change_id
+      - first_change
+      - demo
       - effect
       description: |-
         A change that has been calculated and not yet made. Accepting it is the only way a
@@ -1826,7 +1887,7 @@ components:
           items:
             $ref: '#/components/schemas/Proposal'
           type: array
-          description: Newest first.
+          description: Newest first, by Ninety's own ID.
         next_cursor:
           anyOf:
           - type: string
@@ -1891,6 +1952,12 @@ components:
           description: '`null` when the routine is created.'
         after:
           $ref: '#/components/schemas/RoutinePlan'
+        replaces:
+          type: boolean
+          description: 'True when the write goes over a routine that is in Hevy, with whatever the user changed in it
+            there; false when it creates one. Until Hevy was read for the write it is what Ninety knows: a
+            routine that the user deleted in Hevy is found out by the write, which creates it again. In a change
+            it is what the write found. Always sent.'
       type: object
       required: [session, name, before, after]
       description: |-
@@ -1907,6 +1974,8 @@ components:
       - hevy_not_connected
       - hevy_refused
       - hevy_unavailable
+      - taken_over
+      - not_written_by_ninety
     RoutinePlan:
       properties:
         session:
@@ -1934,14 +2003,15 @@ components:
           anyOf:
           - $ref: '#/components/schemas/RoutineFailure'
           - type: 'null'
-          description: 'Why the write failed; `null` unless `hevy` is `failed`. `hevy_routine_limit`:
-            the routine had to be created and a free Hevy account holds four; remove one in Hevy. `hevy_not_connected`:
-            Hevy no longer accepts the stored tokens; sign in again. `hevy_refused`: the write
-            could not be made for a reason Ninety cannot mend. Hevy refused it, Hevy has no single built-in
-            exercise for one of the lifts, or a routine or folder in Hevy is in a state Ninety will not
-            touch, as when it cannot tell which one is its own. `hevy_unavailable`: Hevy did not answer
-            for 24 hours. The change that owes the routine is finished by sending its operation again,
-            as `RoutineWrite` says.'
+          description: 'Why the write failed; `null` unless `hevy` is `failed`. `hevy_routine_limit`: the routine had to be
+            created and a free Hevy account holds four; remove one in Hevy. `hevy_not_connected`: Hevy no longer
+            accepts the stored tokens; sign in again. `hevy_refused`: Hevy refused the write, or answered in a
+            form Ninety cannot read. `not_written_by_ninety`: Ninety itself declined to write it, because Hevy
+            has no single built-in exercise for one of the lifts, or because a routine or folder in Hevy is in a
+            state Ninety will not touch, as when it cannot tell which one is its own. `taken_over`: a newer
+            change owes this routine now, and this one will never write it. `hevy_unavailable`: Hevy did not
+            answer for 24 hours. The change that owes the routine is finished by sending its operation again, as
+            `RoutineWrite` says.'
         written_at:
           anyOf:
           - type: string
@@ -1974,16 +2044,18 @@ components:
         (or the undo is made), the program has moved, and every routine of the change ends as
         `written`, `pending` or `failed`. A refusal of the first or the only routine therefore
         gives a change with a `failed` routine, never an error with nothing recorded. A routine
-        that Ninety itself declines to write counts as refused by Hevy: when Hevy has no single
-        built-in exercise for one of its lifts, or a routine or folder is in a state Ninety will
-        not touch, the change stands with that routine `failed` and `hevy_refused`. Only when
-        Hevy could not be reached before anything was attempted does the operation answer 503
-        `hevy_unavailable` with nothing changed. Nothing is ever in Hevy that no change names.
+        that Ninety itself declines to write ends the same way: when Hevy has no single built-in
+        exercise for one of its lifts, or a routine or folder is in a state Ninety will not
+        touch, the change stands with that routine `failed` and `not_written_by_ninety`. Only
+        when Hevy could not be reached before anything was attempted does the operation answer
+        503 `hevy_unavailable` with the program unchanged. Nothing is ever in Hevy that no change
+        names.
 
         Whose routine it is. Each routine of the program is owed by one change, the newest that
         planned it: `ProgramRoutine.change_id`. When a newer change plans the same routine, the
-        routine is the newer change's to write; the older change keeps the entry as it ended and
-        is no longer retried for it. A change to another track takes nothing over.
+        routine is the newer change's to write and the older change is no longer retried for it.
+        The older one keeps the entry as it ended; one that was still `pending` becomes `failed`
+        with `taken_over`. A change to another track takes nothing over.
 
         Sending it again. Repeating the operation that made a change, `accept_proposal` with its
         `proposal_id` or `undo_last_change` with the ID in its `undoes`, always answers with
@@ -2236,6 +2308,9 @@ components:
       properties:
         track:
           type: string
+        name:
+          type: string
+          description: The lift's display name. Always sent.
         outcome:
           anyOf:
           - $ref: '#/components/schemas/Outcome'
@@ -2320,11 +2395,12 @@ components:
             of origin `workout` or `user` for it waits. `counted`: its proposal was applied. `rejected`,
             `undone`: its proposal was rejected, its change undone. `failed`: it could not be read from
             Hevy. A proposal that becomes `stale`, as `Proposal.status` says, decided nothing: a workout
-            that was being counted by hand is `held` again with the reason it had, and a workout that had moved a track is `queued` and judged again
+            that was being counted by hand is `held` again with the reason it had, or `undone` again,
+            and a workout that had moved a track is `queued` and judged again
             without being asked for. A workout held as `awaiting_decision` is judged again the same way
             once the proposal it waited for is accepted, is rejected or becomes `stale`.
             An assistant''s proposal to count a workout does not change the status:
-            the workout stays `held`, and countable by the user, until that proposal is accepted.'
+            the workout stays `held` or `undone`, and countable by the user, until that proposal is accepted.'
         held:
           anyOf:
           - $ref: '#/components/schemas/WorkoutHeld'
@@ -2343,13 +2419,15 @@ components:
           description: The pending or applied proposal of origin `workout` or `user` for it.
         can_count:
           type: boolean
-          description: 'Whether `propose_count_anyway` would take it: it is held as `partial`, `off_plan`
-            or `not_ninety`, and a track it can be counted for is free and was opened before the workout
-            started. False for a workout that is `stale` and for one held as `awaiting_decision`. Accepting
-            a change opens anew every track whose routine the change plans, at the time of acceptance
+          description: 'Whether `propose_count_anyway` would take it: it is held as `partial`, `off_plan` or `not_ninety`,
+            or it is `undone` after it was counted by hand, and a track it can be counted for is free and was
+            opened before the workout started. After an undo, a track that the undone change moved counts as
+            opened when it was before that change, as long as it stands where it stood then: the same cycle,
+            week and training max. False for a workout that is `stale` and for one held as `awaiting_decision`.
+            Accepting a change opens anew every track whose routine the change plans, at the time of acceptance
             and again when the routine is written; a track it does not plan is not opened anew. So a workout
-            that waited on a planned track is `stale` after the acceptance and cannot be counted, and
-            one that waited on a track the change held but did not plan is judged like a new one.'
+            that waited on a planned track is `stale` after the acceptance and cannot be counted, and one that
+            waited on a track the change held but did not plan is judged like a new one.'
         can_recalculate:
           type: boolean
           description: Whether `recalculate` would judge it again.
@@ -2384,7 +2462,7 @@ components:
           items:
             $ref: '#/components/schemas/Workout'
           type: array
-          description: Newest first.
+          description: Newest first, by Ninety's own ID.
         next_cursor:
           anyOf:
           - type: string

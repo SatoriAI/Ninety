@@ -4,7 +4,7 @@
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, get_args
 
 import httpx2
 import pytest
@@ -17,7 +17,9 @@ from sqlalchemy.orm import Session
 
 from server.api.routes.programs import MAX_BODY_BYTES
 from server.domain.accounts.models import Account, SessionKind
-from server.domain.programs.models import Program, ProgramRoutine
+from server.domain.hevy_routines.creating import new_code
+from server.domain.hevy_routines.models import HevyRoutine
+from server.domain.programs.models import Program, ProgramRoutine, RoutineFailure
 from server.domain.proposals.models import Proposal, ProposalTrack
 from server.domain.workouts.models import Workout
 from server.tests.accounts import add_account, add_token, adopt, change_of
@@ -94,6 +96,15 @@ class Caller:
                     written_at=WRITTEN,
                 )
                 session.merge(written)
+                in_hevy = f"in-hevy-{self.account}-{plan['session']}"
+                session.merge(
+                    HevyRoutine(
+                        account_id=self.account,
+                        session=plan["session"],
+                        code=new_code(),
+                        hevy_id=in_hevy,
+                    )
+                )
 
 
 @pytest.fixture
@@ -117,7 +128,8 @@ type Refusal = tuple[int, list[str], list[str]]
 
 def refusal(response: httpx2.Response) -> Refusal:
     body = response.json()
-    assert body.keys() == {"detail", "codes", "fields"}
+    named = {"proposal_id"} if body["codes"] == ["proposal_pending"] else set()
+    assert body.keys() == {"detail", "codes", "fields"} | named
     return response.status_code, body["codes"], sorted(body["fields"])
 
 
@@ -160,9 +172,12 @@ def test_the_program_is_read_with_its_plan_and_what_hevy_holds(user: Caller) -> 
     ]
 
 
-def test_a_routine_hevy_refused_says_why(user: Caller, database: Engine) -> None:
+@pytest.mark.parametrize("failure", get_args(RoutineFailure.__value__))
+def test_a_routine_that_was_not_written_says_why(
+    user: Caller, database: Engine, failure: str
+) -> None:
     user.with_program()
-    failed: Json = {"hevy": "failed", "failure": "hevy_routine_limit"}
+    failed: Json = {"hevy": "failed", "failure": failure}
     with Session(database) as session, session.begin():
         session.execute(
             update(ProgramRoutine)
@@ -273,6 +288,8 @@ def test_a_proposed_program_shows_everything_it_would_create(user: Caller) -> No
         "decided_at": None,
         "workout_id": None,
         "change_id": None,
+        "first_change": True,
+        "demo": False,
     }
     assert (effect["verdicts"], effect["preferences"]) == ([], None)
     assert [(change["track"], change["before"]) for change in effect["tracks"]] == [
@@ -281,6 +298,7 @@ def test_a_proposed_program_shows_everything_it_would_create(user: Caller) -> No
     squat = effect["tracks"][-1]["after"]
     assert squat["training_max"]["explanation"] == "1RM 200 kg x 90% = TM 180 kg"
     assert [change["before"] for change in effect["routines"]] == [None] * 4
+    assert [change["replaces"] for change in effect["routines"]] == [False] * 4
     previewed = user.post("/api/v1/preview", asked | {"week": 1}).json()
     assert [change["after"] for change in effect["routines"]] == previewed["routines"]
 
@@ -297,6 +315,28 @@ def test_a_replaced_program_shows_what_was_before(user: Caller) -> None:
     assert [change["before"] for change in effect["routines"]] == [
         {name: routine[name] for name in plan} for routine in before["routines"]
     ]
+    assert [change["replaces"] for change in effect["routines"]] == [True] * 4
+
+
+def test_only_the_change_that_makes_the_first_program_is_the_first(user: Caller) -> None:
+    first = user.propose(PROGRAM, DEMO)
+    assert first["first_change"]
+    user.apply(first)
+    assert user.read(f"{PROPOSALS}/{first['id']}")["first_change"]
+    another = user.assistant().propose(PROGRAM, DEMO)
+    assert not another["first_change"]
+    assert not user.propose(f"{SQUAT}/skip")["first_change"]
+
+
+def test_a_program_is_a_demo_until_it_is_replaced_by_one_from_the_users_training_maxes(
+    user: Caller,
+) -> None:
+    user.with_program()
+    assert user.assistant().propose(f"{SQUAT}/skip")["demo"]
+    own = user.propose(PROGRAM, DEMO | {"training_maxes": four(direct("95"))})
+    assert not own["demo"]
+    user.apply(own)
+    assert not user.propose(f"{SQUAT}/skip")["demo"]
 
 
 def test_a_skip_shows_the_lift_before_and_after(user: Caller) -> None:
@@ -311,7 +351,7 @@ def test_a_skip_shows_the_lift_before_and_after(user: Caller) -> None:
     assert (routine["session"], routine["name"]) == ("squat", routine["after"]["name"])
     assert (routine["before"]["exercises"][0]["week"], proposal["kind"]) == (1, "skip")
     assert proposal["effect"]["verdicts"] == [
-        {"track": "squat", "outcome": "skipped", "held": None, "explanation": None}
+        {"track": "squat", "name": "Squat", "outcome": "skipped", "held": None, "explanation": None}
     ]
 
 
@@ -417,11 +457,17 @@ def test_a_lift_the_program_does_not_have_is_not_found(user: Caller, track: str)
 @pytest.mark.parametrize("kind", ["user", "assistant"])
 def test_a_held_lift_cannot_be_proposed_for(user: Caller, kind: SessionKind) -> None:
     user.with_program()
-    user.propose(f"{BENCH}/skip")
+    holder = user.propose(f"{BENCH}/skip")
     asker = user if kind == "user" else user.assistant()
-    assert refusal(asker.post(f"{BENCH}/skip")) == PENDING
-    assert refusal(asker.post(f"{PROGRAM}/preferences", preferences())) == PENDING
-    assert refusal(asker.post(PROGRAM, DEMO)) == PENDING
+    for path, body in (
+        (f"{BENCH}/skip", None),
+        (f"{BENCH}/training-max", direct("100")),
+        (f"{PROGRAM}/preferences", preferences()),
+        (PROGRAM, DEMO),
+    ):
+        refused = asker.post(path, body)
+        assert refusal(refused) == PENDING
+        assert refused.json()["proposal_id"] == holder["id"]
     assert asker.propose(f"{SQUAT}/skip")["origin"] == kind
 
 
@@ -540,6 +586,13 @@ def test_a_proposal_reads_the_same_after_the_program_has_moved(user: Caller) -> 
     user.apply(proposal)
     after = user.read(f"{PROPOSALS}/{proposal['id']}")
     assert (after["status"], after["effect"]) == ("applied", proposal["effect"])
+
+
+def test_what_a_rejected_first_program_would_have_done_stays_so(user: Caller) -> None:
+    proposal = user.propose(PROGRAM, DEMO)
+    user.post(f"{PROPOSALS}/{proposal['id']}/reject")
+    user.with_program()
+    assert user.read(f"{PROPOSALS}/{proposal['id']}")["effect"] == proposal["effect"]
 
 
 def test_a_proposal_from_a_workout_names_the_workout(user: Caller, database: Engine) -> None:

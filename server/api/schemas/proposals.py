@@ -4,7 +4,8 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Annotated
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
+from pydantic.config import JsonDict
 
 from server.api.schemas.programs import Outcome, Preferences, RoutinePlan, TrackPosition
 
@@ -39,10 +40,25 @@ class Held(StrEnum):
     MISSED_REPS = "missed_reps"
 
 
+def optional(name: str) -> ConfigDict:
+    """The contract does not require it yet: the client's own fixtures, typed by the contract, do
+    not have it. A model without it is refused here all the same."""
+
+    def leave_out(schema: JsonDict) -> None:
+        required = schema["required"]
+        assert isinstance(required, list)
+        required.remove(name)
+
+    return ConfigDict(json_schema_extra=leave_out)
+
+
 class Verdict(BaseModel):
     """What happened to one track: exactly one of `outcome` (it moved) and `held` is set."""
 
+    model_config = optional("name")
+
     track: str
+    name: Annotated[str, Field(description="The lift's display name. Always sent.")]
     outcome: Outcome | None
     held: Held | None
     explanation: Annotated[
@@ -79,10 +95,22 @@ class RoutineChange(BaseModel):
     as they were just before the write; its own notes, rest times and supersets may be lost
     for good, as `RoutineWrite` says."""
 
+    model_config = optional("replaces")
+
     session: str
     name: str
     before: Annotated[RoutinePlan | None, Field(description="`null` when the routine is created.")]
     after: RoutinePlan
+    replaces: Annotated[
+        bool,
+        Field(
+            description="True when the write goes over a routine that is in Hevy, with whatever "
+            "the user changed in it there; false when it creates one. Until Hevy was "
+            "read for the write it is what Ninety knows: a routine that the user "
+            "deleted in Hevy is found out by the write, which creates it again. In a "
+            "change it is what the write found. Always sent."
+        ),
+    ]
 
 
 class Effect(BaseModel):
@@ -134,9 +162,25 @@ class Proposal(BaseModel):
             "there."
         ),
     ]
+    first_change: Annotated[
+        bool,
+        Field(
+            description="True when accepting this is the first change of the account. Ninety "
+            "copies the routines the user has in Hevy before that change writes "
+            "there, and it cannot be undone. It stays true once the proposal is "
+            "applied."
+        ),
+    ]
+    demo: Annotated[
+        bool,
+        Field(
+            description="True when the program is a demo program after accepting this: one made "
+            "from sample training maxes, or a change of one."
+        ),
+    ]
     effect: Effect
 
 
 class ProposalPage(BaseModel):
-    items: Annotated[list[Proposal], Field(description="Newest first.")]
+    items: Annotated[list[Proposal], Field(description="Newest first, by Ninety's own ID.")]
     next_cursor: Annotated[str | None, Field(description="`null` on the last page.")]

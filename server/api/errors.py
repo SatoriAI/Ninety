@@ -20,10 +20,16 @@ class CodedError(HTTPException):
     """A refusal whose code is not the name of its status."""
 
     def __init__(
-        self, status: int, detail: str, code: str, headers: Mapping[str, str] | None = None
+        self,
+        status: int,
+        detail: str,
+        code: str,
+        headers: Mapping[str, str] | None = None,
+        proposal_id: int | None = None,
     ) -> None:
         super().__init__(status, detail, headers)
         self.code = code
+        self.proposal_id = None if proposal_id is None else str(proposal_id)
 
 
 def error_response(
@@ -32,15 +38,22 @@ def error_response(
     code: str,
     fields: dict[str, list[str]] | None = None,
     headers: Mapping[str, str] | None = None,
+    proposal_id: str | None = None,
 ) -> JSONResponse:
-    body = ErrorBody(detail=detail, codes=[code], fields=fields or {})
-    return JSONResponse(body.model_dump(), status_code=status, headers=headers)
+    body = ErrorBody(detail=detail, codes=[code], fields=fields or {}, proposal_id=proposal_id)
+    return JSONResponse(body.model_dump(exclude_none=True), status_code=status, headers=headers)
 
 
 async def handle_http_error(_: Request, error: HTTPException) -> JSONResponse:
     status = error.status_code
     if isinstance(error, CodedError):
-        return error_response(status, error.detail, error.code, headers=error.headers)
+        return error_response(
+            status,
+            error.detail,
+            error.code,
+            headers=error.headers,
+            proposal_id=error.proposal_id,
+        )
     code = HTTPStatus(status).name.lower() if status in HTTPStatus else f"http_{status}"
     # FastAPI accepts any `detail`, and an unlisted status without one gets an empty string.
     written = isinstance(error.detail, str) and error.detail != ""

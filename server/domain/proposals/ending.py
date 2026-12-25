@@ -22,14 +22,14 @@ def follow_the_end(
     """The workout a proposal names, and those that waited for its tracks, in the transaction that
     ended it. Only for proposals that this transaction ended, so each is followed once."""
     named = session.execute(
-        select(Proposal.workout_id, Proposal.origin).where(
+        select(Proposal.workout_id, Proposal.origin, Proposal.kind).where(
             Proposal.id.in_(ended), Proposal.workout_id.is_not(None)
         )
     )
-    for workout_id, origin in named.all():
+    for workout_id, origin, kind in named.all():
         assert workout_id is not None  # For the type checker: the query leaves those out.
         if how == "stale":
-            let_go(session, workout_id, now)
+            let_go(session, workout_id, now, by_hand=kind == "count_anyway")
         # An assistant's proposal to count a workout leaves it as it is until it is applied.
         elif how == "applied" or origin != "assistant":
             follow_decision(session, workout_id, how)
