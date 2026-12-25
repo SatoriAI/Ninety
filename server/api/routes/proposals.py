@@ -15,8 +15,7 @@ from server.api.deps import (
     SessionFactoryDep,
 )
 from server.api.errors import CodedError
-from server.api.routes.programs import named_routine, named_tracks, refuse
-from server.api.routes.settings import forbid_storing
+from server.api.routes.programs import UnstoredRoute, named_routine, named_tracks, refuse
 from server.api.schemas import programs as program_schemas
 from server.api.schemas import proposals as schemas
 from server.domain.accounts.locking import lock_account
@@ -33,7 +32,7 @@ from server.domain.proposals.proposing import mark_stale
 # As many digits as always fit the column.
 MOST_ID_DIGITS = 18
 
-router = APIRouter(tags=["proposals"], dependencies=[Depends(forbid_storing)])
+router = APIRouter(tags=["proposals"], route_class=UnstoredRoute)
 
 
 def read_id(text: str) -> int | None:

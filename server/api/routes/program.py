@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Body, Depends, HTTPException
+from fastapi import APIRouter, Body, HTTPException
 from ninety_engine.codec import to_json
 from ninety_engine.core import plan
 from ninety_engine.program import TrackSlug
@@ -10,7 +10,7 @@ from sqlalchemy import select
 from server.api.deps import CurrentSession, SessionDep
 from server.api.errors import CodedError
 from server.api.routes.programs import (
-    BoundedRoute,
+    UnstoredRoute,
     named_routine,
     named_tracks,
     read_entered,
@@ -20,7 +20,6 @@ from server.api.routes.programs import (
     written_preferences,
 )
 from server.api.routes.proposals import described as described_proposal
-from server.api.routes.settings import forbid_storing
 from server.api.schemas import program as schemas
 from server.api.schemas import proposals as proposal_schemas
 from server.api.schemas.programs import (
@@ -39,9 +38,7 @@ from server.domain.proposals.calculating import Missing
 from server.domain.proposals.listing import holders
 from server.domain.proposals.proposing import Conflict, mark_stale, propose
 
-router = APIRouter(
-    tags=["program"], route_class=BoundedRoute, dependencies=[Depends(forbid_storing)]
-)
+router = APIRouter(tags=["program"], route_class=UnstoredRoute)
 
 
 def no_program() -> CodedError:

@@ -109,8 +109,10 @@ class AssistantDecision(BaseModel):
     approve: Annotated[
         bool,
         Field(
+            strict=True,
             description="True to connect the assistant with the scopes "
-            "`look_up_assistant_request` showed; false to refuse."
+            "`look_up_assistant_request` showed; false to refuse. A string or a number in its "
+            "place is refused.",
         ),
     ]
 

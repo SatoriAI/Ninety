@@ -16,10 +16,9 @@ from server.api.deps import (
 )
 from server.api.errors import CodedError
 from server.api.routes.program import no_program
-from server.api.routes.programs import BoundedRoute, refuse
+from server.api.routes.programs import UnstoredRoute, refuse
 from server.api.routes.proposals import described as described_proposal
 from server.api.routes.proposals import described_effect, described_verdict, read_id
-from server.api.routes.settings import forbid_storing
 from server.api.schemas import proposals as proposal_schemas
 from server.api.schemas import workouts as schemas
 from server.domain.changes.automatic import ninety_accepts
@@ -38,9 +37,7 @@ from server.domain.workouts.models import Workout
 from server.domain.workouts.recalculating import recalculate_new, recalculate_one
 from server.domain.workouts.viewing import WorkoutView, newest_workouts, view
 
-router = APIRouter(
-    tags=["workouts"], route_class=BoundedRoute, dependencies=[Depends(forbid_storing)]
-)
+router = APIRouter(tags=["workouts"], route_class=UnstoredRoute)
 
 
 async def read_hevy_account(
