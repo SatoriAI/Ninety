@@ -27,15 +27,28 @@ from server.domain.workouts.models import Workout
 from server.hevy import api
 
 
-def judge_workout(session: Session, record: Workout, read: api.Workout, now: datetime) -> None:
+def judge_workout(
+    session: Session,
+    record: Workout,
+    read: api.Workout,
+    now: datetime,
+    stands_for: int | None = None,
+) -> None:
     lock_account(session, record.account_id)
     routines, lifts = routines_of(session, record.account_id), lifts_of(session, record.account_id)
-    judge_result(session, record, as_result(read, routines, lifts), now)
+    judge_result(session, record, as_result(read, routines, lifts), now, stands_for)
 
 
-def judge_result(session: Session, record: Workout, result: WorkoutResult, now: datetime) -> None:
+def judge_result(
+    session: Session,
+    record: Workout,
+    result: WorkoutResult,
+    now: datetime,
+    stands_for: int | None = None,
+) -> None:
     """Hold the workout, or propose what it moves. Only a `queued` one is judged, so that whatever
-    was decided about a workout stands, however often it arrives.
+    was decided about a workout stands, however often it arrives. In a dry run `record` is made up,
+    and `stands_for` the one there is of the same workout.
 
     The account stays locked until the transaction ends: two workouts are judged one after the
     other, and against the program as it is then."""
@@ -59,7 +72,7 @@ def judge_result(session: Session, record: Workout, result: WorkoutResult, now: 
     }
     if tracks & holders(session, account_id).keys():
         return settle(record, "held", "awaiting_decision")
-    state = state_to_judge_by(session, record, current.state, tracks)
+    state = state_to_judge_by(session, account_id, stands_for or record.id, current.state, tracks)
     advanced = advance(current.definition, state, current.prefs, result)
     verdicts = cast(Any, to_json(advanced))["verdicts"]
     if advanced.reason is not None:
@@ -71,22 +84,27 @@ def judge_result(session: Session, record: Workout, result: WorkoutResult, now: 
 
 
 def state_to_judge_by(
-    session: Session, record: Workout, state: ProgramState, tracks: Collection[TrackSlug]
+    session: Session,
+    account_id: int,
+    workout_id: int,
+    state: ProgramState,
+    tracks: Collection[TrackSlug],
 ) -> ProgramState:
     """The program as it stands, but for a workout whose change was undone. Nobody but the user asks
     for that one, and the undo opened its lift after it. So it is judged by when the lift was opened
     before the change, as long as the lift stands where it stood then (section 8.7 of the rules).
 
-    Whatever change names a workout that is judged was undone, or the workout would be `counted`.
+    A workout that is judged was undone if a change names it, or it would be `counted`, and its lift
+    would stand elsewhere. The undos name it too, and change nothing: they came after it, and so did
+    the time at which its lift was opened then.
     One that was counted and undone more than once has the first of those times: the later ones
     are of undoing it."""
     changes = session.scalars(
         select(Change.state_before)
         .where(
-            # For the index: the workout is of the account anyway.
-            Change.account_id == record.account_id,
-            Change.workout_id == record.id,
-            Change.kind != "undo",
+            # For the index, and nothing can show it: the workout is of the account anyway.
+            Change.account_id == account_id,
+            Change.workout_id == workout_id,
         )
         .order_by(Change.id.desc())
     )

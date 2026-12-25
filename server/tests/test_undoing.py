@@ -16,7 +16,7 @@ from ninety_engine.plans import Advance
 from ninety_engine.prefs import Plate, default_prefs
 from ninety_engine.state import Outcome
 from ninety_engine.weights import Unit, Weight
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from server.domain.accounts.hevy_access import NotConnected
@@ -40,6 +40,7 @@ from server.domain.proposals.deciding import reject
 from server.domain.proposals.models import Proposal
 from server.domain.settings.switches import Switches, replace_switches
 from server.domain.webhooks.models import WebhookRecording
+from server.domain.workouts.dry_running import DryRun, dry_run
 from server.domain.workouts.models import Workout
 from server.domain.workouts.recalculating import recalculate_one
 from server.hevy.api import PinnedNote, RepRange, Routine, RoutineExercise, RoutineSet
@@ -345,6 +346,33 @@ def test_what_an_undo_left_alone_is_still_what_was_written_before(world: UndoWor
     assert not world.entries(world.made(Skip(SQUAT)))[SQUAT].differed
 
 
+def test_another_routine_that_hevy_does_not_hold_says_nothing_about_this_one(
+    world: UndoWorld,
+) -> None:
+    theirs = world.change_routine("Squat", made_their_own)
+    benched = world.propose(Skip(BENCH))
+    world.writes.fail_at[0] = ("before", REFUSED)
+    world.accept(benched)
+    world.undone(world.made(Skip(SQUAT)))
+    assert world.held()["My squat"] == exercises_of(theirs)
+
+
+def test_a_release_that_words_plans_differently_does_not_lose_what_the_user_had(
+    world: UndoWorld,
+) -> None:
+    theirs = world.change_routine("Squat", made_their_own)
+    change = world.made(Skip(SQUAT))
+    with world.sessions.begin() as session:
+        # What an older release had written of the same plan.
+        worded = text(
+            "UPDATE changes SET"
+            " routines_before = replace(routines_before::text, 'TM', 'Max')::jsonb"
+        )
+        session.execute(worded)
+    world.undone(change)
+    assert world.held()["My squat"] == exercises_of(theirs)
+
+
 def test_a_routine_removed_after_the_change_is_created_as_it_was(world: UndoWorld) -> None:
     theirs = world.change_routine("Squat", made_their_own)
     change = world.made(Skip(SQUAT))
@@ -616,6 +644,26 @@ def test_an_undone_workout_counts_again_only_when_the_user_asks(world: UndoWorld
         moved = world.proposal(world.pending())
     assert world.accept(moved.id) is None
     assert world.state().track(SQUAT).week == 2
+
+
+def test_a_dry_run_says_of_an_undone_workout_what_judging_it_again_does(world: UndoWorld) -> None:
+    account = world.gate.account
+    world.now += HOUR
+    workout, moved = trained(world, SQUAT, "Squat", world.now - MINUTE)
+
+    def held() -> list[str | None]:
+        """Of the recorded one, and of the same one as the newest in Hevy."""
+        runs = [dry_run(account, workout.id, newest, world.now) for newest in (False, True)]
+        assert all(isinstance(one, DryRun) for one in runs)
+        return [one.held for one in runs if isinstance(one, DryRun)]
+
+    world.accept(moved.id)
+    assert held() == ["stale", "stale"]
+    world.undone(world.change(moved.id).id)
+    assert held() == [None, None]
+    world.made(HEAVIER)
+    assert held() == ["stale", "stale"]
+    assert recalculated(world, workout) == ("held", "stale")
 
 
 def test_judging_an_undone_workout_again_opens_no_other_lift_earlier(world: UndoWorld) -> None:

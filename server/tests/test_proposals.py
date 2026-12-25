@@ -24,7 +24,6 @@ from sqlalchemy.orm import Session
 
 from server.domain.accounts.locking import AccountGone
 from server.domain.accounts.models import Account, SessionKind
-from server.domain.accounts.removing import remove_account
 from server.domain.base import Base
 from server.domain.changes.models import Change
 from server.domain.programs.catalogue import PROGRAMS
@@ -45,7 +44,14 @@ from server.domain.proposals.deciding import NotRejected, reject
 from server.domain.proposals.models import Proposal, ProposalTrack
 from server.domain.proposals.proposing import PROPOSAL_LIFETIME, Conflict, mark_stale, propose
 from server.domain.settings.switches import Switches, replace_switches
-from server.tests.accounts import NOW, add_account, add_token, adopt, wait_for_a_blocked_query
+from server.tests.accounts import (
+    NOW,
+    add_account,
+    add_token,
+    adopt,
+    remove_user,
+    wait_for_a_blocked_query,
+)
 from server.tests.conftest import ALEMBIC_INI, empty_database
 from server.tests.test_program_routes import direct, estimated, lifted, preferences
 
@@ -611,7 +617,7 @@ def test_a_sign_in_does_not_wait_for_a_proposal(
 def test_nothing_is_proposed_for_an_account_that_was_removed(
     session: Session, account: int
 ) -> None:
-    remove_account(session, "user-1")
+    remove_user(session, "user-1")
     with pytest.raises(AccountGone):
         propose(session, account, "user", DEMO, NOW)
 
@@ -700,7 +706,7 @@ def test_removing_an_account_empties_every_table_that_names_it(session: Session)
     left = fill(session, "user-2")
     tables = [table for table in Base.metadata.sorted_tables if table.name in NEW_TABLES]
     assert len(tables) == len(NEW_TABLES)
-    remove_account(session, "user-1")
+    remove_user(session, "user-1")
     for table in tables:
         assert set(session.scalars(select(table.c.account_id))) == {left}, table.name
 

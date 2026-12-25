@@ -22,7 +22,6 @@ from server.api.app import hevy_door_for, hevy_for
 from server.config.settings import REPOSITORY_ROOT, Settings
 from server.domain.accounts.locking import lock_account
 from server.domain.accounts.models import Account
-from server.domain.accounts.removing import remove_account
 from server.domain.hevy_routines.connected import HevyAccount
 from server.domain.webhooks.models import WebhookRecording
 from server.domain.webhooks.recording import RETENTION
@@ -45,7 +44,7 @@ from server.hevy.api import HevyApi, HevyApiClient
 from server.hevy.api import Workout as HevyWorkout
 from server.hevy.api_stub import HevyApiStub
 from server.hevy.errors import HevyError, HevyUnavailable
-from server.tests.accounts import wait_for_a_blocked_query
+from server.tests.accounts import remove_user, wait_for_a_blocked_query
 from server.tests.test_hevy_access import REFUSED, SEALER, ScriptedHevy
 from server.tests.test_judging_workouts import count_by_hand, turn_down
 from server.tests.workouts import (
@@ -167,7 +166,7 @@ def test_an_account_removed_while_its_delivery_is_queued_leaves_nothing(
     train(account, "w")
 
     def remove_first(session: Session, account_id: int) -> None:
-        remove_account(session, "user-1")
+        remove_user(session, "user-1")
         lock_account(session, account_id)
 
     monkeypatch.setattr(queueing, "lock_account", remove_first)
@@ -500,7 +499,7 @@ def test_an_account_removed_while_hevy_answers_leaves_nothing(
 ) -> None:
     def remove() -> None:
         with account.sessions.begin() as session:
-            remove_account(session, "user-1")
+            remove_user(session, "user-1")
 
     train(account, "w")
     hevy.meanwhile = remove

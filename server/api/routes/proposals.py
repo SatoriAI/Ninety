@@ -17,6 +17,7 @@ from server.api.routes.programs import named_routine, named_tracks, refuse
 from server.api.routes.settings import forbid_storing
 from server.api.schemas import programs as program_schemas
 from server.api.schemas import proposals as schemas
+from server.domain.accounts.locking import lock_account
 from server.domain.changes.accepting import NotAccepted, accept
 from server.domain.changes.listing import changes_of
 from server.domain.changes.models import Change
@@ -197,6 +198,7 @@ def accept_proposal(
         case NotAccepted() as refused:
             raise not_written(refused.value)
     with sessions.begin() as session:
+        lock_account(session, caller.account_id)  # It can have been removed by now.
         accepted = session.scalars(
             select(Proposal).where(Proposal.id == number, Proposal.account_id == caller.account_id)
         ).one()

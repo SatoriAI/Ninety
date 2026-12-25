@@ -17,6 +17,7 @@ from server.api.routes.proposals import described_effect, not_written, read_id
 from server.api.routes.settings import forbid_storing
 from server.api.schemas import changes as schemas
 from server.api.schemas.program import HevyWrite, RoutineFailure
+from server.domain.accounts.locking import lock_account
 from server.domain.changes.listing import LoggedChange, logged, newest_changes
 from server.domain.changes.models import Change, ChangeRoutine
 from server.domain.changes.undoing import NotUndone, undo
@@ -138,6 +139,7 @@ def undo_last_change(
             raise not_written(refused.value)
         case undo_id:
             with sessions.begin() as session:
+                lock_account(session, caller.account_id)  # It can have been removed by now.
                 made = session.get_one(Change, undo_id)
                 [entry] = logged(session, caller.account_id, [made])
                 return described(entry)
