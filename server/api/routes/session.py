@@ -18,6 +18,7 @@ from server.api.deps import (
 )
 from server.api.errors import error_response
 from server.api.rate_limit import RateLimit
+from server.api.routes.programs import BoundedRoute
 from server.api.schemas import session as schemas
 from server.domain.accounts import signing_in
 from server.domain.accounts.connections import deletion_time
@@ -28,7 +29,7 @@ from server.domain.programs.models import Program
 CALLBACK_PATH = "/api/v1/auth/hevy/callback"
 RETURN_PATH = "/sign-in/return"
 
-router = APIRouter(tags=["session"])
+router = APIRouter(tags=["session"], route_class=BoundedRoute)
 
 
 def described(
@@ -60,7 +61,7 @@ def start_sign_in(
     browser returns with is of no use without the verifier.
 
     Hevy: no call.
-    Errors: 422 `invalid_request`, 429 `rate_limited`."""
+    Errors: 413 `content_too_large`, 422 `invalid_request`, 429 `rate_limited`."""
     started = signing_in.start_sign_in(session, hevy, asked.challenge, datetime.now(UTC))
     return schemas.SignIn(authorize_url=started.consent_url, expires_at=started.expires_at)
 
@@ -121,7 +122,7 @@ def create_session(
 
     Hevy: no call.
     Errors: 409 `sign_in_expired` (the code is unknown, spent or expired, or the verifier
-    does not match), 422 `invalid_request`, 429 `rate_limited`."""
+    does not match), 413 `content_too_large`, 422 `invalid_request`, 429 `rate_limited`."""
     issued = signing_in.finish_sign_in(session, asked.code, asked.verifier, datetime.now(UTC))
     if issued is None:
         # Returned and not raised: raising would undo the deletion that spends the code.

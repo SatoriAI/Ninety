@@ -42,7 +42,7 @@ export interface paths {
          *     browser returns with is of no use without the verifier.
          *
          *     Hevy: no call.
-         *     Errors: 422 `invalid_request`, 429 `rate_limited`.
+         *     Errors: 413 `content_too_large`, 422 `invalid_request`, 429 `rate_limited`.
          */
         post: operations["start_sign_in"];
         delete?: never;
@@ -114,7 +114,7 @@ export interface paths {
          *
          *     Hevy: no call.
          *     Errors: 409 `sign_in_expired` (the code is unknown, spent or expired, or the verifier
-         *     does not match), 422 `invalid_request`, 429 `rate_limited`.
+         *     does not match), 413 `content_too_large`, 422 `invalid_request`, 429 `rate_limited`.
          */
         post: operations["create_session"];
         /**
@@ -433,9 +433,9 @@ export interface paths {
          *     Hevy, that is, until a change the user accepted has taken the copy of the routines the user
          *     had. And it never accepts where `first_change` is true, also not to send it again.
          *
-         *     A 503 can have judged workouts that waited, and they keep their verdicts. The program is
-         *     unchanged, and so is the proposal, unless it is an assistant's and one of those workouts
-         *     displaced it.
+         *     A 503 has changed neither the program nor a routine. It can have judged workouts that
+         *     waited, and they keep their verdicts. The proposal is unchanged too, unless it is an
+         *     assistant's and one of those workouts displaced it.
          *
          *     Hevy: writes routines, only ones Ninety created. Creates the folder and the routines
          *     when the program is new, and again when one it owns is gone.
@@ -728,8 +728,8 @@ export interface paths {
          *     An assistant may undo the last change when `mcp_writes` is on, and not when it is off, nor
          *     before the user's own first write to Hevy: the undo would be that write.
          *
-         *     A 503 can have judged workouts that waited, and they keep their verdicts. The program and
-         *     its changes are unchanged.
+         *     A 503 has changed neither the program nor a routine. It can have judged workouts that
+         *     waited, and they keep their verdicts.
          *
          *     Hevy: writes routines, only ones Ninety created.
          *     Errors: 401 `unauthorized`, 403 `mcp_writes_off`, 403 `assistant_not_allowed` (an
@@ -1080,7 +1080,7 @@ export interface components {
          *     - `invalid_request` (422): the request is malformed or breaks a rule; `fields` says
          *       where. Every operation that takes a body, a path or a query can answer it.
          *     - `content_too_large` (413): the body is over 8 KiB. Every operation that takes a body can
-         *       answer it, except the two that sign in.
+         *       answer it.
          *     - `rate_limited` (429): too many requests; `Retry-After` says after how many seconds to
          *       try again. Every operation but `read_health` can answer it.
          *     - `internal_error` (500): ours.
@@ -1096,8 +1096,9 @@ export interface components {
          *       accepted has written to Hevy.
          *     - `hevy_not_connected` (403): Hevy no longer accepts the stored tokens. Sign in again.
          *     - `hevy_unavailable` (503): before anything was attempted, Hevy could not be reached,
-         *       refused, or answered in a form Ninety cannot read. The program and Hevy are unchanged;
-         *       the same request can be sent again. Every operation that reads Hevy can answer it. Once Hevy has written or
+         *       refused, or answered in a form Ninety cannot read, or a workout that had to be judged
+         *       first is not judged yet. The program and Hevy are unchanged, and the same request can be
+         *       sent again. Every operation that reads Hevy can answer it. Once Hevy has written or
          *       refused anything the change stands, and a refusal is a `failed` routine of that
          *       change with a `RoutineFailure`, never this code.
          *     - `no_program` (404): the account has no program yet.
@@ -1382,8 +1383,8 @@ export interface components {
             /** @description `null` when the routine is created. */
             before: components["schemas"]["RoutinePlan"] | null;
             after: components["schemas"]["RoutinePlan"];
-            /** @description True when the write goes over a routine that is in Hevy, with whatever the user changed in it there; false when it creates one. While a proposal waits it says what Ninety knows, and not what Hevy holds at that moment: a routine that the user deleted in Hevy is found out by the write, which creates it again. In a change it is what the write found. Always sent. */
-            replaces?: boolean;
+            /** @description True when the write goes over a routine that is in Hevy, with whatever the user changed in it there; false when it creates one. While a proposal waits it says what Ninety knows, and not what Hevy holds at that moment: a routine that the user deleted in Hevy is found out by the write, which creates it again. In a change it is what the write found. */
+            replaces: boolean;
         };
         /** @enum {string} */
         RoutineFailure: "hevy_routine_limit" | "hevy_not_connected" | "hevy_refused" | "hevy_unavailable" | "taken_over" | "not_written_by_ninety";
@@ -1405,9 +1406,9 @@ export interface components {
          *     that Ninety itself declines to write ends the same way: when Hevy has no single built-in
          *     exercise for one of its lifts, or a routine or folder is in a state Ninety will not
          *     touch, the change stands with that routine `failed` and `not_written_by_ninety`. Only
-         *     when Hevy could not be reached before anything was attempted does the operation answer
-         *     503 `hevy_unavailable` with the program unchanged. Nothing is ever in Hevy that no change
-         *     names.
+         *     when, before anything was attempted, Hevy could not be reached or a workout that waited
+         *     could not be judged does the operation answer 503 `hevy_unavailable` with the program
+         *     unchanged. Nothing is ever in Hevy that no change names.
          *
          *     Whose routine it is. Each routine of the program is owed by one change, the newest that
          *     planned it: `ProgramRoutine.change_id`. When a newer change plans the same routine, the
@@ -1589,8 +1590,8 @@ export interface components {
         /** @description What happened to one track: exactly one of `outcome` (it moved) and `held` is set. */
         Verdict: {
             track: string;
-            /** @description The lift's display name. Always sent. */
-            name?: string;
+            /** @description The lift's display name. */
+            name: string;
             outcome: components["schemas"]["Outcome"] | null;
             held: components["schemas"]["Held"] | null;
             /**

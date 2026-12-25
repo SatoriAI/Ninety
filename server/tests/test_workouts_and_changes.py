@@ -232,7 +232,7 @@ def test_while_a_workout_cannot_be_read_nothing_changes_and_the_next_request_goe
     before = world.stored()
     hevy.failure = SILENT
     for _ in range(MOST_ATTEMPTS + 1):
-        assert world.accept(proposal) is NotAccepted.HEVY_UNAVAILABLE
+        assert world.accept(proposal) is NotAccepted.WORKOUTS_UNJUDGED
     assert (world.stored(), world.writes.calls) == (before, [])
     assert record(world.gate.account, name).status == "queued"
     hevy.failure = None
@@ -249,7 +249,7 @@ def test_a_workout_that_cannot_be_read_at_all_holds_up_one_request(
     hevy.workouts.clear()
     hevy.failure = failure
     before = world.stored()
-    assert world.accept(proposal) is NotAccepted.HEVY_UNAVAILABLE
+    assert world.accept(proposal) is NotAccepted.WORKOUTS_UNJUDGED
     assert (world.stored(), record(world.gate.account, name).status) == (before, "failed")
     assert world.accept(proposal) is None
 
@@ -277,7 +277,7 @@ def test_a_request_judges_so_many_and_the_next_the_rest(
         hevy.workouts.append(done_as_planned(world, SQUAT, "Squat", at, name))
         announce(world.sessions, name)
     proposal = world.propose(HEAVIER)
-    assert world.accept(proposal) is NotAccepted.HEVY_UNAVAILABLE
+    assert world.accept(proposal) is NotAccepted.WORKOUTS_UNJUDGED
     assert hevy.asked == names[:2]
     assert world.accept(proposal) is None
     assert hevy.asked == names
@@ -289,7 +289,7 @@ def test_a_request_judges_ten(world: World, hevy: Watched) -> None:
         hevy.workouts.append(done_as_planned(world, SQUAT, "Squat", at, name))
         announce(world.sessions, name)
     proposal = world.propose(HEAVIER)
-    assert world.accept(proposal) is NotAccepted.HEVY_UNAVAILABLE
+    assert world.accept(proposal) is NotAccepted.WORKOUTS_UNJUDGED
     assert hevy.asked == [f"w{minute}" for minute in range(11, 1, -1)]
     assert world.accept(proposal) is None
     assert hevy.asked[10:] == ["w1"]

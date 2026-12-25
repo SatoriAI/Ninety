@@ -121,8 +121,8 @@ def undo_last_change(
     An assistant may undo the last change when `mcp_writes` is on, and not when it is off, nor
     before the user's own first write to Hevy: the undo would be that write.
 
-    A 503 can have judged workouts that waited, and they keep their verdicts. The program and
-    its changes are unchanged.
+    A 503 has changed neither the program nor a routine. It can have judged workouts that
+    waited, and they keep their verdicts.
 
     Hevy: writes routines, only ones Ninety created.
     Errors: 401 `unauthorized`, 403 `mcp_writes_off`, 403 `assistant_not_allowed` (an

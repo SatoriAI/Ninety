@@ -4,6 +4,7 @@ what a client is answered."""
 from collections.abc import Iterator
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from types import ModuleType
 
 import pytest
 from fastapi import FastAPI
@@ -131,6 +132,7 @@ REASONS = {
     NotAccepted.STALE: (409, "proposal_stale"),
     NotAccepted.HEVY_NOT_CONNECTED: (403, "hevy_not_connected"),
     NotAccepted.HEVY_UNAVAILABLE: (503, "hevy_unavailable"),
+    NotAccepted.WORKOUTS_UNJUDGED: (503, "hevy_unavailable"),
 }
 
 
@@ -153,6 +155,7 @@ WHY_NOT_UNDONE = {
     NotUndone.NOT_UNDOABLE: (409, "change_not_undoable"),
     NotUndone.HEVY_NOT_CONNECTED: (403, "hevy_not_connected"),
     NotUndone.HEVY_UNAVAILABLE: (503, "hevy_unavailable"),
+    NotUndone.WORKOUTS_UNJUDGED: (503, "hevy_unavailable"),
 }
 
 
@@ -163,6 +166,27 @@ def test_each_reason_not_to_undo_has_its_own_code(
     monkeypatch.setattr(change_routes, "undo", lambda *_: reason)
     status, code = WHY_NOT_UNDONE[reason]
     assert refusal(user.post(f"{CHANGES}/1/undo")) == (status, [code], [])
+
+
+@pytest.mark.parametrize(
+    ("routes", "operation", "reason"),
+    [
+        (proposal_routes, "accept", NotAccepted.WORKOUTS_UNJUDGED),
+        (change_routes, "undo", NotUndone.WORKOUTS_UNJUDGED),
+    ],
+)
+def test_after_judging_workouts_a_503_does_not_say_that_nothing_was_changed(
+    user: Caller,
+    monkeypatch: pytest.MonkeyPatch,
+    routes: ModuleType,
+    operation: str,
+    reason: NotAccepted | NotUndone,
+) -> None:
+    monkeypatch.setattr(routes, operation, lambda *_: reason)
+    path = PROPOSALS if operation == "accept" else CHANGES
+    detail = user.post(f"{path}/1/{operation}").json()["detail"]
+    assert "Nothing was changed" not in detail
+    assert "The program and the routines were not changed. Try again later." in detail
 
 
 def test_an_undo_is_a_change_that_is_read_like_the_others(user: Caller) -> None:
