@@ -1,6 +1,7 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 
 import { t } from '@/i18n/t';
+import { test } from '../../../browser-tests/test';
 
 test('an unknown address says so and leads home', async ({ page }) => {
   await page.goto('/no/such/page');

@@ -1,7 +1,8 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 
 import { en } from '@/i18n/en';
 import { t } from '@/i18n/t';
+import { test } from '../../../browser-tests/test';
 
 test('the privacy page opens by direct link and says that it is a draft', async ({ page }) => {
   await page.goto('/privacy');
