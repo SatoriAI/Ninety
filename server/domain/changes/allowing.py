@@ -7,19 +7,27 @@ from server.domain.proposals.models import Proposal
 from server.domain.settings.switches import read_switches
 
 
+def the_user_wrote_first(session: Session, account_id: int) -> bool:
+    """Whether a change that the user accepted has reached Hevy. The copy of what the user had is
+    taken right before Ninety's first write, so while there is none, whatever writes next would be
+    that first write, and nothing takes it back.
+
+    The one place that says so, for everybody who is not the user: automatic mode, and what an
+    assistant accepts or undoes. Not the same as `Proposal.first_change`: a first change can end
+    before it has reached Hevy."""
+    return has_copy(session, account_id)
+
+
 def ninety_may_accept(session: Session, proposal: Proposal) -> bool:
     """Whether the server may accept it without asking. Read with the account locked, because the
-    user can switch it off, or decide, at any moment before.
-
-    The copy of what the user had in Hevy was taken: whatever writes there first takes it, and that
-    has to be something the user accepted."""
+    user can switch it off, or decide, at any moment before."""
     switches = read_switches(session, proposal.account_id)
     return (
         proposal.origin == "workout"
         and proposal.status == "pending"
         and switches.automatic
         and not switches.paused
-        and has_copy(session, proposal.account_id)
+        and the_user_wrote_first(session, proposal.account_id)
         and not was_turned_down(session, proposal)
     )
 

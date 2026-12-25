@@ -429,7 +429,9 @@ export interface paths {
          *     pending: the same ID, the same origin, a new effect.
          *
          *     An assistant may accept any proposal that exists, whatever its origin, when `mcp_writes`
-         *     is on, and none when it is off.
+         *     is on, and none when it is off. It accepts nothing before the user's own first write to
+         *     Hevy, that is, until a change the user accepted has taken the copy of the routines the user
+         *     had. And it never accepts where `first_change` is true, also not to send it again.
          *
          *     A 503 can have judged workouts that waited, and they keep their verdicts. The program is
          *     unchanged, and so is the proposal, unless it is an assistant's and one of those workouts
@@ -437,10 +439,11 @@ export interface paths {
          *
          *     Hevy: writes routines, only ones Ninety created. Creates the folder and the routines
          *     when the program is new, and again when one it owns is gone.
-         *     Errors: 401 `unauthorized`, 403 `mcp_writes_off`, 403 `hevy_not_connected`, 404
-         *     `not_found`, 409 `proposal_stale`, 409 `proposal_rejected`, 429 `rate_limited`, 503
-         *     `hevy_unavailable` (also when Hevy refuses or answers in a form Ninety cannot read, and
-         *     while a workout that waits is not judged).
+         *     Errors: 401 `unauthorized`, 403 `mcp_writes_off`, 403 `assistant_not_allowed` (an
+         *     assistant, for the first change or before the user's first write to Hevy), 403
+         *     `hevy_not_connected`, 404 `not_found`, 409 `proposal_stale`, 409 `proposal_rejected`, 429
+         *     `rate_limited`, 503 `hevy_unavailable` (also when Hevy refuses or answers in a form Ninety
+         *     cannot read, and while a workout that waits is not judged).
          */
         post: operations["accept_proposal"];
         delete?: never;
@@ -722,16 +725,18 @@ export interface paths {
          *     undone answers with the undo that was made and tries the routines that undo still owes,
          *     whatever has been accepted since for other routines.
          *
-         *     An assistant may undo the last change when `mcp_writes` is on, and not when it is off.
+         *     An assistant may undo the last change when `mcp_writes` is on, and not when it is off, nor
+         *     before the user's own first write to Hevy: the undo would be that write.
          *
          *     A 503 can have judged workouts that waited, and they keep their verdicts. The program and
          *     its changes are unchanged.
          *
          *     Hevy: writes routines, only ones Ninety created.
-         *     Errors: 401 `unauthorized`, 403 `mcp_writes_off`, 403 `hevy_not_connected`, 404
-         *     `not_found`, 409 `change_not_undoable` (the change was never undone and `can_undo` is
-         *     false), 429 `rate_limited`, 503 `hevy_unavailable` (also when Hevy refuses or answers in
-         *     a form Ninety cannot read, and while a workout that waits is not judged).
+         *     Errors: 401 `unauthorized`, 403 `mcp_writes_off`, 403 `assistant_not_allowed` (an
+         *     assistant, before the user's first write to Hevy), 403 `hevy_not_connected`, 404 `not_found`,
+         *     409 `change_not_undoable` (the change was never undone and `can_undo` is false), 429
+         *     `rate_limited`, 503 `hevy_unavailable` (also when Hevy refuses or answers in a form Ninety
+         *     cannot read, and while a workout that waits is not judged).
          */
         post: operations["undo_last_change"];
         delete?: never;
@@ -1074,10 +1079,13 @@ export interface components {
          *     - `sign_in_expired` (409): the sign-in code is unknown, spent or expired, or the verifier
          *       does not match. Start signing in again.
          *     - `assistant_not_allowed` (403): the operation is never open to an assistant, or not
-         *       for this proposal: an assistant may reject only a proposal of origin `assistant`.
+         *       for this proposal: an assistant may reject only a proposal of origin `assistant`, and
+         *       neither accepts nor undoes anything before the user's own first write to Hevy, nor ever
+         *       accepts the first change of an account (`Proposal.first_change`).
          *     - `mcp_writes_off` (403): writes by assistants are off, as they are until the user
-         *       switches them on. With them on an assistant may accept any proposal that exists and
-         *       undo the last change.
+         *       switches them on. With them on an assistant may accept any proposal that exists, except
+         *       the first change of the account, and undo the last change, both once a change the user
+         *       accepted has written to Hevy.
          *     - `hevy_not_connected` (403): Hevy no longer accepts the stored tokens. Sign in again.
          *     - `hevy_unavailable` (503): before anything was attempted, Hevy could not be reached,
          *       refused, or answered in a form Ninety cannot read. The program and Hevy are unchanged;
@@ -1304,7 +1312,7 @@ export interface components {
             status: components["schemas"]["ProposalStatus"];
             /** @description What it would do. */
             kind: components["schemas"]["ProposalKind"];
-            /** @description Who it came from: `workout` when Ninety judged a workout, `user` in the app, `assistant` through MCP. A proposal of origin `workout` or `user` holds its tracks; an assistant's holds none and becomes `stale` as soon as a workout or the user proposes for one of its tracks, or the assistant proposes for it again. An assistant may reject a proposal of origin `assistant` and no other; with `mcp_writes` on it may accept a proposal of any origin. */
+            /** @description Who it came from: `workout` when Ninety judged a workout, `user` in the app, `assistant` through MCP. A proposal of origin `workout` or `user` holds its tracks; an assistant's holds none and becomes `stale` as soon as a workout or the user proposes for one of its tracks, or the assistant proposes for it again. An assistant may reject a proposal of origin `assistant` and no other; with `mcp_writes` on it may accept a proposal of any origin, unless `first_change` is true or the user's own first write to Hevy has yet to come. */
             origin: components["schemas"]["ProposalOrigin"];
             /** Format: date-time */
             created_at: string;
@@ -1313,7 +1321,7 @@ export interface components {
             workout_id: string | null;
             /** @description The change it became, once applied. The state of each routine in Hevy is there. */
             change_id: string | null;
-            /** @description True when accepting this is the first change of the account. Ninety copies the routines the user has in Hevy before that change writes there, and it cannot be undone. It stays true once the proposal is applied. */
+            /** @description True when accepting this is the first change of the account. Ninety copies the routines the user has in Hevy before that change writes there, and it cannot be undone. It stays true once the proposal is applied. Only the user accepts it, in the app: never an assistant, and never automatic mode. */
             first_change: boolean;
             /** @description True when the program is a demo program after accepting this: one made from sample training maxes, or a change of one. */
             demo: boolean;
@@ -1485,7 +1493,7 @@ export interface components {
         Settings: {
             /** @description When true the server accepts the proposal a workout gives, without asking. Each such write is in the change log with its calculation and can be undone. What the user or an assistant proposes always waits for an acceptance. False for a new account. */
             automatic: boolean;
-            /** @description When true an assistant may accept any proposal that exists, whatever its origin, and undo the last change. When false it may do neither. Either way it can read, prepare proposals, and reject or replace its own and no other. False for a new account. */
+            /** @description When true an assistant may accept any proposal that exists, whatever its origin, except the first change of the account, and undo the last change, both once a change the user accepted has written to Hevy. When false it may do neither. Either way it can read, prepare proposals, and reject or replace its own and no other. False for a new account. */
             mcp_writes: boolean;
             /** @description When true no workout is judged: it is recorded as held with `paused`, and can be recalculated afterwards. */
             paused: boolean;
