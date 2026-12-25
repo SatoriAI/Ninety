@@ -10,9 +10,11 @@ from fastapi import FastAPI
 from sqlalchemy import Engine, delete
 from sqlalchemy.orm import Session
 
+from server.api.routes import changes as change_routes
 from server.api.routes import proposals as proposal_routes
 from server.domain.accounts.models import Account
 from server.domain.changes.accepting import NotAccepted
+from server.domain.changes.undoing import NotUndone
 from server.domain.settings.switches import Switches, replace_switches
 from server.hevy.errors import HevyUnavailable
 from server.hevy.local_stub import LocalHevy
@@ -141,6 +143,50 @@ def test_each_reason_not_to_accept_has_its_own_code(
     assert refusal(user.post(f"{PROPOSALS}/1/accept")) == (status, [code], [])
 
 
+WHY_NOT_UNDONE = {
+    NotUndone.NOT_FOUND: (404, "not_found"),
+    NotUndone.MCP_WRITES_OFF: (403, "mcp_writes_off"),
+    NotUndone.NOT_UNDOABLE: (409, "change_not_undoable"),
+    NotUndone.HEVY_NOT_CONNECTED: (403, "hevy_not_connected"),
+    NotUndone.HEVY_UNAVAILABLE: (503, "hevy_unavailable"),
+}
+
+
+@pytest.mark.parametrize("reason", NotUndone)
+def test_each_reason_not_to_undo_has_its_own_code(
+    user: Caller, monkeypatch: pytest.MonkeyPatch, reason: NotUndone
+) -> None:
+    monkeypatch.setattr(change_routes, "undo", lambda *_: reason)
+    status, code = WHY_NOT_UNDONE[reason]
+    assert refusal(user.post(f"{CHANGES}/1/undo")) == (status, [code], [])
+
+
+def test_an_undo_is_a_change_that_is_read_like_the_others(user: Caller) -> None:
+    accept(user, user.propose(PROGRAM, DEMO))
+    before = user.read(PROGRAM)
+    skipped = accept(user, user.propose(f"{SQUAT}/skip"))
+    undone = user.read(f"{CHANGES}/{skipped['change_id']}")
+    assert undone["can_undo"]
+    response = user.post(f"{CHANGES}/{undone['id']}/undo")
+    assert (response.status_code, response.headers["cache-control"]) == (201, "no-store")
+    undo = response.json()
+    assert user.post(f"{CHANGES}/{undone['id']}/undo").json() == undo
+    items = user.read(CHANGES)["items"]
+    assert items[0] == undo
+    assert (items[1]["undone_by"], items[1]["can_undo"]) == (undo["id"], False)
+    named = ("kind", "applied_by", "proposal_id", "undoes", "undone_by", "can_undo")
+    assert [undo[name] for name in named] == ["undo", "user", None, undone["id"], None, False]
+    [track], [routine] = undo["effect"]["tracks"], undo["effect"]["routines"]
+    assert (track["before"]["week"], track["after"]["week"]) == (2, 1)
+    [was] = undone["effect"]["routines"]
+    assert (routine["before"], routine["after"]) == (was["after"], was["before"])
+    [written] = undo["routines"]
+    assert (written["hevy"], written["created"]) == ("written", False)
+    after = user.read(PROGRAM)
+    assert after["tracks"] == before["tracks"]
+    assert after["routines"][3]["change_id"] == undo["id"]
+
+
 def test_an_assistant_accepts_as_itself_once_the_user_allows_it(user: Caller) -> None:
     proposal = user.propose(PROGRAM, DEMO)
     assistant = user.assistant()
@@ -158,6 +204,7 @@ def test_nobody_accepts_or_reads_what_is_somebody_elses(accounts: list[Caller]) 
     assert refusal(mine.post(f"{PROPOSALS}/{proposal['id']}/accept")) == NOT_FOUND
     change = accept(theirs, proposal)["change_id"]
     assert refusal(mine.get(f"{CHANGES}/{change}")) == NOT_FOUND
+    assert refusal(mine.post(f"{CHANGES}/{change}/undo")) == NOT_FOUND
     assert mine.read(CHANGES)["items"] == []
     assert mine.read(SESSION)["program"] is None
 
@@ -166,6 +213,7 @@ def test_nobody_accepts_or_reads_what_is_somebody_elses(accounts: list[Caller]) 
 def test_what_is_no_id_is_not_found(user: Caller, wrong: str) -> None:
     assert refusal(user.post(f"{PROPOSALS}/{wrong}/accept")) == NOT_FOUND
     assert refusal(user.get(f"{CHANGES}/{wrong}")) == NOT_FOUND
+    assert refusal(user.post(f"{CHANGES}/{wrong}/undo")) == NOT_FOUND
 
 
 def test_the_log_is_read_newest_first_page_by_page(user: Caller) -> None:

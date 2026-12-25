@@ -470,6 +470,27 @@ def test_a_routine_that_was_created_and_not_named_was_not_there_before_the_chang
     assert world.results(proposal)[PRESS].held_before is None
 
 
+def test_a_routine_made_again_during_a_refused_try_is_not_the_users(world: World) -> None:
+    world.with_program()
+    before = world.ours()["Squat"]
+    proposal = world.propose(Skip(SQUAT))
+
+    def remove(name: str) -> None:
+        # Between the reading and the update.
+        world.writes.meanwhile = lambda _: None
+        world.hevy.stored_routines.remove(before)
+
+    world.writes.meanwhile = remove
+    world.writes.fail_at[2] = ("before", REFUSED)
+    world.accept(proposal)
+    assert world.writes.calls == ["update", "create", "update"]
+    [title] = [title for title in world.ours() if title.startswith("Squat (Ninety ")]
+    world.train(title)
+    assert world.accept(proposal) is None
+    [entry] = world.results(proposal).values()
+    assert entry.held_before == before.model_dump(mode="json")
+
+
 def test_what_a_full_account_refused_was_not_written(world: World) -> None:
     world.writes.most_routines = 1
     proposal = world.propose(DEMO)

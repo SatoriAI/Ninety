@@ -68,6 +68,9 @@ class ProgramRoutine(OwnedByAccount, Base):
         CheckConstraint(f"failure IN ({KNOWN_FAILURES})", name="known_failure"),
         CheckConstraint("(failure IS NOT NULL) = (hevy = 'failed')", name="failure_when_failed"),
         CheckConstraint("num_nonnulls(written_plan, written_at) IN (0, 2)", name="plan_with_time"),
+        CheckConstraint(
+            "written_routine IS NULL OR written_plan IS NOT NULL", name="routine_of_a_plan"
+        ),
         CheckConstraint("hevy <> 'written' OR written_at IS NOT NULL", name="written_has_time"),
     )
 
@@ -81,6 +84,9 @@ class ProgramRoutine(OwnedByAccount, Base):
     failure: Mapped[RoutineFailure | None] = mapped_column(String)
     # The engine's JSON form of the `RoutinePlan` Hevy last took. Null until it took one.
     written_plan: Mapped[Any | None] = mapped_column(JSONB(none_as_null=True))
+    # When an undo wrote what the user had before the undone change: that routine, a `Routine` of
+    # `server/hevy/api.py`, as it writes itself. It is the user's version of `written_plan`.
+    written_routine: Mapped[Any | None] = mapped_column(JSONB(none_as_null=True))
     written_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # While a write of it is going on. No other begins until that one ends, or takes far too long.
     writing_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
