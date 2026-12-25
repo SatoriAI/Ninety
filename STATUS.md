@@ -1,6 +1,6 @@
 # STATUS
 
-Ostatnia aktualizacja: 24.12.2026 (sesja 1 trwa). Scalone PR-y: #1-#5, #7-#20 (21, w tym #21 i #22). Otwarte: #53, #54. Scalone 51 PR-ów (#1-#5, #7-#52). Następna migracja: 0005. Na `Ninety-API` ustawione też `PUBLIC_URL` i `BEHIND_PROXY=true`.
+Ostatnia aktualizacja: 24.12.2026 (sesja 1 trwa). Scalone PR-y: #1-#5, #7-#20 (21, w tym #21 i #22). Otwarte: #53. Scalone 52 PR-y (#1-#5, #7-#54 bez #53). Następna migracja: 0005. Na `Ninety-API` ustawione też `PUBLIC_URL` i `BEHIND_PROXY=true`.
 
 ## Stan względem bramki
 
@@ -331,3 +331,11 @@ Następne zadania:
 - **Ekran treningów**: `held` ma też `paused`, `awaiting_decision`, `no_program`; `can_count`/`can_recalculate` z API; przy trybie automatycznym przeliczenie może zostać od razu zapisane - powiedzieć przed przyciskiem; `queued` ≠ `failed`; luka po 14 dniach jest normalna.
 - **Ekran zgody**: zatwierdzenie w dwóch krokach; nie może brzmieć, jakby samo pozwalało na zapis; zmienić oba teksty „żaden asystent nie może się jeszcze podłączyć”.
 Zlecenia: 111, Fable 38.
+
+### 25.12: PR #54 scalony (e9accc4), migracja 0012 na `main`
+
+`Review 2/3: APPROVED` (critical-reviewer a1d0160), CI zielone na 4c7f7b0; przeczytałem `assistant_requests.py`, `assistant_grants.py`, zmiany w `sessions.py`. Runda 2: 150 przebiegów decyzja vs wylogowanie i 60 przebiegów czterech transakcji naraz - nigdy żywego tokenu, bez zakleszczeń; 2187 adresów przez parser, 854 przyjęte, Chromium czyta każdy przyjęty jako ten sam host (14 nieparsowalnych: porty > 65535, zamyka się bezpiecznie); 67 mutacji, 56 wykrytych, 4 równoważne, 7 luk w testach.
+Do B2 (zlecone autorowi): `state` tylko widoczne ASCII, port > 65535 odrzucany, testy siedmiu mutantów; trasa decyzji nie blokuje wiersza sesji (zmierzone zakleszczenie).
+Do zadania OAuth: `store_request(resource=...)`, `NotStorable` z nazwą pola → właściwy błąd OAuth; wymagać `code_challenge_method=S256`; nie normalizować adresu z dokumentu klienta; sprawdzić na pierwszych prawdziwych żądaniach, że adresy Claude i ChatGPT przechodzą bramę; commit przy odmowie `redeem_code`; limit zapytań; jeden `iss`.
+Wdrożenie: migracje teraz do 0012.
+Zlecenia: 114, Fable 41.
