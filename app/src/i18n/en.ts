@@ -271,7 +271,7 @@ export const en = {
   'undo.step': 'Second step: undo this change',
   'undo.undo': 'Undo this change',
   'undo.undoing': 'Undoing the change.',
-  'undo.workout': 'The workout behind this change is not counted any more.',
+  'undo.workout': 'The workout behind this change will not count any more.',
   'undo.writing': 'Undoing the change and writing into Hevy. This can take a minute.',
   'verdict.held': '{lift} stays where it is: {reason}',
   'verdict.moved': '{lift}: week {outcome}',
