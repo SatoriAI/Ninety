@@ -14,8 +14,10 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import make_url
 
+from movable_hevy import MovableHevy, controls
 from server.api.app import create_app
 from server.config.settings import REPOSITORY_ROOT, Settings
+from server.domain.hevy_routines.opening import door_to_the_stand_in
 from server.tests.conftest import ALEMBIC_INI, database_name, empty_database
 
 
@@ -39,8 +41,12 @@ def main(port: int, build: str) -> None:
             "BEHIND_PROXY": "true",
         }
         command.upgrade(Config(ALEMBIC_INI), "head")
+        app = create_app()
+        hevy = MovableHevy()
+        app.state.hevy_door = door_to_the_stand_in(app.state.hevy, app.state.sealer, hevy)
+        app.include_router(controls(hevy))
         server = uvicorn.Server(
-            uvicorn.Config(create_app(), log_level="warning", access_log=False, proxy_headers=False)
+            uvicorn.Config(app, log_level="warning", access_log=False, proxy_headers=False)
         )
 
         def stop_with_the_run() -> None:

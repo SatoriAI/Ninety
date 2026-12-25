@@ -35,3 +35,34 @@ export async function proposeSamples(
   expect(answer.status()).toBe(201);
   return answer.json();
 }
+
+type Mood = 'fine' | 'silent' | 'refuses' | 'signed_out';
+type Moods = {
+  reads?: Mood;
+  writes?: Mood;
+  spares?: number;
+  most_routines?: number;
+  seconds?: number;
+  renames?: boolean;
+};
+
+/** What the stand-in for Hevy does with this account from now on; `movable_hevy.py` explains it. */
+export async function moveHevy(page: Page, moods: Moods) {
+  const headers = { Authorization: `Bearer ${await token(page)}` };
+  const answer = await page.request.post('/stub/hevy/moods', { headers, data: moods });
+  expect(answer.status()).toBe(204);
+}
+
+/** Accepts without the app, as another tab or the server itself would. */
+export async function acceptDirectly(page: Page, id: string): Promise<Schemas['Proposal']> {
+  const answer = await askAsAccount(page, 'POST', `/proposals/${id}/accept`);
+  expect(answer.status()).toBe(200);
+  return answer.json();
+}
+
+/** Skips the week of a lift, as a proposal. It needs a program. */
+export async function proposeSkip(page: Page, track: string): Promise<Schemas['Proposal']> {
+  const answer = await askAsAccount(page, 'POST', `/program/tracks/${track}/skip`);
+  expect(answer.status()).toBe(201);
+  return answer.json();
+}
