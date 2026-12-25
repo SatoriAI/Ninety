@@ -273,8 +273,16 @@ test('a try whose answer is lost says how it stands only once that was read', as
   const { change_id } = await acceptDirectly(page, (await proposeSamples(page)).id);
   await open(page, `/changes/${change_id}`);
   await page.route(ACCEPT, (route) => route.abort());
-  await page.route(`/api/v1/changes/${change_id}`, (route) => route.abort());
+  const { promise: held, resolve: release } = Promise.withResolvers<void>();
+  await page.route(`/api/v1/changes/${change_id}`, async (route) => {
+    await held;
+    await route.abort();
+  });
   await button(page, 'change.tryAgain').tap();
+  // The answer is lost and the change is not read yet, so nothing is said to be how it stands.
+  await expect(page.getByText(t('change.loading'))).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  release();
   const reason = t('error.unreachable');
   await expect(page.getByRole('alert')).toHaveText(t('change.unread', { reason }));
   await page.unroute(`/api/v1/changes/${change_id}`);
