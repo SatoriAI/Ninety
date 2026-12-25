@@ -15,8 +15,8 @@ export function createQueryClient(): QueryClient {
       mutations: { networkMode: 'always' },
     },
   });
-  // What one account was shown must never be on the screen of the next.
-  onSessionChange(() => client.getQueryCache().clear());
+  // What one account was shown or has asked for must never be on the screen of the next.
+  onSessionChange(() => client.clear());
   return client;
 }
 

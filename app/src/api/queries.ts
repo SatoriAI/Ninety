@@ -15,6 +15,12 @@ export const keys = {
   proposals: ['proposals'],
   proposalList: (status: ProposalStatus | null) => ['proposals', 'list', status],
   proposal: (id: string) => ['proposals', 'one', id],
+  changes: ['changes'],
+  changeList: ['changes', 'list'],
+  change: (id: string) => ['changes', 'one', id],
+  /** Requests that go on when their screen is left, and that it finds again. */
+  proposing: ['proposing'],
+  accepting: (id: string) => ['accepting', id],
 } as const;
 
 export function healthQuery() {
@@ -67,12 +73,38 @@ export function proposalsQuery(status: ProposalStatus | null) {
   });
 }
 
+export function readProposal(id: string, signal?: AbortSignal) {
+  const params = { path: { proposal_id: id } };
+  return unwrap(api.GET('/api/v1/proposals/{proposal_id}', { params, signal }));
+}
+
 export function proposalQuery(id: string) {
   return queryOptions({
     queryKey: keys.proposal(id),
+    queryFn: ({ signal }) => readProposal(id, signal),
+  });
+}
+
+/** Changes, newest first, page by page. */
+export function changesQuery() {
+  return infiniteQueryOptions({
+    queryKey: keys.changeList,
+    queryFn: ({ signal, pageParam }) => {
+      const query = { cursor: pageParam };
+      return unwrap(api.GET('/api/v1/changes', { params: { query }, signal }));
+    },
+    initialPageParam: null as string | null,
+    getNextPageParam: ({ next_cursor }) => next_cursor,
+    select: ({ pages }) => pages.flatMap(({ items }) => items),
+  });
+}
+
+export function changeQuery(id: string) {
+  return queryOptions({
+    queryKey: keys.change(id),
     queryFn: ({ signal }) => {
-      const params = { path: { proposal_id: id } };
-      return unwrap(api.GET('/api/v1/proposals/{proposal_id}', { params, signal }));
+      const params = { path: { change_id: id } };
+      return unwrap(api.GET('/api/v1/changes/{change_id}', { params, signal }));
     },
   });
 }
