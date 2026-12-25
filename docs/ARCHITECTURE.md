@@ -70,11 +70,11 @@ A request that uses the database holds its connection until the commit, and in b
 
 | Header | On | Why |
 | --- | --- | --- |
-| `Content-Security-Policy` | pages | `default-src 'none'`, and then only what the build needs. `script-src 'self'`: its bundles, no inline script and no `eval`. `style-src` with two hashes: the style element of the exported page, and the empty one that React Native Web adds and fills through its sheet. `connect-src 'self'`: the token can be sent nowhere else by a request. `base-uri`, `form-action` and `frame-ancestors` are `'none'`; none of the three falls back to `default-src`. |
+| `Content-Security-Policy` | pages | `default-src 'none'`, and then only what the build needs. `script-src 'self'`: its bundles, no inline script and no `eval`. `style-src` with two hashes: the style element of the exported page, and the empty one that React Native Web adds and fills through its sheet. `connect-src 'self'`: no request goes to another origin. A script that did run could still open another address with the token in it, and no directive stops that; what protects the token is that such a script does not run. `base-uri`, `form-action` and `frame-ancestors` are `'none'`; none of the three falls back to `default-src`. |
 | `Content-Security-Policy` | answers | `default-src 'none'; frame-ancestors 'none'`: JSON that somebody opens as a page loads nothing. |
 | `X-Content-Type-Options: nosniff` | all | Nothing is taken for a script or a style that was not sent as one. |
 | `Cross-Origin-Resource-Policy: same-origin` | answers | No other origin can load an answer, not even without reading it. |
-| `Cross-Origin-Opener-Policy: same-origin` | pages | A window of another origin that opened the app, or that it opened, has no handle on it. |
+| `Cross-Origin-Opener-Policy` | not sent | Signing in leaves the tab for Hevy and comes back, and its verifier waits in the storage of the tab. With this header a browser changes the group of the tab on the way, and one that empties the storage then would break signing in. It would protect little: the app opens no window and reads no `window.opener`. It can be added once signing in with it was verified in Firefox and Safari on a deployment. |
 | `Permissions-Policy` | pages | Denies the camera, the location and the other features the app does not use. |
 | `Referrer-Policy: no-referrer` | pages, the sign-in callback | Addresses of the app, and the code in one of them, are told to nobody. |
 | `X-Frame-Options: DENY` | pages | `frame-ancestors` for a browser that does not know it. |

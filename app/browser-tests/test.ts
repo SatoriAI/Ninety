@@ -8,7 +8,7 @@ function newAddress(workerIndex: number) {
   return { 'X-Real-IP': `10.0.${workerIndex}.${addressesOfThisWorker}` };
 }
 
-const ABOUT_A_HEADER = /Content.Security.Policy|Permissions-Policy|Cross-Origin-Opener-Policy/i;
+const ABOUT_A_HEADER = /Content.Security.Policy|Permissions-Policy/i;
 
 /** Runs in the page: what the browser reports to it, said on the console as well. */
 function sayViolations() {

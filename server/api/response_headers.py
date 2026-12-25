@@ -64,7 +64,6 @@ def page_headers(page: Path) -> dict[str, str]:
         "Content-Security-Policy": "; ".join(
             f"{directive} {' '.join(sources)}" for directive, sources in policy.items()
         ),
-        "Cross-Origin-Opener-Policy": "same-origin",
         "Permissions-Policy": ", ".join(f"{feature}=()" for feature in UNUSED_FEATURES),
         # The browser returns from signing in to a page here, with a code in its address.
         "Referrer-Policy": "no-referrer",

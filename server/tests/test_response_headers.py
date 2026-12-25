@@ -86,11 +86,17 @@ def test_a_page_and_what_it_loads_carry_the_policy_of_the_build(
     assert headers["content-security-policy"] == PAGE_POLICY
     assert headers["x-content-type-options"] == "nosniff"
     assert headers["referrer-policy"] == "no-referrer"
-    assert headers["cross-origin-opener-policy"] == "same-origin"
     assert headers["x-frame-options"] == "DENY"
     denied = headers["permissions-policy"].split(", ")
     assert {"camera=()", "microphone=()", "geolocation=()", "payment=()"} <= set(denied)
     assert all(feature.endswith("=()") for feature in denied)
+
+
+@pytest.mark.parametrize("path", [*PAGES, CALLBACK])
+def test_no_opener_policy_is_sent_that_could_empty_the_storage_sign_in_comes_back_to(
+    either: TestClient, path: str
+) -> None:
+    assert "cross-origin-opener-policy" not in either.get(path).headers
 
 
 def test_a_page_that_has_not_changed_keeps_its_headers(either: TestClient) -> None:
