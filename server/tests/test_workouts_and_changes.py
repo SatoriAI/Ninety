@@ -14,7 +14,6 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from server.domain.accounts.locking import AccountGone
 from server.domain.accounts.models import HevyConnection
-from server.domain.accounts.removing import remove_account
 from server.domain.changes.accepting import NotAccepted
 from server.domain.proposals.calculating import (
     Asked,
@@ -30,6 +29,7 @@ from server.domain.workouts.models import Workout
 from server.domain.workouts.queueing import CLAIM_LASTS, MOST_ATTEMPTS, queue_deliveries
 from server.hevy.api import Workout as HevyWorkout
 from server.hevy.errors import HevyError
+from server.tests.accounts import remove_user
 from server.tests.test_accepting import (
     BENCH,
     DEMO,
@@ -360,7 +360,7 @@ def test_an_account_removed_while_its_workouts_are_read_is_gone(
 ) -> None:
     def remove() -> None:
         with world.sessions.begin() as session:
-            remove_account(session, "user-1")
+            remove_user(session, "user-1")
 
     proposal = world.propose(HEAVIER)
     announced(world, hevy)

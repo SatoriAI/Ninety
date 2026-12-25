@@ -121,12 +121,8 @@ def put_back(session: Session, change: Change, applied_by: Actor, now: datetime)
     session.add(undone)
     session.flush()
     owe_routines(session, undone, [str(routine.session) for routine in plans], now)
-    # An assistant may have counted it too, so its status is asked and not taken for granted.
-    session.execute(
-        update(Workout)
-        .where(Workout.id == change.workout_id, Workout.status == "counted")
-        .values(status="undone")
-    )
+    # It is `counted`: a workout counts by one change, and this is the one.
+    session.execute(update(Workout).where(Workout.id == change.workout_id).values(status="undone"))
     moved = read_current_program(session, account_id)
     assert moved is not None
     touched = tracks_of(session, session.get_one(Proposal, change.proposal_id))

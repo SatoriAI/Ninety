@@ -77,7 +77,11 @@ def dry_run(
         )
         session.add(imagined)
         session.flush()
-        judge_workout(session, imagined, workout, now)
+        # The account is for the index, and nothing can show it: a workout in Hevy is one user's.
+        same = select(Workout.id).where(
+            Workout.account_id == account_id, Workout.hevy_id == workout.id
+        )
+        judge_workout(session, imagined, workout, now, stands_for=session.scalar(same))
         session.flush()
         proposal = session.scalar(select(Proposal).where(Proposal.workout_id == imagined.id))
         result = DryRun(workout.start_time, imagined.held, imagined.verdicts, proposal)

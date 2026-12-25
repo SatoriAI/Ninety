@@ -12,7 +12,6 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
 from server.domain.accounts.models import Account, AccountSession, HevyConnection, SignIn
-from server.domain.accounts.removing import remove_account
 from server.domain.accounts.sealing import SealedTokens, TokenSealer
 from server.domain.accounts.sessions import (
     delete_expired_sessions,
@@ -30,6 +29,7 @@ from server.domain.webhooks.models import WebhookRecording
 from server.hevy.errors import HevyError, HevyUnavailable
 from server.hevy.oauth import Grant, HevyTokens, read_grant
 from server.hevy.oauth_stub import HevyOAuthStub
+from server.tests.accounts import remove_user
 from server.worker import clean_up
 
 NOW = datetime.now(UTC)
@@ -440,7 +440,7 @@ def test_removing_an_account_leaves_nothing_about_the_user_and_everything_about_
         with sessions.begin() as session:
             session.add(WebhookRecording(body=b"", headers=[], hevy_user_id=user))
     with sessions.begin() as session:
-        remove_account(session, "user-1")
+        remove_user(session, "user-1")
     tables = (Account, HevyConnection, AccountSession, SignIn, WebhookRecording)
     with sessions.begin() as session:
         remaining = everything_stored(sessions)

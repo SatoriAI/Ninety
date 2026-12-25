@@ -91,7 +91,7 @@ def test_an_error_in_the_clean_up_carries_no_value(monkeypatch: pytest.MonkeyPat
     def fail(session: Session, _: datetime) -> None:
         session.execute(STATEMENTS["bad-cast"], {"value": MARKER})
 
-    monkeypatch.setattr(clean_up, "delete_expired_recordings", fail)
+    monkeypatch.setattr(clean_up, "STEPS", (fail,))
     with pytest.raises(DataError) as failure:
         clean_up.main()
     # What the interpreter prints for an error that ends the process.

@@ -1,4 +1,4 @@
-.PHONY: install db migrate dev worker client hooks check docker-build
+.PHONY: install db migrate dev worker worker-judge worker-finish clean-up client hooks check docker-build
 .PHONY: secrets lint test-engine contract-check migrations-check test-server build-web test-app
 
 # Run from the repository root, because `server/` is itself the package.
@@ -47,7 +47,18 @@ dev:
 	$(SERVER) uvicorn server.api.app:create_app --factory --reload --reload-dir server --port 8810 --no-access-log --no-proxy-headers
 
 worker:
-	@echo "The worker is not there yet."
+	@echo "make worker-judge   judges the workouts Hevy announced, until it is stopped"
+	@echo "make worker-finish  finishes the routines Hevy did not take, until it is stopped"
+	@echo "make clean-up       deletes what is past its time, once"
+
+worker-judge:
+	$(SERVER) python -m server.worker.judge_workouts
+
+worker-finish:
+	$(SERVER) python -m server.worker.finish_changes
+
+clean-up:
+	$(SERVER) python -m server.worker.clean_up
 
 client: $(APP_INSTALLED)
 	cd app && npm run client

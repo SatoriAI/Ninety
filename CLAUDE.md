@@ -61,8 +61,8 @@ Run from the repository root. `make check` is the whole gate; it needs `make ins
 | `make client` | Regenerates `app/src/api/schema.d.ts` from `server/openapi.yaml` |
 | `make build-web` | Exports the web app to `app/dist` against `EXPO_PUBLIC_API_URL` |
 | `make test-app` | App logic tests, the web build, then browser tests on that build served by the real API. Needs Postgres (it uses a database of its own) and Chromium: run `npx playwright install chromium` in `app/` once, or set `PLAYWRIGHT_CHROMIUM_PATH` to a browser that is already installed. Each checkout has its own port, from 20000 to 29999; `APP_TEST_PORT` overrides it |
-| `make docker-build` | Builds the deployable image, `ninety`: the API serving the exported web app. Not part of `make check`; CI builds it |
-| `make worker` | Placeholder until the worker exists |
+| `make docker-build` | Builds the deployable image, `ninety`: the API serving the exported web app, and the same image runs the workers and the clean-up. Not part of `make check`; CI builds it |
+| `make worker-judge`, `make worker-finish`, `make clean-up` | Run the workout worker, the worker that finishes changes, and the daily clean-up against the development database. `make worker` lists them |
 
 In `app/`: `npm start` runs the app in a browser with reload, `npm run format` applies Prettier.
 
