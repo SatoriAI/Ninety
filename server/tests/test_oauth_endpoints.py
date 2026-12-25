@@ -39,17 +39,15 @@ from server.api.routes.oauth import (
 from server.api.routes.programs import MAX_BODY_BYTES
 from server.config.settings import Settings
 from server.domain.accounts.assistant_grants import find_access
-from server.domain.accounts.assistant_requests import (
-    decide_request,
-    look_up_request,
-    redirect_address,
-)
-from server.domain.accounts.models import Account, AccountSession, AssistantRequest
+from server.domain.accounts.assistant_requests import look_up_request
+from server.domain.accounts.models import Account, AssistantRequest
 from server.domain.accounts.signing_in import challenge_of
 from server.tests.accounts import add_account, add_token
 from server.tests.assistant_host import CLIENT_ID, HOST, REDIRECT, Assistant
 from server.tests.assistant_host import assistant as assistant
 
+LOOKUP = "/api/v1/assistant-requests/lookup"
+DECISION = "/api/v1/assistant-requests/decision"
 VERIFIER = "marker-verifier-" + "v" * 27
 STATE = "marker-state"
 FORM = "application/x-www-form-urlencoded"
@@ -108,20 +106,21 @@ def handle_of(client: TestClient, response: httpx2.Response) -> str:
     return handle
 
 
+def signed_in(sessions: sessionmaker[Session]) -> dict[str, str]:
+    with sessions.begin() as session:
+        return {"authorization": f"Bearer {add_token(session, add_account(session, uuid4().hex))}"}
+
+
 def decided(
     client: TestClient, sessions: sessionmaker[Session], handle: str, approve: bool = True
 ) -> dict[str, str]:
-    """The user's decision, made as the REST operation makes it, and the answer sent to the
-    assistant's redirect address."""
-    with sessions.begin() as session:
-        account_id = add_account(session, f"user-{uuid4().hex}")
-        add_token(session, account_id)
-        session.flush()
-        deciding = session.scalars(select(AccountSession).filter_by(account_id=account_id)).one()
-        outcome = decide_request(session, deciding, handle, approve, datetime.now(UTC))
-        assert outcome is not None
-        there = redirect_address(outcome, settings_of(client).issuer)
-    assert there.startswith(f"{outcome.redirect_uri}?")
+    """The user's decision, through the REST operation, and the answer in the address it gives to
+    send the browser to."""
+    user = signed_in(sessions)
+    decision = client.post(DECISION, json={"request": handle, "approve": approve}, headers=user)
+    assert decision.status_code == 200
+    there = decision.json()["redirect_to"]
+    assert there.startswith(f"{REDIRECT}?")
     return dict(parse_qsl(urlsplit(there).query))
 
 
@@ -224,15 +223,16 @@ def test_an_assistant_connects_and_its_token_works_at_the_mcp_resource_only(
 ) -> None:
     settings = settings_of(client)
     handle = handle_of(client, authorize(client, resource=settings.mcp_resource))
-    with sessions.begin() as session:
-        shown = look_up_request(session, handle, datetime.now(UTC))
-        assert shown is not None
-        assert (shown.client_id, shown.client_name, shown.redirect_uri, shown.scopes) == (
-            CLIENT_ID,
-            "An assistant",
-            REDIRECT,
-            ["ninety:read", "ninety:propose"],
-        )
+    shown = client.post(LOOKUP, json={"request": handle}, headers=signed_in(sessions)).json()
+    assert datetime.fromisoformat(shown.pop("expires_at")) > datetime.now(UTC)
+    assert shown == {
+        "client_name": "An assistant",
+        "client_host": HOST,
+        "redirect_host": HOST,
+        "redirect_uri": REDIRECT,
+        "loopback": False,
+        "scopes": ["ninety:read", "ninety:propose"],
+    }
     answer = decided(client, sessions, handle)
     assert answer.keys() == {"code", "state", "iss"}
     assert (answer["state"], answer["iss"]) == (STATE, settings.issuer)

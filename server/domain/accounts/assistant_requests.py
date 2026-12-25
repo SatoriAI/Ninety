@@ -29,10 +29,10 @@ REQUEST_LIFETIME = timedelta(minutes=10)
 # The assistant exchanges the code as soon as the browser arrives with it.
 CODE_LIFETIME = timedelta(seconds=60)
 # What the contract bounds in `AssistantRequest`, and what it need not show but has to return.
-MOST_NAME = 60
-# OAuth's own characters for it, the visible ones and the space. A null would not be stored.
-STATE = re.compile(r"[ -~]{0,512}")
+MOST_NAME, MOST_STATE = 60, 512
 S256_DIGEST = re.compile(r"[A-Za-z0-9_-]{43}")
+# What OAuth lets a `state` be: visible ASCII and the space. Anything else is not text to store.
+STATE = re.compile(rf"[ -~]{{0,{MOST_STATE}}}")
 # What a request can be granted, in the order it is stored in. `ninety:write` is not among them.
 GRANTED = ("ninety:read", "ninety:propose")
 
@@ -123,8 +123,10 @@ def decide_request(
     decides has ended. Raises `AccountGone` for an account that was removed.
 
     The account's lock first, which `end_all_sessions` takes too: whichever of a decision and a
-    sign-out everywhere comes second sees what the first did. Then one statement either way, so
-    that of two decisions with the same handle only one finds it."""
+    sign-out everywhere comes second sees what the first did. A caller must not lock the row of
+    `deciding` before this: a sign-out that holds the account would wait for that row, and this
+    for the account. Then one statement either way, so that of two decisions with the same
+    handle only one finds it."""
     account_id, session_id = deciding.account_id, deciding.id
     lock_account(session, account_id)
     # Asked again under the lock: the row in hand was read before it, and can be gone by now.

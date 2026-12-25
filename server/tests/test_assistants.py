@@ -13,7 +13,6 @@ from sqlalchemy import Engine, delete, func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
-from server.contract_check import NOT_IMPLEMENTED_YET, read_list
 from server.domain.accounts import assistant_requests
 from server.domain.accounts.assistant_addresses import NotStorable, host_of, is_loopback
 from server.domain.accounts.assistant_grants import (
@@ -43,7 +42,7 @@ from server.domain.accounts.models import (
     SessionKind,
 )
 from server.domain.accounts.secret_values import digest
-from server.domain.accounts.sessions import end_all_sessions, find_session
+from server.domain.accounts.sessions import end_all_sessions, end_session, find_session
 from server.domain.accounts.signing_in import challenge_of
 from server.tests.accounts import NOW, add_account, add_token, wait_for_a_blocked_query
 from server.tests.test_contract_check import OPERATIONS
@@ -336,7 +335,7 @@ ACCEPTED = [
     f"{origin}{path}{query}"
     for origin in (
         "https://assistant.test",
-        "https://assistant.test:8443",
+        "https://assistant.test:65535",
         "https://xn--ssistant-0za.test",
         "https://10.0.0.1",
         "https://[2001:db8::1]",
@@ -379,6 +378,8 @@ def test_for_every_address_that_is_stored_the_answer_begins_with_what_was_shown(
         ("http://localhost:3000/cb", "localhost", True),
         ("http://app.localhost/cb", "app.localhost", True),
         ("http://[::1]:3000/cb", "::1", True),
+        ("https://notlocalhost/cb", "notlocalhost", False),
+        ("https://localhost.evil.test/cb", "localhost.evil.test", False),
     ],
 )
 def test_one_parser_says_the_host_and_whether_it_is_the_users_own_device(
@@ -523,12 +524,7 @@ def test_a_request_has_a_handle_or_a_code_and_a_code_only_with_its_account(
 
 @pytest.mark.parametrize(
     "name",
-    [
-        name
-        for name, (*_, one) in OPERATIONS.items()
-        # An operation that is not served yet has no session to refuse.
-        if one.get("security") and name not in read_list(NOT_IMPLEMENTED_YET)
-    ],
+    [name for name, (*_, one) in OPERATIONS.items() if one.get("security")],
 )
 def test_a_token_for_mcp_is_signed_out_at_every_operation_of_the_rest_api(
     client: TestClient, sessions: sessionmaker[Session], account: int, name: str
@@ -593,6 +589,15 @@ NOT_STORED = {
         "https://010.0.0.1/cb",
         "https://[::0001]/cb",
         "https://[::1/cb",
+        "https://[1::2::3]/cb",
+        "https://0x7f000001/cb",
+        "https://a.0x1/cb",
+        "https://assistant.test:65536/cb",
+        "https://assistant.test:123456/cb",
+        "http://notlocalhost/cb",
+        "https://assistant.test/cb?x=\\",
+        "https://assistant.test/cb?code",
+        "https://assistant.test/cb?x=1&iss",
         "http://assistant.test/cb",
         "http://10.0.0.1/cb",
         "ftp://assistant.test/cb",
@@ -613,7 +618,7 @@ NOT_STORED = {
         "https://assistant.test/" + "c" * 490,
         "https://assistant.test/client.json#v2",
     ],
-    "state": ["s" * 513, "s\x00", "s\n", "st\u00e9"],
+    "state": ["s" * 513, "nul\x00", "half \ud800", "é", "tab\t", "line\n"],
     "code_challenge": ["", "c" * 42, "c" * 44, "c" * 42 + "=", "c" * 42 + "é", VERIFIER + "\n"],
     "resource": [
         "https://ninety.test/api/v1",
@@ -641,7 +646,7 @@ def test_what_fits_the_contract_is_stored_as_it_came(sessions: sessionmaker[Sess
         ASKED,
         client_name="Ässistent 助手 " + "n" * 47,
         client_id="https://xn--ssistant-0za.test/" + "c" * 482,
-        state="s" * 512,
+        state=" !\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~ " + "s" * 477,
         redirect_uri="http://127.0.0.1:49152/" + "c" * 489,
     )
     assert (len(asked.client_name), len(asked.redirect_uri), len(asked.client_id)) == (60, 512, 512)
@@ -681,6 +686,21 @@ def nothing_to_redeem(sessions: sessionmaker[Session], decided: Decided | None) 
     with sessions() as session:
         assert session.scalars(select(AssistantRequest.code_digest)).all() in ([], [None])
     assert count(sessions, AssistantGrant) == bound(sessions) == 0
+
+
+def test_a_decision_needs_its_own_session_and_not_just_any_of_the_account(
+    sessions: sessionmaker[Session], account: int
+) -> None:
+    handle, token = stored(sessions), user_token(sessions, account)
+    user_token(sessions, account, "assistant")
+    with sessions.begin() as session:
+        mine = find_session(session, token, NOW)
+        assert mine is not None
+        with sessions.begin() as elsewhere:
+            end_session(elsewhere, mine.id)
+        decided = decide_request(session, mine, handle, True, NOW)
+    assert decided is None and count(sessions, AccountSession) == 1
+    nothing_to_redeem(sessions, decided)
 
 
 def test_a_decision_made_with_a_session_that_was_signed_out_meanwhile_decides_nothing(

@@ -1113,8 +1113,8 @@ paths:
         user who holds it can read and decide the request. Once it is decided or expired it is
         gone for everybody.
 
-        Open to a user's session only: a session of kind `assistant` is refused with 403, and a token bound to
-        the MCP endpoint is not accepted at the REST API at all and answers 401.
+        Open to a user's session only: a session of kind `assistant` is refused with 403, and a
+        token bound to the MCP endpoint is not accepted at the REST API at all and answers 401.
 
         Hevy: no call.
         Errors: 401 `unauthorized`, 403 `assistant_not_allowed`, 404 `not_found` (the request is
@@ -1245,8 +1245,8 @@ paths:
         user's own sessions and the program stay. `delete_all_sessions` ends every assistant
         at once.
 
-        Open to a user's session only: a session of kind `assistant` is refused with 403, and a token bound to
-        the MCP endpoint is not accepted at the REST API at all and answers 401.
+        Open to a user's session only: a session of kind `assistant` is refused with 403, and a
+        token bound to the MCP endpoint is not accepted at the REST API at all and answers 401.
 
         Hevy: no call.
         Errors: 401 `unauthorized`, 403 `assistant_not_allowed`, 404 `not_found`, 429

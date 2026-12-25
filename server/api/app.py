@@ -9,6 +9,7 @@ from server.api.rate_limit import RateLimiter
 from server.api.response_headers import GuardedApi
 from server.api.routes import (
     account,
+    assistants,
     changes,
     health,
     hevy_stub,
@@ -71,6 +72,7 @@ def create_app() -> FastAPI:
     app.include_router(health.router)
     app.include_router(session.router)
     app.include_router(account.router)
+    app.include_router(assistants.router)
     app.include_router(programs.router)
     app.include_router(account_settings.router)
     app.include_router(program.router)
