@@ -28,6 +28,7 @@ from server.hevy.contents import RoutineContent
 from server.hevy.oauth_stub import HevyOAuthStub
 from server.tests.accounts import add_account, add_token, wait_for_a_blocked_query
 from server.tests.test_accepting import BENCH, DEMO, MINUTE, SQUAT, World
+from server.tests.test_assistants import approved, connected
 from server.tests.test_hevy_access import SEALER
 from server.tests.test_workouts_and_changes import done_as_planned
 from server.tests.workouts import drain_for
@@ -89,6 +90,9 @@ def everything(sessions: sessionmaker[Session], user: str) -> World:
         add_token(session, world.account, "assistant")
         replace_switches(session, world.account, Switches(paused=True))
     start_sign_in(sessions, user)
+    # An assistant that is connected, and an approval whose code nobody has exchanged yet.
+    connected(sessions, world.account)
+    approved(sessions, world.account)
     return world
 
 

@@ -4,6 +4,10 @@ import logging
 from datetime import UTC, datetime
 
 from server.config.settings import Settings
+from server.domain.accounts.assistant_grants import (
+    delete_expired_grants,
+    delete_expired_requests,
+)
 from server.domain.accounts.removing import delete_abandoned_accounts
 from server.domain.accounts.sessions import delete_expired_sessions
 from server.domain.accounts.signing_in import delete_expired_sign_ins
@@ -18,6 +22,8 @@ STEPS = (
     delete_records_of_other_workouts,
     delete_expired_sign_ins,
     delete_expired_sessions,
+    delete_expired_requests,
+    delete_expired_grants,
     delete_old_copies,
 )
 

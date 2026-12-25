@@ -1,7 +1,17 @@
 from datetime import datetime
 from typing import Literal
 
-from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, Identity, String
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Identity,
+    String,
+    UniqueConstraint,
+)
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column
 
 from server.domain.base import Base
@@ -77,7 +87,17 @@ class SignIn(Base):
 
 class AccountSession(OwnedByAccount, Base):
     __tablename__ = "sessions"
-    __table_args__ = (CheckConstraint("kind IN ('user', 'assistant')", name="known_kind"),)
+    __table_args__ = (
+        CheckConstraint("kind IN ('user', 'assistant')", name="known_kind"),
+        CheckConstraint("grant_id IS NULL OR kind = 'assistant'", name="grant_of_an_assistant"),
+        # The account beside the ID, so that a session can only be bound to its own account's.
+        ForeignKeyConstraint(
+            ["grant_id", "account_id"],
+            ["assistant_grants.id", "assistant_grants.account_id"],
+            name="grant_of_the_account",
+            ondelete="CASCADE",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     account_id: Mapped[int] = mapped_column(
@@ -85,4 +105,65 @@ class AccountSession(OwnedByAccount, Base):
     )
     token_digest: Mapped[bytes] = mapped_column(unique=True)
     kind: Mapped[SessionKind] = mapped_column(String)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    # Set for a token that is bound to `/mcp`: the REST API takes only a session without one.
+    grant_id: Mapped[int | None] = mapped_column(BigInteger, index=True)
+
+
+# `ninety:write` is named in the contract and granted to nobody: no row can carry it.
+GRANTED_SCOPES = (
+    "cardinality(scopes) > 0 AND scopes <@ ARRAY['ninety:read', 'ninety:propose']::varchar[]"
+)
+
+
+class AssistantRequest(Base):
+    """An authorization that is not finished. It holds a handle until the user decides, and then a
+    code until the assistant exchanges it. Before the decision it belongs to nobody."""
+
+    __tablename__ = "assistant_requests"
+    __table_args__ = (
+        CheckConstraint("num_nonnulls(handle_digest, code_digest) = 1", name="handle_or_code"),
+        CheckConstraint(
+            "num_nonnulls(account_id, code_digest) IN (0, 2)", name="code_with_account"
+        ),
+        CheckConstraint(GRANTED_SCOPES, name="granted_scopes"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    # Null once it was decided. No row can be found by it a second time.
+    handle_digest: Mapped[bytes | None] = mapped_column(unique=True)
+    client_id: Mapped[str]
+    client_name: Mapped[str]
+    redirect_uri: Mapped[str]
+    # The client's own value, returned to it unchanged. It is no secret of ours.
+    state: Mapped[str | None]
+    code_challenge: Mapped[str]
+    scopes: Mapped[list[str]] = mapped_column(ARRAY(String))
+    resource: Mapped[str]
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    account_id: Mapped[int | None] = mapped_column(
+        ForeignKey("accounts.id", ondelete="CASCADE"), index=True
+    )
+    code_digest: Mapped[bytes | None] = mapped_column(unique=True)
+
+
+class AssistantGrant(OwnedByAccount, Base):
+    """An assistant a user connected: the record of the consent. Its session is the token."""
+
+    __tablename__ = "assistant_grants"
+    __table_args__ = (
+        CheckConstraint(GRANTED_SCOPES, name="granted_scopes"),
+        # What a session that is bound to a grant references.
+        UniqueConstraint("id", "account_id"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    account_id: Mapped[int] = mapped_column(
+        ForeignKey("accounts.id", ondelete="CASCADE"), index=True
+    )
+    client_id: Mapped[str]
+    client_name: Mapped[str]
+    scopes: Mapped[list[str]] = mapped_column(ARRAY(String))
+    resource: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
