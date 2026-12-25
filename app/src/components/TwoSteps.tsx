@@ -97,13 +97,8 @@ function Confirm({ children, disabled, onConfirm }: ConfirmProps) {
   const hasBegun = useRef(false);
   const { isOver, startAgain } = useGestureEnd();
 
-  function begin({ nativeEvent }: GestureResponderEvent) {
-    // The focus was not here when the step appeared, so no held key can come this way.
-    hasBegun.current = isOver || 'key' in nativeEvent;
-  }
-
   function press(event: GestureResponderEvent) {
-    if (!hasBegun.current && isFromPointerOrKey(event)) return;
+    if (!hasBegun.current && isFromPointer(event)) return;
     hasBegun.current = false;
     // The rest of this gesture must not send it once more when the answer is quick.
     startAgain();
@@ -112,7 +107,12 @@ function Confirm({ children, disabled, onConfirm }: ConfirmProps) {
 
   return (
     <View role="group" aria-disabled={!isOver} style={[styles.steps, !isOver && styles.waiting]}>
-      <Button disabled={disabled} onPress={press} onPressIn={begin} describedBy={line}>
+      <Button
+        disabled={disabled}
+        onPress={press}
+        onPressIn={() => (hasBegun.current = isOver)}
+        describedBy={line}
+      >
         {children}
       </Button>
       <View id={line} role="status">
@@ -162,9 +162,13 @@ function onPointerDown(listener: () => void): () => void {
   return () => document.removeEventListener('pointerdown', listener, true);
 }
 
-/** A screen reader or a voice command clicks without either, and then the browser counts no click. */
-function isFromPointerOrKey({ nativeEvent }: GestureResponderEvent): boolean {
-  return 'key' in nativeEvent || ('detail' in nativeEvent && nativeEvent.detail !== 0);
+/**
+ * The browser counts the clicks of a pointer. It counts none for a key, a screen reader or a voice
+ * command, and those need no wait: the focus is not on this button when the step appears. A native
+ * press has no count and waits like a pointer.
+ */
+function isFromPointer({ nativeEvent }: GestureResponderEvent): boolean {
+  return !('detail' in nativeEvent) || nativeEvent.detail !== 0;
 }
 
 const styles = StyleSheet.create({

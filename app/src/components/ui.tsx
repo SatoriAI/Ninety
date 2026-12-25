@@ -81,7 +81,7 @@ type ButtonProps = {
   children: string;
   disabled?: boolean;
   onPress: (event: GestureResponderEvent) => void;
-  onPressIn?: (event: GestureResponderEvent) => void;
+  onPressIn?: () => void;
   /** The element that says more about it. */
   describedBy?: string;
 };

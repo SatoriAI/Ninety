@@ -301,4 +301,8 @@ test('the keyboard and a click without a pointer do not wait', async ({ page }) 
   await expect(page.getByText(t('twoSteps.wait'))).toBeVisible();
   await confirm.dispatchEvent('click', { detail: 0 });
   await expect.poll(sent).toBe(2);
+  await expect(page.getByText(t('twoSteps.wait'))).toBeVisible();
+  await confirm.focus();
+  await page.keyboard.press('Space');
+  await expect.poll(sent).toBe(3);
 });
