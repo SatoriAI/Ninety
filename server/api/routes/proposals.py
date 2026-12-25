@@ -75,6 +75,16 @@ def described_effect(proposal: Proposal | Change) -> schemas.Effect:
     )
 
 
+def not_written(code: str) -> CodedError:
+    """Why an operation that writes to Hevy did nothing, for the reasons that both of them have."""
+    status, sentence = {
+        "mcp_writes_off": (403, "Writes by an assistant are switched off in the settings."),
+        "hevy_not_connected": (403, "Hevy no longer lets Ninety in. Sign in again."),
+        "hevy_unavailable": (503, "Hevy cannot be reached. Nothing was changed. Try again later."),
+    }[code]
+    return CodedError(status, sentence, code)
+
+
 def described(proposal: Proposal, change_id: int | None = None) -> schemas.Proposal:
     return schemas.Proposal(
         id=str(proposal.id),
@@ -176,10 +186,6 @@ def accept_proposal(
     match accept(gate, number, caller.kind, lambda: datetime.now(UTC)):
         case NotAccepted.NOT_FOUND:
             raise HTTPException(404)
-        case NotAccepted.MCP_WRITES_OFF:
-            raise CodedError(
-                403, "Writes by an assistant are switched off in the settings.", "mcp_writes_off"
-            )
         case NotAccepted.REJECTED:
             raise CodedError(409, "This proposal was rejected.", "proposal_rejected")
         case NotAccepted.STALE:
@@ -188,16 +194,8 @@ def accept_proposal(
                 "The program has moved since this was calculated. Ask for it again.",
                 "proposal_stale",
             )
-        case NotAccepted.HEVY_NOT_CONNECTED:
-            raise CodedError(
-                403, "Hevy no longer lets Ninety in. Sign in again.", "hevy_not_connected"
-            )
-        case NotAccepted.HEVY_UNAVAILABLE:
-            raise CodedError(
-                503,
-                "Hevy cannot be reached. Nothing was changed. Try again later.",
-                "hevy_unavailable",
-            )
+        case NotAccepted() as refused:
+            raise not_written(refused.value)
     with sessions.begin() as session:
         accepted = session.scalars(
             select(Proposal).where(Proposal.id == number, Proposal.account_id == caller.account_id)

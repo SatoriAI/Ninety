@@ -1,15 +1,19 @@
 """Judging one workout, and storing what came of it."""
 
+from collections.abc import Collection
+from dataclasses import replace
 from datetime import datetime
 from typing import Any, cast
 
-from ninety_engine.codec import to_json
+from ninety_engine.codec import from_json, to_json
 from ninety_engine.core import advance
-from ninety_engine.state import WorkoutResult
+from ninety_engine.program import TrackSlug
+from ninety_engine.state import ProgramState, TrackState, WorkoutResult
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from server.domain.accounts.locking import lock_account
+from server.domain.changes.models import Change
 from server.domain.hevy_routines.models import HevyExercise, HevyRoutine
 from server.domain.programs.reading import read_current_program
 from server.domain.proposals.calculating import JudgedWorkout
@@ -55,7 +59,8 @@ def judge_result(session: Session, record: Workout, result: WorkoutResult, now: 
     }
     if tracks & holders(session, account_id).keys():
         return settle(record, "held", "awaiting_decision")
-    advanced = advance(current.definition, current.state, current.prefs, result)
+    state = state_to_judge_by(session, record, current.state, tracks)
+    advanced = advance(current.definition, state, current.prefs, result)
     verdicts = cast(Any, to_json(advanced))["verdicts"]
     if advanced.reason is not None:
         return settle(record, "held", advanced.reason.value, verdicts)
@@ -63,6 +68,46 @@ def judge_result(session: Session, record: Workout, result: WorkoutResult, now: 
     # For the type checker: there is a program, and nothing holds the tracks.
     assert isinstance(proposal, Proposal)
     settle(record, "proposed", None, verdicts)
+
+
+def state_to_judge_by(
+    session: Session, record: Workout, state: ProgramState, tracks: Collection[TrackSlug]
+) -> ProgramState:
+    """The program as it stands, but for a workout whose change was undone. Nobody but the user asks
+    for that one, and the undo opened its lift after it. So it is judged by when the lift was opened
+    before the change, as long as the lift stands where it stood then (section 8.7 of the rules).
+
+    Whatever change names a workout that is judged was undone, or the workout would be `counted`.
+    One that was counted and undone more than once has the first of those times: the later ones
+    are of undoing it."""
+    changes = session.scalars(
+        select(Change.state_before)
+        .where(
+            # For the index: the workout is of the account anyway.
+            Change.account_id == record.account_id,
+            Change.workout_id == record.id,
+            Change.kind != "undo",
+        )
+        .order_by(Change.id.desc())
+    )
+    # Each is older than the one before it, so the first one is what stays.
+    opened = {
+        where_it_stands(track): track.opened_at
+        for before in changes
+        for track in from_json(ProgramState, before).tracks
+        if track.track in tracks
+    }
+    return replace(
+        state,
+        tracks=tuple(
+            replace(track, opened_at=opened.get(where_it_stands(track), track.opened_at))
+            for track in state.tracks
+        ),
+    )
+
+
+def where_it_stands(track: TrackState) -> tuple[object, ...]:
+    return track.track, track.cycle, track.week, track.training_max.weight
 
 
 def settle(record: Workout, status: Any, held: str | None, verdicts: Any = ()) -> None:

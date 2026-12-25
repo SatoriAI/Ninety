@@ -2,6 +2,7 @@
 updated. Only `server/domain/hevy_routines/gate.py` may use it."""
 
 import json
+from dataclasses import replace
 from decimal import Decimal
 from typing import Annotated, Protocol
 
@@ -62,7 +63,7 @@ class HevyWritesClient:
         return created(CreatedFolder, *answer).id
 
     def create_routine(self, access: SecretStr, content: RoutineContent) -> str:
-        body = as_json(content)
+        body = as_json(without_open_ranges(content))
         status, answer = send(
             "POST",
             HOST,
@@ -117,6 +118,21 @@ def created[Record: HevyRecord](shape: type[Record], status: int, body: bytes) -
     except HevyError:
         pass  # Raised below, so that the error does not keep this one in it.
     raise HevyUnavailable("Hevy created something and did not say what")
+
+
+def without_open_ranges(content: RoutineContent) -> RoutineContent:
+    """Hevy documents a rep range with one end for an update and not for a creation. The update that
+    follows each creation has it."""
+
+    def creatable(one: SetContent) -> SetContent:
+        half = one.rep_range and None in (one.rep_range.start, one.rep_range.end)
+        return replace(one, rep_range=None) if half else one
+
+    exercises = (
+        replace(exercise, sets=tuple(map(creatable, exercise.sets)))
+        for exercise in content.exercises
+    )
+    return replace(content, exercises=tuple(exercises))
 
 
 def as_json(content: RoutineContent) -> str:

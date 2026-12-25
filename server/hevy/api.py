@@ -17,6 +17,7 @@ from pydantic import (
     Field,
     SecretStr,
     ValidationError,
+    ValidationInfo,
     ValidatorFunctionWrapHandler,
     WrapValidator,
 )
@@ -131,9 +132,24 @@ def count_of_pages(value: object) -> int:
     return int(figure)
 
 
+def read_figure(value: object, info: ValidationInfo) -> int | Decimal:
+    return as_figure(stored_figure(value, info))
+
+
+def read_folder_id(value: object, info: ValidationInfo) -> str:
+    return as_folder_id(stored_figure(value, info))
+
+
+def stored_figure(value: object, info: ValidationInfo) -> object:
+    """What Ninety stored of an answer has its decimals as text, which JSON can hold exactly. An
+    answer of Hevy with text for a number stays refused."""
+    return Decimal(value) if info.context is STORED and isinstance(value, str) else value
+
+
+STORED = object()
 # As Hevy sent it: an `int` where it wrote one.
-Figure = Annotated[int | Decimal, BeforeValidator(as_figure)]
-FolderId = Annotated[str, BeforeValidator(as_folder_id)]
+Figure = Annotated[int | Decimal, BeforeValidator(read_figure)]
+FolderId = Annotated[str, BeforeValidator(read_folder_id)]
 Weight = Annotated[Decimal | NotUsable | None, BeforeValidator(usable_weight)]
 Reps = Annotated[int | NotUsable | None, BeforeValidator(usable_reps)]
 Index = Annotated[int | NotUsable | None, BeforeValidator(usable_index)]
@@ -205,6 +221,11 @@ class Routine(HevyRecord):
     created_at: AwareDatetime
     updated_at: AwareDatetime
     exercises: tuple[RoutineExercise, ...]
+
+    @classmethod
+    def from_stored(cls, dumped: object) -> "Routine":
+        """From what `model_dump(mode="json")` made of it."""
+        return cls.model_validate(dumped, context=STORED)
 
 
 class Placed(HevyRecord):
