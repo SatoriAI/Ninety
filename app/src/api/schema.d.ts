@@ -1203,9 +1203,9 @@ export interface components {
          *     that Ninety itself declines to write ends the same way: when Hevy has no single built-in
          *     exercise for one of its lifts, or a routine or folder is in a state Ninety will not
          *     touch, the change stands with that routine `failed` and `not_written_by_ninety`. Only
-         *     when Hevy could not be reached before anything was attempted does the operation answer
-         *     503 `hevy_unavailable` with the program unchanged. Nothing is ever in Hevy that no change
-         *     names.
+         *     when, before anything was attempted, Hevy could not be reached or a workout that waited
+         *     could not be judged does the operation answer 503 `hevy_unavailable` with the program
+         *     unchanged. Nothing is ever in Hevy that no change names.
          *
          *     Whose routine it is. Each routine of the program is owed by one change, the newest that
          *     planned it: `ProgramRoutine.change_id`. When a newer change plans the same routine, the
