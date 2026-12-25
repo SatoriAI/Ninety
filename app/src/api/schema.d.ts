@@ -765,7 +765,8 @@ export interface paths {
          *     user who holds it can read and decide the request. Once it is decided or expired it is
          *     gone for everybody.
          *
-         *     Open to a user's session only.
+         *     Open to a user's session only: a session of kind `assistant` is refused with 403, and a token bound to
+         *     the MCP endpoint is not accepted at the REST API at all and answers 401.
          *
          *     Hevy: no call.
          *     Errors: 401 `unauthorized`, 403 `assistant_not_allowed`, 404 `not_found` (the request is
@@ -799,7 +800,9 @@ export interface paths {
          *     The answer is the address to send the browser to. The server builds it from the
          *     redirect address the request was stored with; the client adds nothing to it.
          *
-         *     Open to a user's session only: an assistant never widens its own access.
+         *     Open to a user's session only, so that an assistant never widens its own access: a
+         *     session of kind `assistant` is refused with 403, and a token bound to the MCP endpoint
+         *     is not accepted at the REST API at all and answers 401.
          *
          *     Hevy: no call.
          *     Errors: 401 `unauthorized`, 403 `assistant_not_allowed`, 404 `not_found` (the request is
@@ -824,7 +827,9 @@ export interface paths {
          * List Assistants
          * @description List the assistants the user connected and whose access has not ended.
          *
-         *     Open to a user's session only: an assistant does not see the others.
+         *     Open to a user's session only, so that an assistant does not see the others: a session
+         *     of kind `assistant` is refused with 403, and a token bound to the MCP endpoint is not
+         *     accepted at the REST API at all and answers 401.
          *
          *     Hevy: no call.
          *     Errors: 401 `unauthorized`, 403 `assistant_not_allowed`, 422 `invalid_request`, 429
@@ -855,7 +860,8 @@ export interface paths {
          *     user's own sessions and the program stay. `delete_all_sessions` ends every assistant
          *     at once.
          *
-         *     Open to a user's session only.
+         *     Open to a user's session only: a session of kind `assistant` is refused with 403, and a token bound to
+         *     the MCP endpoint is not accepted at the REST API at all and answers 401.
          *
          *     Hevy: no call.
          *     Errors: 401 `unauthorized`, 403 `assistant_not_allowed`, 404 `not_found`, 429
@@ -903,11 +909,11 @@ export interface components {
         /** @description One assistant the user connected. Nothing else about the assistant is stored. */
         Assistant: {
             id: string;
-            /** @description The name the assistant gave itself, as it was shown when the user approved. Plain text that Ninety did not write; shown beside `client_host`, never alone. */
+            /** @description The name the assistant gave itself, as it was shown when the user approved. One line, without control or direction characters. Plain text that Ninety did not write; shown beside `client_host`, never alone. */
             client_name: string;
-            /** @description The host the assistant identified itself from. */
+            /** @description The host the assistant identified itself from. Lower case and in ASCII form, an internationalised name in its `xn--` form. */
             client_host: string;
-            /** @description What the user allowed this assistant. */
+            /** @description What the user allowed this assistant: every scope, each named. A broader one does not stand for the narrower in this list. */
             scopes: components["schemas"]["AssistantScope"][];
             /**
              * Format: date-time
@@ -938,17 +944,17 @@ export interface components {
         };
         /** @description What an assistant asks for, as much as a consent screen shows. Consent is asked every time, also for an assistant that was approved before. */
         AssistantRequest: {
-            /** @description The name the assistant gives itself. Plain text that Ninety did not write and cannot vouch for; a consent screen shows it beside `client_host`, never alone. */
+            /** @description The name the assistant gives itself. One line, without control or direction characters. Plain text that Ninety did not write and cannot vouch for; a consent screen shows it beside `client_host`, never alone. */
             client_name: string;
-            /** @description The host the assistant identifies itself from. Always shown. */
+            /** @description The host the assistant identifies itself from. Always shown. Lower case and in ASCII form, an internationalised name in its `xn--` form. */
             client_host: string;
-            /** @description The host the browser is sent to with the answer. Always shown. */
+            /** @description The host the browser is sent to with the answer. Always shown. Lower case and in ASCII form, an internationalised name in its `xn--` form. */
             redirect_host: string;
-            /** @description The whole address the browser is sent to with the answer, as the assistant registered it. Plain text that Ninety did not write; shown as text, never as a link. `redirect_host` is its host, for the line a person reads first. */
+            /** @description The address the browser will be sent to with the answer for this request, port included: for a hosted client the address it registered, and for a client on the user's own device whose document registers an address without a port, that address with the port this request named. Plain text that Ninety did not write; shown as text, never as a link. `redirect_host` is its host, for the line a person reads first. */
             redirect_uri: string;
             /** @description True when the answer goes to a program on the user's own device. Nothing can prove which program receives it, so a consent screen warns. */
             loopback: boolean;
-            /** @description What an approval would allow. */
+            /** @description Every scope the request asks for and an approval grants, each named: a broader one does not stand for the narrower in this list. */
             scopes: components["schemas"]["AssistantScope"][];
             /**
              * Format: date-time
@@ -963,7 +969,9 @@ export interface components {
         /**
          * @description What a user allows an assistant. A broader scope includes the narrower ones. The scope
          *     is the user's answer for one assistant; `Settings.mcp_writes` stays the account's
-         *     switch, and a write needs both.
+         *     switch. A write needs both and is not promised by them: an assistant also accepts and
+         *     undoes nothing before the user's own first write to Hevy, as `accept_proposal` and
+         *     `undo_last_change` say.
          *
          *     - `ninety:read`: read the program, the proposals, the workouts and the change log.
          *     - `ninety:propose`: also prepare proposals, and reject the assistant's own. Nothing
