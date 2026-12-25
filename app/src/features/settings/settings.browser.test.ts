@@ -63,7 +63,6 @@ const SAID = {
     'automatic.stops',
   ],
   mcp_writes: [
-    'mcp_writes.none',
     'mcp_writes.does',
     'mcp_writes.first',
     'mcp_writes.without',
@@ -78,15 +77,17 @@ test('every sentence about a switch and about deleting stands above its button',
   page,
 }) => {
   await open(page, 'reads-before-deciding');
-  for (const [decides, keys] of [
-    ['automatic.turnOn', SAID.automatic],
-    ['mcp_writes.turnOn', SAID.mcp_writes],
-    ['paused.turnOn', SAID.paused],
-    ['delete.delete', SAID.delete],
+  const main = page.getByRole('main');
+  for (const [decides, keys, where] of [
+    ['automatic.turnOn', SAID.automatic, group(page, 'automatic')],
+    ['mcp_writes.turnOn', SAID.mcp_writes, group(page, 'mcp_writes')],
+    ['mcp_writes.turnOn', ['mcp_writes.none'], main],
+    ['paused.turnOn', SAID.paused, group(page, 'paused')],
+    ['delete.delete', SAID.delete, main],
   ] as const) {
     const act = await top(button(page, decides));
     for (const key of keys) {
-      const sentence = page.getByText(t(key), { exact: true });
+      const sentence = where.getByText(t(key), { exact: true });
       await expect(sentence).toBeVisible();
       expect(await top(sentence)).toBeLessThan(act);
     }
