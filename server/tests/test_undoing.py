@@ -585,7 +585,7 @@ def test_the_workouts_that_wait_are_judged_before_the_undo(world: UndoWorld) -> 
 
 
 def recalculated(world: UndoWorld, workout: Workout) -> tuple[str, str | None]:
-    views = recalculate_one(world.gate.account, workout.id, world.now)
+    views = recalculate_one(world.gate.account, workout.id, world.now, lambda _: None)
     assert isinstance(views, list), views
     return views[0].status, views[0].held
 

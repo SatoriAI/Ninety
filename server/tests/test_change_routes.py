@@ -131,7 +131,10 @@ REASONS = {
 }
 
 
-@pytest.mark.parametrize("reason", NotAccepted)
+# Only Ninety itself gets the one that is left out, and no request accepts as Ninety.
+@pytest.mark.parametrize(
+    "reason", [one for one in NotAccepted if one is not NotAccepted.NOT_BY_NINETY]
+)
 def test_each_reason_not_to_accept_has_its_own_code(
     user: Caller, monkeypatch: pytest.MonkeyPatch, reason: NotAccepted
 ) -> None:

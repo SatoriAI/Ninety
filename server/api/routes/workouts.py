@@ -13,7 +13,6 @@ from server.api.deps import (
     SessionDep,
     SessionFactoryDep,
     UserCaller,
-    UserSession,
 )
 from server.api.errors import CodedError
 from server.api.routes.program import no_program
@@ -23,6 +22,7 @@ from server.api.routes.proposals import described_effect, read_id
 from server.api.routes.settings import forbid_storing
 from server.api.schemas import proposals as proposal_schemas
 from server.api.schemas import workouts as schemas
+from server.domain.changes.automatic import ninety_accepts
 from server.domain.hevy_routines.connected import HevyAccount
 from server.domain.programs.previewing import Refused
 from server.domain.proposals.calculating import Missing
@@ -32,6 +32,7 @@ from server.domain.workouts import simulating
 from server.domain.workouts.asking import NotAnswered
 from server.domain.workouts.counting import NotCounted, propose_count
 from server.domain.workouts.dry_running import dry_run as judge_only
+from server.domain.workouts.judging import Accept
 from server.domain.workouts.models import Workout
 from server.domain.workouts.recalculating import recalculate_new, recalculate_one
 from server.domain.workouts.viewing import WorkoutView, newest_workouts, view
@@ -48,6 +49,14 @@ async def read_hevy_account(
 
 
 HevyAccountDep = Annotated[HevyAccount, Depends(read_hevy_account)]
+
+
+async def read_accept(caller: UserCaller, sessions: SessionFactoryDep, door: HevyDoorDep) -> Accept:
+    """What automatic mode does with a workout the user has asked for."""
+    return ninety_accepts(door.gate, lambda: datetime.now(UTC), sessions, caller.account_id)
+
+
+AcceptDep = Annotated[Accept, Depends(read_accept)]
 
 
 def described(workout: WorkoutView) -> schemas.Workout:
@@ -180,7 +189,7 @@ def propose_count_anyway(
 
 @router.post("/api/v1/recalculations")
 def recalculate(
-    _: UserCaller, account: HevyAccountDep, asked: schemas.RecalculationRequest
+    account: HevyAccountDep, accept: AcceptDep, asked: schemas.RecalculationRequest
 ) -> schemas.Recalculation:
     """Recalculate now: judge workouts without waiting for Hevy to announce them. With a
     workout it judges that one again, which Ninety never does by itself after a rejection or
@@ -195,9 +204,9 @@ def recalculate(
     422 `invalid_request`, 503 `hevy_unavailable`."""
     now = datetime.now(UTC)
     if asked.workout_id is None:
-        judged = recalculate_new(account, now)
+        judged = recalculate_new(account, now, accept)
     else:
-        judged = recalculate_one(account, read_id(asked.workout_id), now)
+        judged = recalculate_one(account, read_id(asked.workout_id), now, accept)
     if isinstance(judged, NotAnswered):
         refuse_reading(judged)
     return schemas.Recalculation(workouts=[described(one) for one in judged])
@@ -233,7 +242,10 @@ def dry_run(account: HevyAccountDep, asked: schemas.DryRunRequest) -> schemas.Dr
 
 @router.post("/api/v1/demo/workouts", status_code=201)
 def simulate_workout(
-    current: UserSession, asked: schemas.SimulationRequest, session: SessionDep
+    caller: UserCaller,
+    sessions: SessionFactoryDep,
+    accept: AcceptDep,
+    asked: schemas.SimulationRequest,
 ) -> schemas.Workout:
     """Demo mode: record a workout nobody trained, so that an account with no history can
     walk the whole path. Only a demo program takes one. The server makes the logged sets
@@ -245,11 +257,12 @@ def simulate_workout(
     Errors: 401 `unauthorized`, 403 `assistant_not_allowed`, 404 `no_program`,
     404 `not_found` (no such track), 409 `not_demo`, 422 `invalid_request`."""
     answer = simulating.simulate(
-        session,
-        current.account_id,
+        sessions,
+        caller.account_id,
         TrackSlug(asked.track),
         simulating.SimulatedResult(asked.result.value),
         datetime.now(UTC),
+        accept,
     )
     match answer:
         case Missing.PROGRAM:
@@ -259,5 +272,4 @@ def simulate_workout(
         case simulating.NotSimulated.NOT_DEMO:
             raise CodedError(409, "Only a demo program takes a simulated workout.", "not_demo")
         case workout:
-            [recorded] = view(session, current.account_id, [workout])
-            return described(recorded)
+            return described(workout)
