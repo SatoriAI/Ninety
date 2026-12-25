@@ -24,6 +24,7 @@ from server.domain.accounts.removing import remove_account
 from server.domain.base import Base
 from server.domain.changes import automatic
 from server.domain.hevy_routines.connected import HevyAccount
+from server.domain.hevy_routines.models import HevyRoutine
 from server.domain.programs.reading import read_current_program
 from server.domain.proposals import calculating
 from server.domain.proposals.calculating import NewProgram, Skip
@@ -34,10 +35,12 @@ from server.domain.workouts import counting, judging, recalculating, simulating
 from server.domain.workouts.forgetting import delete_records_of_other_workouts
 from server.domain.workouts.models import Workout
 from server.domain.workouts.queueing import add_record
+from server.domain.workouts.recalculating import look_again
 from server.domain.workouts.viewing import can_recalculate
 from server.hevy.api import Routine
 from server.hevy.api import Workout as HevyWorkout
 from server.hevy.errors import HevyError, HevyUnavailable
+from server.hevy.writing_stub import HevyWritesStub
 from server.tests import workouts
 from server.tests.accounts import NOW, adopt, wait_for_a_blocked_query
 from server.tests.test_draining_workouts import ScriptedReads
@@ -771,6 +774,20 @@ def test_the_clean_up_waits_for_a_workout_that_is_judged_again(
     assert waited == [False, True, True]
 
 
+def test_a_record_deleted_right_after_it_was_judged_is_not_found(
+    user: Caller, account: HevyAccount, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def forget_first(*arguments: Any) -> Any:
+        with account.sessions.begin() as session:
+            session.execute(delete(Workout))
+        return look_again(*arguments)
+
+    workout = deliver(account, bench("w", 1, "62.5x5", routine=None))
+    monkeypatch.setattr(recalculating, "look_again", forget_first)
+    response = user.post(RECALCULATIONS, {"workout_id": str(workout.id)})
+    assert refusal(response) == NOT_FOUND
+
+
 def test_a_record_deleted_while_the_newest_are_judged_stops_no_other(
     user: Caller, hevy: Reads, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1182,6 +1199,55 @@ def test_a_simulated_workout_is_accepted_and_written_in_automatic_mode(
     titles = {one.title: one for one in hevy.stored_routines}
     assert titles["Squat"].exercises[0].pinned_notes[0].content.startswith("Cycle 1, week 3")
     assert hevy.workouts == []
+
+
+def test_nothing_is_open_while_a_simulated_workout_is_written(
+    user: Caller, demo: HevyAccount, hevy: Reads, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    switched_on(user, demo)
+    pool, taken = user.app.state.sessions.kw["bind"].pool, []
+    send = HevyWritesStub.update_routine
+
+    def look(*arguments: Any) -> None:
+        with Session(user.database) as session:
+            idle = "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()"
+            idle += " AND state LIKE 'idle in transaction%'"
+            taken.append((pool.checkedout(), session.scalar(text(idle))))
+        send(*arguments)
+
+    monkeypatch.setattr(HevyWritesStub, "update_routine", look)
+    workout = user.post(SIMULATIONS, {"track": "squat", "result": "as_planned"}).json()
+    assert workout["status"] == "counted"
+    assert taken == [(0, 0)] * len(taken) and taken
+
+
+def test_a_change_by_ninety_is_undone_by_the_user_and_made_again_only_when_asked_for(
+    user: Caller, account: HevyAccount
+) -> None:
+    switched_on(user, account)
+    workout = deliver(account, bench("w", 1))
+    [change] = [
+        one for one in user.read("/api/v1/changes")["items"] if one["applied_by"] == "ninety"
+    ]
+    assert (user.read(path(workout))["status"], change["can_undo"]) == ("counted", True)
+    undone = user.post(f"/api/v1/changes/{change['id']}/undo")
+    assert (undone.status_code, undone.json()["applied_by"]) == (201, "user")
+    assert program_state(account).track(BENCH).week == 1
+    workouts.announce(account.sessions, "w")
+    for _ in range(3):
+        workouts.drain_for(account, datetime.now(UTC))
+    assert user.read(path(workout))["status"] == "undone"
+    assert last_change(user) == ("undo", "user", str(workout.id))
+    with account.sessions.begin() as session:
+        # Undoing wrote the routine as a new one, because Hevy did not have the one of the workout.
+        session.execute(
+            update(HevyRoutine)
+            .where(HevyRoutine.session == BENCH)
+            .values(hevy_id="user-1-bench_press")
+        )
+    [again] = recalculated(user, workout)
+    assert again["status"] == "counted"
+    assert last_change(user) == ("workout", "ninety", str(workout.id))
 
 
 @pytest.mark.parametrize("on", [True, False])

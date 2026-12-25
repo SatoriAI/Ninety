@@ -79,7 +79,7 @@ def judge_simulated(
     session.add(record)
     session.flush()
     result = simulated_workout(program, track, asked, now)
-    return Judged(record.id, judge_result(session, record, result, now, asked_by_user=True))
+    return Judged(record.id, judge_result(session, record, result, now))
 
 
 def simulated_workout(

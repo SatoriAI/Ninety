@@ -40,7 +40,7 @@ from server.tests.test_accepting import (
     SQUAT,
     World,
 )
-from server.tests.test_hevy_routines import USERS_ROUTINE, Died
+from server.tests.test_hevy_routines import USERS_ROUTINE, Died, ScriptedWrites
 from server.tests.test_workouts_and_changes import (
     HEAVIER,
     OWN,
@@ -166,6 +166,34 @@ def test_a_backlog_is_judged_and_accepted_one_after_the_other(
     assert [world.state().track(lift).week for lift in LIFTS] == [2] * 4
 
 
+def test_each_account_of_a_round_is_accepted_for_by_its_own_way_to_hevy(
+    world: World, automatic: Watched
+) -> None:
+    other = World(world.sessions, "user-2").with_program()
+    other.hevy = Watched(other)
+    other.writes = ScriptedWrites(other.hevy)
+    other.now = world.now
+    switch(other, automatic=True)
+    worlds = {one.account: one for one in (world, other)}
+    names = {}
+    for user, one in (("user-1", world), ("user-2", other)):
+        done = done_as_planned(one, BENCH, "Bench press", one.now - MINUTE, f"w-{user}")
+        one.hevy.workouts.append(done)
+        announce(world.sessions, done.id, user)
+        names[one.account] = done.id
+    drain(
+        world.sessions,
+        lambda _, account_id: worlds[account_id].gate.account,
+        partial(ninety_accepts, lambda _, account_id: worlds[account_id].gate, world.clock),
+        world.now,
+    )
+    for account_id, one in worlds.items():
+        assert state_of(one, names[account_id]) == ("counted", None)
+        proposal = proposal_of(one, names[account_id]).id
+        assert (one.change(proposal).applied_by, one.writes.calls) == ("ninety", ["update"])
+        assert "week 2" in one.ours()["Bench press"].exercises[0].pinned_notes[0].content
+
+
 # What it never accepts
 
 
@@ -259,7 +287,7 @@ def test_switching_it_on_right_after_the_judging_accepts_nothing(
 
 
 def test_the_first_write_to_hevy_is_never_automatic(world: World, automatic: Watched) -> None:
-    """Without the copy of what the user had, nothing was ever written."""
+    """The first write takes the copy of what the user had, which was not taken here."""
     name = announced(world, automatic)
     with world.sessions.begin() as session:
         session.execute(delete(HevyBefore))
