@@ -2,12 +2,13 @@
 updated. Only `server/domain/hevy_routines/gate.py` may use it."""
 
 import json
+from decimal import Decimal
 from typing import Annotated, Protocol
 
 from pydantic import SecretStr, StringConstraints
 
 from server.hevy.api import HOST, PATH_ID, FolderId, HevyRecord, exactly
-from server.hevy.contents import RoutineContent, SetContent
+from server.hevy.contents import RepRangeContent, RoutineContent, SetContent
 from server.hevy.errors import (
     HevyAccessRefused,
     HevyError,
@@ -123,7 +124,7 @@ def as_json(content: RoutineContent) -> str:
     may have been one. Texts are its work, so nothing in them can end the string they are in."""
     exercises = ", ".join(
         f'{{"exercise_template_id": {json.dumps(exercise.template_id)},'
-        f' "pinned_notes": [{{"content": {json.dumps(exercise.note)}}}],'
+        f' "pinned_notes": {json.dumps([{"content": note} for note in exercise.notes])},'
         f' "sets": [{", ".join(map(set_as_json, exercise.sets))}]}}'
         for exercise in content.exercises
     )
@@ -134,6 +135,26 @@ def as_json(content: RoutineContent) -> str:
 
 
 def set_as_json(one: SetContent) -> str:
-    return (
-        f'{{"type": {json.dumps(one.type)}, "weight_kg": {one.weight.digits}, "reps": {one.reps}}}'
-    )
+    """Without what the set does not say, because an update replaces the whole set."""
+    said = {
+        "weight_kg": one.weight_kg,
+        "reps": one.reps,
+        "rep_range": one.rep_range,
+        "distance_meters": one.distance_meters,
+        "duration_seconds": one.duration_seconds,
+        "custom_metric": one.custom_metric,
+    }
+    fields = [
+        f'"{name}": {value_as_json(value)}' for name, value in said.items() if value is not None
+    ]
+    return f"{{{', '.join([f'"type": {json.dumps(one.type)}', *fields])}}}"
+
+
+def value_as_json(value: int | Decimal | RepRangeContent) -> str:
+    if isinstance(value, RepRangeContent):
+        start, end = (
+            "null" if one is None else value_as_json(one) for one in (value.start, value.end)
+        )
+        return f'{{"start": {start}, "end": {end}}}'
+    text = f"{value:f}"
+    return text.rstrip("0").rstrip(".") if "." in text else text
