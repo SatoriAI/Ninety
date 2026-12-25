@@ -745,6 +745,134 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/assistant-requests/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Look Up Assistant Request
+         * @description Read what an assistant asks for, for the consent screen. The browser arrives at the
+         *     app's `/connect` with the handle of a stored authorization request in the fragment; the
+         *     handle travels in bodies and never in a path. Reading it changes nothing and can be
+         *     repeated until the request is decided or expires.
+         *
+         *     A request has no owner until it is approved: the handle is the secret, and any signed-in
+         *     user who holds it can read and decide the request. Once it is decided or expired it is
+         *     gone for everybody.
+         *
+         *     Open to a user's session only: a session of kind `assistant` is refused with 403, and a token bound to
+         *     the MCP endpoint is not accepted at the REST API at all and answers 401.
+         *
+         *     Hevy: no call.
+         *     Errors: 401 `unauthorized`, 403 `assistant_not_allowed`, 404 `not_found` (the request is
+         *     unknown, expired or already decided), 413 `content_too_large`, 422 `invalid_request`,
+         *     429 `rate_limited`.
+         */
+        post: operations["look_up_assistant_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assistant-requests/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide Assistant Request
+         * @description Approve or deny what an assistant asks for. It works once: the handle is spent either
+         *     way, and sending it again answers 404. No code exists before an approval. Approving
+         *     makes a code that works for one attempt within 60 seconds and only with the assistant's
+         *     own verifier; the assistant is connected, and listed by `list_assistants`, once it has
+         *     exchanged that code. Denying deletes the request.
+         *
+         *     The answer is the address to send the browser to. The server builds it from the
+         *     redirect address the request was stored with; the client adds nothing to it.
+         *
+         *     Open to a user's session only, so that an assistant never widens its own access: a
+         *     session of kind `assistant` is refused with 403, and a token bound to the MCP endpoint
+         *     is not accepted at the REST API at all and answers 401.
+         *
+         *     Hevy: no call.
+         *     Errors: 401 `unauthorized`, 403 `assistant_not_allowed`, 404 `not_found` (the request is
+         *     unknown, expired or already decided), 413 `content_too_large`, 422 `invalid_request`,
+         *     429 `rate_limited`.
+         */
+        post: operations["decide_assistant_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assistants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Assistants
+         * @description List the assistants the user connected and whose access has not ended.
+         *
+         *     Open to a user's session only, so that an assistant does not see the others: a session
+         *     of kind `assistant` is refused with 403, and a token bound to the MCP endpoint is not
+         *     accepted at the REST API at all and answers 401.
+         *
+         *     Hevy: no call.
+         *     Errors: 401 `unauthorized`, 403 `assistant_not_allowed`, 422 `invalid_request`, 429
+         *     `rate_limited`.
+         */
+        get: operations["list_assistants"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assistants/{assistant_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Assistant
+         * @description End one assistant's access: its token stops working at once. Other assistants, the
+         *     user's own sessions and the program stay. `delete_all_sessions` ends every assistant
+         *     at once.
+         *
+         *     Open to a user's session only: a session of kind `assistant` is refused with 403, and a token bound to
+         *     the MCP endpoint is not accepted at the REST API at all and answers 401.
+         *
+         *     Hevy: no call.
+         *     Errors: 401 `unauthorized`, 403 `assistant_not_allowed`, 404 `not_found`, 429
+         *     `rate_limited`.
+         */
+        delete: operations["delete_assistant"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/account": {
         parameters: {
             query?: never;
@@ -778,6 +906,81 @@ export interface components {
     schemas: {
         /** @enum {string} */
         Actor: "user" | "assistant" | "ninety";
+        /** @description One assistant the user connected. Nothing else about the assistant is stored. */
+        Assistant: {
+            id: string;
+            /** @description The name the assistant gave itself, as it was shown when the user approved. One line, without control or direction characters. Plain text that Ninety did not write; shown beside `client_host`, never alone. */
+            client_name: string;
+            /** @description The host the assistant identified itself from. Lower case and in ASCII form, an internationalised name in its `xn--` form. */
+            client_host: string;
+            /** @description What the user allowed this assistant: every scope, each named. A broader one does not stand for the narrower in this list. */
+            scopes: components["schemas"]["AssistantScope"][];
+            /**
+             * Format: date-time
+             * @description When the assistant was connected.
+             */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description 30 days after the user approved. It is fixed: nothing renews it. After it the assistant asks again and the user decides again.
+             */
+            expires_at: string;
+        };
+        AssistantDecision: {
+            /** @description The handle from the fragment of `/connect`. */
+            request: string;
+            /** @description True to connect the assistant with the scopes `look_up_assistant_request` showed; false to refuse. */
+            approve: boolean;
+        };
+        AssistantPage: {
+            /** @description Newest first, by Ninety's own ID. */
+            items: components["schemas"]["Assistant"][];
+            /** @description `null` on the last page. */
+            next_cursor: string | null;
+        };
+        AssistantRedirect: {
+            /** @description Where the client sends the browser now: the assistant's redirect address, carrying `code`, `state` and `iss` after an approval, or `error=access_denied`, `state` and `iss` after a refusal. Built by the server; the client follows it unchanged and keeps nothing of it. */
+            redirect_to: string;
+        };
+        /** @description What an assistant asks for, as much as a consent screen shows. Consent is asked every time, also for an assistant that was approved before. */
+        AssistantRequest: {
+            /** @description The name the assistant gives itself. One line, without control or direction characters. Plain text that Ninety did not write and cannot vouch for; a consent screen shows it beside `client_host`, never alone. */
+            client_name: string;
+            /** @description The host the assistant identifies itself from. Always shown. Lower case and in ASCII form, an internationalised name in its `xn--` form. */
+            client_host: string;
+            /** @description The host the browser is sent to with the answer. Always shown. Lower case and in ASCII form, an internationalised name in its `xn--` form. */
+            redirect_host: string;
+            /** @description The address the browser will be sent to with the answer for this request, port included: for a hosted client the address it registered, and for a client on the user's own device whose document registers an address without a port, that address with the port this request named. Plain text that Ninety did not write; shown as text, never as a link. `redirect_host` is its host, for the line a person reads first. */
+            redirect_uri: string;
+            /** @description True when the answer goes to a program on the user's own device. Nothing can prove which program receives it, so a consent screen warns. */
+            loopback: boolean;
+            /** @description Every scope the request asks for and an approval grants, each named: a broader one does not stand for the narrower in this list. */
+            scopes: components["schemas"]["AssistantScope"][];
+            /**
+             * Format: date-time
+             * @description After this the request cannot be decided. 10 minutes after the assistant asked.
+             */
+            expires_at: string;
+        };
+        AssistantRequestHandle: {
+            /** @description The handle from the fragment of `/connect`. */
+            request: string;
+        };
+        /**
+         * @description What a user allows an assistant. A broader scope includes the narrower ones. The scope
+         *     is the user's answer for one assistant; `Settings.mcp_writes` stays the account's
+         *     switch. A write needs both and is not promised by them: an assistant also accepts and
+         *     undoes nothing before the user's own first write to Hevy, as `accept_proposal` and
+         *     `undo_last_change` say.
+         *
+         *     - `ninety:read`: read the program, the proposals, the workouts and the change log.
+         *     - `ninety:propose`: also prepare proposals, and reject the assistant's own. Nothing
+         *       reaches Hevy by it.
+         *     - `ninety:write`: also accept proposals and undo the last change, while `mcp_writes` is
+         *       on. Named for later: no request is granted it yet, so no answer carries it today.
+         * @enum {string}
+         */
+        AssistantScope: "ninety:read" | "ninety:propose" | "ninety:write";
         /**
          * @description One change Ninety made: the program and the routines before and after, and the
          *     calculation.
@@ -2387,6 +2590,135 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Change"];
                 };
+            };
+            /** @description Any error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    look_up_assistant_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssistantRequestHandle"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantRequest"];
+                };
+            };
+            /** @description Any error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    decide_assistant_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssistantDecision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantRedirect"];
+                };
+            };
+            /** @description Any error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_assistants: {
+        parameters: {
+            query?: {
+                /** @description `next_cursor` of the page before; absent for the first page. */
+                cursor?: string | null;
+                /** @description The most items to return. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantPage"];
+                };
+            };
+            /** @description Any error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_assistant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assistant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Any error */
             default: {

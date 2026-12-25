@@ -86,7 +86,7 @@ Accepting a proposal records a change. `can_undo` is true for one change at most
 
 ## Assistants
 
-The MCP tools call these same operations with a token of their own kind. What the server refuses by that kind:
+The MCP tools call these same operations inside the server, with the session of the assistant whose token the MCP endpoint accepted. That session is of kind `assistant`. What the server refuses by that kind:
 
 - `accept_proposal` and `undo_last_change` unless the user has switched `mcp_writes` on: 403 `mcp_writes_off`. It is off for a new account. With it on, an assistant may accept any proposal that exists, whatever its origin, except the first change of the account, and undo the last change, both once a change the user accepted has written to Hevy.
 - `accept_proposal` and `undo_last_change` before the user's own first write to Hevy, that is, until a change the user accepted has taken the copy of the routines the user had: 403 `assistant_not_allowed`, also with `mcp_writes` on. The first change can end without having reached Hevy, and then the next one would create the folder and the routines, which nothing takes back.
@@ -95,6 +95,21 @@ The MCP tools call these same operations with a token of their own kind. What th
 - `update_settings`, `delete_all_sessions`, `recalculate`, `simulate_workout` and `delete_account` always: 403 `assistant_not_allowed`. Each either changes what an assistant may do, removes the account, or can end in a write that no prepared proposal stands behind.
 
 Every `propose_*` is open to an assistant, because none writes to Hevy and an assistant's proposal holds no track.
+
+## Connecting an assistant
+
+This section says what holds once the authorization endpoints and the MCP endpoint are served; until then no assistant can connect. An assistant gets a token of its own through an OAuth authorization that Ninety itself answers. Signing in with Hevy only says who the user is; a Hevy token is never what an assistant holds. The OAuth endpoints answer in the shapes of their RFCs and are not part of this contract. The consent is in this contract: four operations, all open to a user's session only, so that an assistant can never widen its own access or see another assistant.
+
+1. The assistant sends the browser to Ninety's authorization endpoint. The server checks the request, stores it for 10 minutes and sends the browser to the app's `/connect` with a random handle in the fragment. There is no cookie, so only the app knows who the user is; it signs the user in first when it has to.
+2. `look_up_assistant_request` gives the consent screen what it shows: the name the assistant gives itself, the host it identifies itself from, the host the answer goes to and the whole address with its port, whether that is a program on the user's own device, and the scopes. The name is the one text on that screen Ninety did not write, which is why the hosts are always beside it.
+3. `decide_assistant_request` approves or refuses and answers with `redirect_to`, the address to send the browser to. The server builds it; the client adds nothing. A handle is decided once, and until then it has no owner: it is the secret, and any signed-in user who holds it can read and decide the request. Consent is asked on every authorization, also for an assistant approved before, because an assistant that holds no secret can be imitated.
+4. The assistant exchanges the code in that address for its token, with the verifier only it holds. The code works for one attempt, right or wrong, within 60 seconds. Only then is the assistant connected.
+
+`list_assistants` is the record of what the user approved and `delete_assistant` ends one. `delete_all_sessions` ends them all, with every approval whose code was not exchanged yet, and `delete_account` removes them with everything else. Access lasts 30 days from the approval and is never extended; after it the assistant asks again.
+
+An assistant's token is bound to the MCP endpoint: sent to an operation of this contract it is not accepted and answers 401, as a user's session token does at the MCP endpoint. The operations are reached for an assistant only by the MCP tools, inside the server, with the assistant's session; the 403 answers in "Assistants" above, and the 403 `assistant_not_allowed` of the four operations here, are what that session gets.
+
+What an approval allows is its `AssistantScope`. `ninety:read` and `ninety:propose` are granted from the start, since preparing a proposal writes nothing to Hevy. `ninety:write` is named and granted to nobody yet. `scopes` names every scope that is asked for or was allowed; a broader one does not stand for the narrower in the list. A scope is the user's answer for one assistant and `mcp_writes` the account's switch. A write needs both, and they do not promise it: an assistant also accepts and undoes nothing before the user's own first write to Hevy.
 
 ## Leaving
 

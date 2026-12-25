@@ -17,7 +17,7 @@ from server.api.deps import admit_hevy_call, admit_transaction
 from server.api.rate_limit import limit_rate
 from server.api.routes.programs import MAX_BODY_BYTES
 from server.config.settings import REPOSITORY_ROOT
-from server.contract_check import problems
+from server.contract_check import NOT_IMPLEMENTED_YET, problems, read_list
 
 
 def operation(name: str, schema: str = "Thing") -> dict[str, Any]:
@@ -50,9 +50,16 @@ OPERATIONS = {
 }
 
 
-@pytest.mark.parametrize(
-    "name", [name for name, (*_, one) in OPERATIONS.items() if "requestBody" in one]
-)
+# An operation the app does not serve yet answers nothing. The task that serves it removes its
+# line from the list, and that alone brings it under the test below.
+SERVED_WITH_A_BODY = [
+    name
+    for name, (*_, one) in OPERATIONS.items()
+    if "requestBody" in one and name not in read_list(NOT_IMPLEMENTED_YET)
+]
+
+
+@pytest.mark.parametrize("name", SERVED_WITH_A_BODY)
 def test_the_contract_says_which_operations_refuse_a_long_body(
     client: TestClient, name: str
 ) -> None:

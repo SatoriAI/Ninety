@@ -95,9 +95,10 @@ SessionDep = Annotated[Session, Depends(open_session, scope="function")]
 
 session_token = HTTPBearer(
     scheme_name="SessionToken",
-    description="A Ninety session token, sent as `Authorization: Bearer <token>`. It comes from "
-    "`create_session` and is the only credential a browser, a phone or an assistant ever holds. A "
-    "Hevy token is never accepted here and never returned.",
+    description="A Ninety session token, sent as `Authorization: Bearer <token>`. A user's comes "
+    "from `create_session`. An assistant's comes from Ninety's own authorization, once that is "
+    "served, and works at the MCP endpoint only: sent here it answers 401. No client ever holds "
+    "another credential: a Hevy token is never accepted here and never returned.",
     # Its own refusal would not say `WWW-Authenticate` for a token that is there and wrong.
     auto_error=False,
 )
