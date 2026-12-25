@@ -1,6 +1,6 @@
 # STATUS
 
-Ostatnia aktualizacja: 24.12.2026 (sesja 1 trwa). Scalone PR-y: #1-#5, #7-#20 (21, w tym #21 i #22). Otwarte: #52. Scalone 50 PR-ów (#1-#5, #7-#51). Następna migracja: 0005. Na `Ninety-API` ustawione też `PUBLIC_URL` i `BEHIND_PROXY=true`.
+Ostatnia aktualizacja: 24.12.2026 (sesja 1 trwa). Scalone PR-y: #1-#5, #7-#20 (21, w tym #21 i #22). Otwarte: #52, #53, #54. Scalone 50 PR-ów (#1-#5, #7-#51). Następna migracja: 0005. Na `Ninety-API` ustawione też `PUBLIC_URL` i `BEHIND_PROXY=true`.
 
 ## Stan względem bramki
 
@@ -304,3 +304,10 @@ Atrapa Hevy w testach przeglądarkowych raportuje tylko tytuły rutyn oraz cię�
 - **PR #50 scalony**; `docs/ARCHITECTURE.md` uzupełnione przez CTO o przyjęte ograniczenie.
 - **PR #51** (kontrakt MCP): runda 1 `CHANGES REQUESTED` (critical-reviewer), dwie uwagi po jednym zdaniu. Decyzje CTO: `redirect_uri` = adres, pod który przeglądarka zostanie wysłana, z portem; dwa nieaktualne zdania poprawiane już w tym PR-ze. Listy wiążące dla części B, endpointów OAuth i ekranu zgody dopisane do `design/mcp.md`. Przyjęte ryzyko: atak linkiem z cudzym uchwytem, jak w zwykłym OAuth.
 - **PR #48** (cofnięcie w aplikacji): runda 2 w toku.
+
+### 25.12 po południu: trzy PR-y w review
+
+- **PR #52** (045, drobiazgi serwera; head 225850e): `Review 1/3` u reviewer. Dwa zdania 503 pod jednym kodem (Hevy nieosiągalne / nie każdy czekający trening oceniony).
+- **PR #53** (044, ustawienia, usunięcie konta, strona prywatności; head 815d5d2, `app` 12 min 33 s): `Review 1/3` u reviewer. 684 linie źródeł. Strona nadal szkic; operator, kontakt, region, kopie zapasowe - **Dawid**. Pytania do Dawida: czy strona ma mówić o logach serwera (trzymają ID konta; jak długo host trzyma logi?); „czyszczone raz dziennie” wymaga zaplanowanej usługi sprzątania na wdrożeniu.
+- **PR #54** (043 B1, tabele żądań i grantów, sesja asystenta, migracja 0012; head d0575ea): krytyczne `Review 1/3` (a1d0160). 469 linii źródeł, 82 testy. Po rundzie: stały porządek zakresów, `store_request` sam odrzuca nieznany zakres. B2 (trasy) gotowe lokalnie.
+Zlecenia: 109, Fable 37.
