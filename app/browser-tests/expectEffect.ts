@@ -35,10 +35,10 @@ export async function expectEffect(page: Page, { tracks, routines }: Schemas['Ef
     if (before) await expectPosition(page, `${name}, before`, before);
     await expectPosition(page, `${name}, ${before ? 'after' : 'new'}`, after);
   }
-  for (const { name, before, after } of routines) {
+  for (const { name, before, after, replaces } of routines) {
     const [now, next] = [
       `${name}, routine before`,
-      `${name}, ${before ? 'routine after' : 'new routine'}`,
+      `${name}, ${replaces ? 'routine after' : 'new routine'}`,
     ];
     if (before) await expectRoutine(card(page, now), before, now);
     await expectRoutine(card(page, next), after, next);

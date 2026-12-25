@@ -2,7 +2,7 @@ import type { components } from '@/api/schema';
 
 type Schemas = components['schemas'];
 
-/** A workout's proposal, which nothing can make yet: a real answer, with weights no number holds. */
+/** A real answer turned into a workout's proposal, with weights no number holds. */
 export function afterAWorkout(real: Schemas['Proposal']): Schemas['Proposal'] {
   let made = 0;
   const strange = (unit: 'kg' | 'lb' = 'kg') =>
@@ -44,16 +44,33 @@ export function afterAWorkout(real: Schemas['Proposal']): Schemas['Proposal'] {
     workout_id: '1',
     effect: {
       verdicts: [
-        { track: 'overhead_press', outcome: 'complete_missed', held: null, explanation: null },
-        { track: 'squat', outcome: null, held: 'partial', explanation: '2 of 3  main sets logged' },
+        {
+          track: 'overhead_press',
+          name: 'Overhead press',
+          outcome: 'complete_missed',
+          held: null,
+          explanation: null,
+        },
+        {
+          track: 'squat',
+          name: 'Squat',
+          outcome: null,
+          held: 'partial',
+          explanation: '2 of 3  main sets logged',
+        },
       ],
       tracks: [
         { track: track.track, before: position(track.after, 1), after: position(track.after, 2) },
       ],
       preferences: null,
       routines: [
-        { ...planned, before: routine(planned.after), after: routine(planned.after) },
-        { ...created, before: null, after: routine(created.after) },
+        {
+          ...planned,
+          before: routine(planned.after),
+          after: routine(planned.after),
+          replaces: true,
+        },
+        { ...created, before: null, after: routine(created.after), replaces: false },
       ],
     },
   };

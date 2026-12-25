@@ -11,8 +11,6 @@ export const en = {
   'accept.firstStep': 'Accept or reject',
   'accept.lost':
     'There was no answer. The proposal was read again, and you see how it stands now. Sending it again is safe.',
-  'accept.lostUnread':
-    'There was no answer, and the proposal could not be read again. It may have been accepted. Sending it again is safe.',
   'accept.notNow': 'Not now',
   'accept.replaces': 'Routines replaced in Hevy: {count} ({names})',
   'accept.secondStep': 'Second step: accept this proposal',
@@ -29,15 +27,21 @@ export const en = {
     'There was no answer. The change was read again, and you see above how it stands now. Trying again is safe.',
   'change.notFound': 'Change not found',
   'change.notFoundHint': 'There is no such change in your account.',
-  'change.tryAgain': 'Try again',
   'change.readAgain': 'Read again',
   'change.triedAgain': 'Tried again, {when}. The routines above show how it stands now.',
+  'change.tryAgain': 'Try again',
+  'change.undoes': 'Undoes: {change}',
+  'change.undone': 'This change was undone. It does not count any more.',
+  'change.undoneBy': 'The undo: {change}',
+  'change.undoneByActor': 'Undone by {actor}, {when}.',
   'change.unfinished': 'Not every routine is in Hevy yet.',
+  'change.unnamed': 'another change',
   'change.unread': 'What became of the routines could not be read, so it is not shown. {reason}',
   'change.writes': 'What happened in Hevy',
   'changes.heading': 'Changes',
   'changes.homeLink': 'Go to the home page',
   'changes.link': '{name}, {when}',
+  'changes.linkUndone': '{name}, {when}, undone',
   'changes.loading': 'Loading changes',
   'changes.more': 'Show older changes',
   'changes.none': 'There are no changes yet.',
@@ -58,10 +62,13 @@ export const en = {
   'failure.hevy_not_connected':
     'Not written. Hevy no longer lets Ninety in. Sign in with Hevy again, then try again.',
   'failure.hevy_refused':
-    'Not written. Hevy refused this routine, and Ninety cannot mend the reason. You can try again, but it may be refused again.',
+    'Not written. Hevy refused this routine, or gave an answer that Ninety cannot read. You can try again.',
   'failure.hevy_routine_limit':
     'Not written. A free Hevy account holds four routines. Remove one in Hevy, then try again.',
   'failure.hevy_unavailable': 'Not written. Hevy did not answer for 24 hours. Try again.',
+  'failure.not_written_by_ninety':
+    'Not written. Ninety did not send it: Hevy has no single built-in exercise for one of the lifts, or a routine or folder there is in a state Ninety will not touch.',
+  'failure.taken_over': 'Not written by this change. A newer change writes this routine now.',
   'health.heading': 'API status',
   'health.loading': 'Checking the API',
   'health.privacyLink': 'Privacy',
@@ -97,9 +104,11 @@ export const en = {
   'home.signOutEverywhereConfirm': 'End every session, AI assistants included',
   'home.signOutEverywhereFailed':
     'Signing out everywhere did not work, and you are still signed in. {reason}',
+  'home.signOutEverywhereStep': 'Second step: sign out everywhere',
   'home.signOutEverywhereUnknown':
     'Signing out everywhere may not have worked, and Ninety could not check. {reason}',
-  'home.signOutEverywhereStep': 'Second step: sign out everywhere',
+  'home.signOutIgnored':
+    'That press came right after another one, so it did nothing. Press again to sign out.',
   'home.staySignedIn': 'Stay signed in',
   'list.tryAgain': 'Try again',
   'notFound.body': 'The address may be mistyped, or the page may have moved.',
@@ -166,6 +175,7 @@ export const en = {
   'preview.weight.tested_1rm': 'One-rep max ({unit})',
   'program.531': '5/3/1',
   'proposal.decided': 'Decided on {when}.',
+  'proposal.demo': 'The program in this proposal is a demo, made from sample numbers.',
   'proposal.homeLink': 'Go to the home page',
   'proposal.keep': 'Keep the proposal',
   'proposal.listLink': 'All proposals',
@@ -177,7 +187,7 @@ export const en = {
   'proposal.rejectConfirm': 'Reject for good',
   'proposal.rejectStep': 'Second step: reject this proposal',
   'proposal.replaces':
-    "Accepting replaces the whole routine in Hevy: what you changed there in its title, exercises, sets and pinned notes comes back only by undoing. Rest times, supersets and the routine's own notes may be lost for good.",
+    "As far as Ninety knows, Hevy holds a routine that accepting replaces. It is replaced whole: what you changed there in its title, exercises, sets and pinned notes comes back only by undoing. Rest times, supersets and the routine's own notes may be lost for good. If you deleted it in Hevy, it is created again.",
   'proposalKind.count_anyway': 'Count a workout by hand',
   'proposalKind.preferences': 'New settings',
   'proposalKind.program': 'New program',
@@ -202,6 +212,7 @@ export const en = {
   'proposals.homeLink': 'Go to the home page',
   'proposals.kindOfLifts': '{kind}, {lifts}',
   'proposals.link': '{name}: {status}, {when}',
+  'proposals.linkDemo': '{name}: {status}, {when}, demo program',
   'proposals.loading': 'Loading proposals',
   'proposals.more': 'Show older proposals',
   'proposals.none': 'There are no proposals yet.',
@@ -224,6 +235,7 @@ export const en = {
     'Enter your numbers, then read the whole proposal. Nothing is written into Hevy before you accept it.',
   'setUp.preparing': 'Preparing your proposal. This takes a moment.',
   'setUp.submit': 'Prepare the proposal',
+  'setUp.waitingLink': 'Decide on the proposal that waits',
   'signIn.continue': 'Continue with Hevy',
   'signIn.heading': 'Sign in to Ninety',
   'signIn.intro':
@@ -243,12 +255,27 @@ export const en = {
   'supplemental.fsl': 'First Set Last',
   'supplemental.fsl_amrap': 'First Set Last with an AMRAP set',
   'supplemental.none': 'none',
-  'track.bench_press': 'Bench press',
-  'track.deadlift': 'Deadlift',
-  'track.overhead_press': 'Overhead press',
-  'track.squat': 'Squat',
   'twoSteps.ready': 'Ready to press.',
   'twoSteps.wait': 'Ready in a moment.',
+  'undo.confirm': 'Undo it and write into Hevy',
+  'undo.confirmNoWrite': 'Undo it now',
+  'undo.edits': 'Whatever you changed in these routines in Hevy since then is replaced.',
+  'undo.keep': 'Keep the change',
+  'undo.lost':
+    'There was no answer. The change was read again, and you see how it stands now. Sending it again is safe.',
+  'undo.notRestored': "Rest times, supersets and the routine's own notes are not restored.",
+  'undo.notTheLast':
+    'Nothing was undone. A newer change was made since, so this one can no longer be undone.',
+  'undo.plans':
+    'Where a routine was written, Hevy holds what it held before the undone change. That can differ from the plan shown here.',
+  'undo.program': 'Undoing puts the program back to where it was before this change.',
+  'undo.routines':
+    'Each routine this change wrote goes back to what it held just before: its title, exercises, sets and pinned notes.',
+  'undo.step': 'Second step: undo this change',
+  'undo.undo': 'Undo this change',
+  'undo.undoing': 'Undoing the change.',
+  'undo.workout': 'The workout behind this change will not count any more.',
+  'undo.writing': 'Undoing the change and writing into Hevy. This can take a minute.',
   'verdict.held': '{lift} stays where it is: {reason}',
   'verdict.moved': '{lift}: week {outcome}',
   'verdict.skipped': '{lift}: this week is skipped, without a workout',
@@ -256,10 +283,13 @@ export const en = {
   'write.created': 'Written into Hevy as a new routine.',
   'write.differed':
     'The routine in Hevy was no longer as Ninety had written it. That version was replaced.',
+  'write.lostUnread':
+    'There was no answer, and nobody could read what became of it. It may have been done. Sending it again is safe.',
   'write.pending':
     'Not in Hevy yet. Ninety is still writing it, and keeps trying for up to 24 hours.',
+  'write.putBack': 'Put back in Hevy as it was before the undone change.',
   'write.replaced': 'Written into Hevy. It replaced the routine that was there.',
-  'write.takenBy': 'A newer change writes this routine now',
+  'write.takenBy': 'Go to the newer change',
   'write.written': 'Written into Hevy.',
 
   // In reading order, so that the page can be reviewed as a text.

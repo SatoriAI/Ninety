@@ -57,7 +57,9 @@ test("a workout's proposal shows its verdicts, both sides, and weights no arithm
 test('a skip is shown as a skip, and says nothing of a workout', async ({ page }) => {
   await signIn(page, 'reads-a-skip');
   const real = await proposeSamples(page);
-  const verdicts = [{ track: 'squat', outcome: 'skipped', held: null, explanation: null }];
+  const verdicts = [
+    { track: 'squat', name: 'Squat', outcome: 'skipped', held: null, explanation: null },
+  ];
   await page.route(`/api/v1/proposals/${real.id}`, (route) =>
     route.fulfill({ json: { ...real, kind: 'skip', effect: { ...real.effect, verdicts } } }),
   );
@@ -84,6 +86,29 @@ test('two proposals of one kind are told apart by their lifts', async ({ page })
     /^New training max, Overhead press: Waiting, /,
     /^New training max, Deadlift: Waiting, /,
   ]);
+});
+
+test('a proposal says when the program is a demo, on its screen and in the list', async ({
+  page,
+}) => {
+  await signIn(page, 'proposes-a-demo');
+  const demo = await proposeSamples(page);
+  expect(demo.demo).toBe(true);
+  await open(page, demo.id);
+  await expect(page.getByText(t('proposal.demo'))).toBeVisible();
+  await page.getByRole('link', { name: t('proposal.listLink') }).tap();
+  await expect(rows(page)).toHaveText([/, demo program$/]);
+  await page.route(`/api/v1/proposals/${demo.id}`, (route) =>
+    route.fulfill({ json: { ...demo, demo: false } }),
+  );
+  await page.route('/api/v1/proposals?**', (route) =>
+    route.fulfill({ json: { items: [{ ...demo, demo: false }], next_cursor: null } }),
+  );
+  await page.reload();
+  await expect(rows(page)).not.toHaveText([/demo/]);
+  await rows(page).tap();
+  await expect(button(page, t('accept.accept'))).toBeVisible();
+  await expect(page.getByText(t('proposal.demo'))).toHaveCount(0);
 });
 
 test('while a rejection is on its way, nothing asks again', async ({ page }) => {

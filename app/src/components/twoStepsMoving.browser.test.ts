@@ -3,7 +3,12 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import type { components } from '@/api/schema';
 import { t } from '@/i18n/t';
 
-import { acceptDirectly, proposeSamples } from '../../browser-tests/asAccount';
+import {
+  acceptDirectly,
+  acceptSkip,
+  proposeSamples,
+  startProgram,
+} from '../../browser-tests/asAccount';
 import { signIn } from '../../browser-tests/signIn';
 import { test } from '../../browser-tests/test';
 
@@ -49,6 +54,18 @@ const ACTIONS = [
     sends: '**/api/v1/sessions',
     open: async () => {},
     done: (page: Page) => expect(page).toHaveURL('/sign-in'),
+  },
+  {
+    what: 'undoing',
+    first: t('undo.undo'),
+    keep: t('undo.keep'),
+    confirm: t('undo.confirm'),
+    sends: '**/api/v1/changes/*/undo',
+    open: async (page: Page) => {
+      await startProgram(page);
+      await page.goto(`/changes/${await acceptSkip(page, 'squat')}`);
+    },
+    done: (page: Page) => expect(page.getByText(/^Undone by you, /)).toBeVisible(),
   },
 ];
 
@@ -309,3 +326,110 @@ test('the keyboard and a click without a pointer do not wait', async ({ page }) 
   await page.keyboard.press('Space');
   await expect.poll(sent).toBe(3);
 });
+
+for (const hand of EACH_HAND) {
+  test(`the second half of a double press by ${hand} does not sign out when the page moves`, async ({
+    page,
+  }) => {
+    await page.clock.install();
+    await signIn(page, `is-moved-over-sign-out-by-${hand}`);
+    const { sent, allow } = await countSent(page, '**/api/v1/session');
+    const signOut = button(page, t('home.signOut'));
+    await expect(signOut).toBeEnabled();
+    await stopClock(page);
+    for (const gap of [0, 130, 350, 490]) {
+      const at = await centre(button(page, t('home.signOutEverywhere')));
+      await HANDS[hand](page, at.x, at.y);
+      // A row that a read adds above moves everything down by as much as the buttons are apart.
+      const whole = signOut.locator('..');
+      await whole.evaluate((element: HTMLElement, y) => {
+        const box = element.getBoundingClientRect();
+        element.style.transform = `translateY(${y - box.y - box.height / 2}px)`;
+        element.style.zIndex = '1';
+      }, at.y);
+      // The box alone does not say what a press would hit.
+      const hit = await page.evaluate(
+        ({ x, y }) => document.elementFromPoint(x, y)?.closest('button')?.textContent,
+        at,
+      );
+      expect(hit).toBe(t('home.signOut'));
+      await page.clock.runFor(gap);
+      await HANDS[hand](page, at.x, at.y);
+      await page.waitForTimeout(150);
+      expect(sent(), `${gap} ms`).toBe(0);
+      await expect(page.getByText(t('home.signOutIgnored'))).toBeVisible();
+      await whole.evaluate((element: HTMLElement) => {
+        element.style.transform = '';
+        element.style.zIndex = '';
+      });
+      await button(page, t('home.staySignedIn')).evaluate((element: HTMLElement) =>
+        element.click(),
+      );
+      await page.clock.runFor(1_000);
+    }
+    await page.clock.resume();
+    allow();
+    await signOut.tap();
+    await expect(page).toHaveURL('/sign-in');
+  });
+}
+
+test('a double press on the way to the home page does not sign out there', async ({ page }) => {
+  await page.clock.install();
+  await signIn(page, 'arrives-in-a-hurry');
+  // Opened anew, so that the home page is not there when its link is pressed.
+  await page.goto('/proposals');
+  const link = page.getByRole('link', { name: t('proposals.homeLink') });
+  await expect(link).toBeVisible();
+  await stopClock(page);
+  await link.tap();
+  const signOut = button(page, t('home.signOut'));
+  // Reading the home page takes as long as it takes, but for the page it is 400 ms at most.
+  for (let step = 0; step < 40 && !(await signOut.isVisible()); step += 1) {
+    await page.waitForTimeout(100);
+    await page.clock.runFor(10);
+  }
+  await expect(signOut).toBeVisible();
+  const { x, y } = await centre(signOut);
+  await page.mouse.click(x, y);
+  await expect(page.getByText(t('home.signOutIgnored'))).toBeVisible();
+  await page.clock.resume();
+  await expect(page).toHaveURL('/');
+  await expect(signOut).toBeVisible();
+});
+
+test('early presses on "Sign out" do not keep it waiting', async ({ page }) => {
+  await page.clock.install();
+  await signIn(page, 'taps-after-a-scroll');
+  const { sent } = await countSent(page, '**/api/v1/session');
+  const signOut = button(page, t('home.signOut'));
+  await expect(signOut).toBeEnabled();
+  await stopClock(page);
+  const at = await centre(signOut);
+  // The touch that scrolls begins somewhere else on the page.
+  await page.touchscreen.tap(5, 5);
+  for (const gap of [200, 200]) {
+    await page.clock.runFor(gap);
+    await page.touchscreen.tap(at.x, at.y);
+    await expect(page.getByText(t('home.signOutIgnored'))).toBeVisible();
+    expect(sent()).toBe(0);
+  }
+  await page.clock.runFor(200);
+  await page.touchscreen.tap(at.x, at.y);
+  await expect.poll(sent).toBe(1);
+});
+
+test('of many taps in a row on "Sign out", the first one signs out', async ({ page }) => {
+  await signIn(page, 'taps-many-times');
+  const { sent } = await countSent(page, '**/api/v1/session');
+  await expect(button(page, t('home.signOut'))).toBeEnabled();
+  const { x, y } = await centre(button(page, t('home.signOut')));
+  await page.touchscreen.tap(x, y);
+  await expect.poll(sent).toBe(1);
+  await expect(page.getByText(t('home.signOutIgnored'))).toHaveCount(0);
+});
+
+/** From here on, time passes only when the test says so. */
+async function stopClock(page: Page) {
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1_000));
+}

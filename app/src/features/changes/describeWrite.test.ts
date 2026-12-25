@@ -23,7 +23,7 @@ function changeWith(...routines: Write[]): Schemas['Change'] {
     verdicts: [],
     tracks: [],
     preferences: null,
-    routines: [{ session: 'squat', name: 'Squat', before: null, after: plan }],
+    routines: [{ session: 'squat', name: 'Squat', before: null, after: plan, replaces: false }],
   };
   return {
     id: '7',
@@ -78,12 +78,17 @@ test.each<[Partial<Write>, string[]]>([
 });
 
 test('every reason for a failure has a sentence of its own', () => {
-  const reasons = ['hevy_routine_limit', 'hevy_not_connected', 'hevy_refused', 'hevy_unavailable'];
-  const said = (reasons as Schemas['RoutineFailure'][]).map((failure) =>
-    sentencesFor({ hevy: 'failed', failure })?.join(' '),
-  );
-  expect(new Set(said).size).toBe(4);
-  for (const sentence of said) expect(sentence).toMatch(/^Not written\. .+\.$/);
+  const reasons: Schemas['RoutineFailure'][] = [
+    'hevy_routine_limit',
+    'hevy_not_connected',
+    'hevy_refused',
+    'hevy_unavailable',
+    'not_written_by_ninety',
+    'taken_over',
+  ];
+  const said = reasons.map((failure) => sentencesFor({ hevy: 'failed', failure })?.join(' '));
+  expect(new Set(said).size).toBe(6);
+  for (const sentence of said) expect(sentence).toMatch(/^Not written.*\. .+\.$/);
 });
 
 test('a reason or a state nobody knows yet is printed as it came', () => {
@@ -100,13 +105,23 @@ test('a routine is owed until it is written or a newer change writes it', () => 
     { name: 'Squat', owed: true, takenBy: null },
   ]);
   expect(describeRoutines(pending, programOwedBy('8'))).toMatchObject([
-    { owed: false, takenBy: '8' },
+    { owed: false, takenBy: '8', sentences: [en['failure.taken_over']] },
   ]);
   expect(describeRoutines(written, programOwedBy('8'))).toMatchObject([
     { owed: false, takenBy: null },
   ]);
   // Not known is not taken: trying again is always safe.
   expect(describeRoutines(pending, undefined)).toMatchObject([{ owed: true }]);
+});
+
+test('a routine that was taken over is not owed, also when nobody says by which change', () => {
+  const taken = changeWith({ ...PENDING, hevy: 'failed', failure: 'taken_over' });
+  expect(describeRoutines(taken, undefined)).toMatchObject([{ owed: false, takenBy: null }]);
+});
+
+test('an undo puts a routine back, and a change replaces it', () => {
+  const undo = { ...changeWith({ ...PENDING, hevy: 'written', created: false }), undoes: '6' };
+  expect(describeRoutines(undo, null)[0]?.sentences).toEqual([en['write.putBack']]);
 });
 
 test('only a pending routine that is still owed is waited for', () => {
