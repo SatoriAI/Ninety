@@ -1,4 +1,9 @@
-import { useMutation, useMutationState, useQueryClient } from '@tanstack/react-query';
+import {
+  useMutation,
+  useMutationState,
+  useQueryClient,
+  type MutationState,
+} from '@tanstack/react-query';
 
 import { api } from '@/api/client';
 import { ApiError, hasCode } from '@/api/errors';
@@ -7,11 +12,14 @@ import type { components } from '@/api/schema';
 import { unwrap } from '@/api/unwrap';
 
 type Schemas = components['schemas'];
+type Answer = { proposal: Schemas['Proposal']; at: number };
 
 /** Accepting was sent, and nobody heard what became of it. */
 export class LostAnswerError extends Error {
   /** Whether the proposal was read again since, so that the screen shows how it stands. */
   readonly readAgain: boolean;
+  /** When the answer was given up. */
+  readonly at = Date.now();
 
   constructor(cause: unknown, readAgain: boolean) {
     super('Nobody knows what became of accepting', { cause });
@@ -48,13 +56,13 @@ export function useAccept(id: string) {
   const { mutate } = useMutation({
     mutationKey,
     /** `seen` is the effect the person has read; null finishes a change that stands already. */
-    mutationFn: async (seen: Schemas['Effect'] | null) => {
-      if (seen === null) return send();
+    mutationFn: async (seen: Schemas['Effect'] | null): Promise<Answer> => {
+      if (seen === null) return { proposal: await send(), at: Date.now() };
       const proposal = await readAgain();
       const isAsSeen = proposal.status === 'pending' && isSameEffect(proposal.effect, seen);
-      return isAsSeen ? send() : proposal;
+      return { proposal: isAsSeen ? await send() : proposal, at: Date.now() };
     },
-    onSuccess: (proposal) => client.setQueryData(keys.proposal(id), proposal),
+    onSuccess: ({ proposal }) => client.setQueryData(keys.proposal(id), proposal),
     // It moves the program, and other proposals are calculated again under the same ID.
     onSettled: () => {
       for (const queryKey of [keys.proposals, keys.changes, keys.program])
@@ -62,14 +70,20 @@ export function useAccept(id: string) {
     },
   });
   const filters = { mutationKey };
-  const last = useMutationState({ filters, select: ({ state }) => state }).at(-1);
-  const hasFinished = last?.status === 'success' && last.variables === null;
+  const last = useMutationState({
+    filters,
+    select: ({ state }) => state as MutationState<Answer, Error, Schemas['Effect'] | null>,
+  }).at(-1);
+  const isRetry = last?.variables === null;
   return {
-    accept: mutate,
+    accept: (seen: Schemas['Effect'] | null) => {
+      // Asked of the cache, because a second press can come before the button is drawn disabled.
+      if (client.isMutating(filters) === 0) mutate(seen);
+    },
     isPending: last?.status === 'pending',
     error: last?.error ?? null,
     /** When a change was last tried again, once the API has answered. */
-    triedAt: hasFinished ? new Date(last.submittedAt).toISOString() : null,
+    tried: isRetry && last?.data ? last.data.at : null,
   };
 }
 

@@ -150,9 +150,9 @@ test('from the keyboard the focus follows the steps, and a held key accepts noth
   for (let repeated = 0; repeated < 5; repeated += 1) await page.keyboard.down('Enter');
   await page.keyboard.up('Enter');
   await expect(step('accept.secondStep')).toBeFocused();
+  // The one that goes back comes first, and the one that acts last.
   await page.keyboard.press('Tab');
-  await expect(button(page, 'accept.confirm')).toBeFocused();
-  await page.keyboard.press('Tab');
+  await expect(button(page, 'accept.notNow')).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(step('accept.firstStep')).toBeFocused();
   expect(sent).toEqual([]);
@@ -162,7 +162,10 @@ test('from the keyboard the focus follows the steps, and a held key accepts noth
   await page.keyboard.press('Shift+Tab');
   await button(page, 'proposal.keep').tap();
   await button(page, 'accept.accept').tap();
-  await page.keyboard.press('Tab');
+  for (const key of ['accept.notNow', 'proposal.reject', 'accept.confirm'] as const) {
+    await page.keyboard.press('Tab');
+    await expect(button(page, key)).toBeFocused();
+  }
   await page.keyboard.press('Enter');
   await expect(state(page, 'applied')).toBeVisible();
   expect(sent).toHaveLength(1);
@@ -197,11 +200,151 @@ test('trying again without success says that it was tried, once it is known', as
   });
   await button(page, 'change.tryAgain').tap();
   await (await accepted).finished();
-  await expect(button(page, 'change.tryAgain')).toBeEnabled();
+  // Until the change is read, the old rows are not shown as what the try has done.
+  await expect(page.getByText(t('change.loading'))).toBeVisible();
   await expect(page.getByText(/^Tried again/)).toHaveCount(0);
+  await expect(page.getByRole('article', { name: 'Squat', exact: true })).toHaveCount(0);
   release();
   await expect(page.getByText(/^Tried again, .*20\d\d/)).toBeVisible();
   await expect(written(page, 'Squat')).toContainText(t('failure.hevy_routine_limit'));
+});
+
+for (const [how, fail, reason, mend] of [
+  [
+    'a lost connection',
+    (page: Page, path: string) => page.route(path, (route) => route.abort()),
+    t('error.unreachable'),
+    (page: Page, path: string) => page.unroute(path),
+  ],
+  [
+    'a 429',
+    (page: Page, path: string) =>
+      page.route(path, (route) =>
+        route.fulfill({
+          status: 429,
+          json: { detail: 'Too many requests.', codes: ['rate_limited'], fields: {} },
+        }),
+      ),
+    'Too many requests.',
+    (page: Page, path: string) => page.unroute(path),
+  ],
+  [
+    'a browser that is offline',
+    (page: Page, path: string) =>
+      // Offline once the try is answered, so the read does not even start.
+      page.route(path, async (route) => {
+        await page.context().setOffline(true);
+        await route.abort();
+      }),
+    t('error.unreachable'),
+    async (page: Page, path: string) => {
+      await page.unroute(path);
+      await page.context().setOffline(false);
+    },
+  ],
+] as const) {
+  test(`a try whose change cannot be read after it, by ${how}, claims nothing`, async ({
+    page,
+  }) => {
+    await signIn(page, `cannot-read-after-${how.replaceAll(' ', '-')}`);
+    await moveHevy(page, { most_routines: 2 });
+    const { change_id } = await acceptDirectly(page, (await proposeSamples(page)).id);
+    await open(page, `/changes/${change_id}`);
+    await expect(written(page, 'Squat')).toContainText(t('failure.hevy_routine_limit'));
+    await moveHevy(page, {});
+    await fail(page, `/api/v1/changes/${change_id}`);
+    await button(page, 'change.tryAgain').tap();
+    await expect(page.getByRole('alert')).toHaveText(t('change.unread', { reason }));
+    await expect(page.getByText(/^Tried again/)).toHaveCount(0);
+    await expect(page.getByText(t('change.unfinished'))).toHaveCount(0);
+    await expect(written(page, 'Squat')).toHaveCount(0);
+    await mend(page, `/api/v1/changes/${change_id}`);
+    if (await button(page, 'change.readAgain').isVisible())
+      await button(page, 'change.readAgain').tap();
+    await expect(page.getByText(t('change.finished'))).toBeVisible();
+    await expect(written(page, 'Squat')).toContainText(t('write.created'));
+    await expect(page.getByRole('alert')).toHaveCount(0);
+  });
+}
+
+test('a try whose answer is lost says how it stands only once that was read', async ({ page }) => {
+  await signIn(page, 'loses-a-try');
+  await moveHevy(page, { most_routines: 2 });
+  const { change_id } = await acceptDirectly(page, (await proposeSamples(page)).id);
+  await open(page, `/changes/${change_id}`);
+  await page.route(ACCEPT, (route) => route.abort());
+  await page.route(`/api/v1/changes/${change_id}`, (route) => route.abort());
+  await button(page, 'change.tryAgain').tap();
+  const reason = t('error.unreachable');
+  await expect(page.getByRole('alert')).toHaveText(t('change.unread', { reason }));
+  await page.unroute(`/api/v1/changes/${change_id}`);
+  await button(page, 'change.readAgain').tap();
+  await expect(page.getByRole('alert')).toHaveText(t('change.lost'));
+  await expect(written(page, 'Squat')).toContainText(t('failure.hevy_routine_limit'));
+});
+
+test('a try is announced once, however often the change is read again', async ({ page }) => {
+  await signIn(page, 'hears-it-once');
+  await moveHevy(page, { writes: 'silent', spares: 2 });
+  const { change_id } = await acceptDirectly(page, (await proposeSamples(page)).id);
+  await page.clock.install();
+  await open(page, `/changes/${change_id}`);
+  await button(page, 'change.tryAgain').tap();
+  await expect(page.getByText(/^Tried again/)).toBeVisible();
+  await page.evaluate(() => {
+    const watched = [...document.querySelectorAll('[role="status"]')];
+    const changes = new MutationObserver((seen) => {
+      document.body.dataset.announced = String(seen.length);
+    });
+    for (const region of watched)
+      changes.observe(region, { childList: true, characterData: true, subtree: true });
+  });
+  let reads = 0;
+  page.on('request', (request) => {
+    if (request.url().endsWith(`/changes/${change_id}`)) reads += 1;
+  });
+  for (const read of [1, 2, 3]) {
+    await page.clock.runFor(16_000);
+    await expect.poll(() => reads).toBe(read);
+  }
+  await expect(page.getByText(/^Tried again/)).toBeVisible();
+  expect(await page.evaluate(() => document.body.dataset.announced)).toBeUndefined();
+});
+
+for (const [end, moods] of [
+  ['fails again', { most_routines: 2 }],
+  ['succeeds and the button goes', {}],
+] as const) {
+  test(`from the keyboard, the focus stays with the change when trying again ${end}`, async ({
+    page,
+  }) => {
+    await signIn(page, `tries-by-key-and-${end.replaceAll(' ', '-')}`);
+    await moveHevy(page, { most_routines: 2 });
+    const { change_id } = await acceptDirectly(page, (await proposeSamples(page)).id);
+    await moveHevy(page, moods);
+    await open(page, `/changes/${change_id}`);
+    await button(page, 'change.tryAgain').focus();
+    await page.keyboard.press('Enter');
+    const isDone = end === 'fails again' ? /^Tried again/ : t('change.finished');
+    await expect(page.getByText(isDone)).toBeVisible();
+    await expect(page.getByRole('group', { name: t('change.writes') })).toBeFocused();
+  });
+}
+
+test('two presses before the button is drawn disabled send one request', async ({ page }) => {
+  await signIn(page, 'presses-twice-at-once');
+  await moveHevy(page, { most_routines: 2 });
+  const { change_id } = await acceptDirectly(page, (await proposeSamples(page)).id);
+  await open(page, `/changes/${change_id}`);
+  const { sent, release } = await holdAccept(page);
+  await button(page, 'change.tryAgain').evaluate((element: HTMLElement) => {
+    element.click();
+    element.click();
+  });
+  await expect(page.getByText(t('accept.writing'))).toBeVisible();
+  release();
+  await expect(page.getByText(/^Tried again/)).toBeVisible();
+  expect(sent).toHaveLength(1);
 });
 
 test('accepting takes two steps', async ({ page }) => {

@@ -25,11 +25,15 @@ export const en = {
   'change.homeLink': 'Go to the home page',
   'change.listLink': 'All changes',
   'change.loading': 'Loading the change',
+  'change.lost':
+    'There was no answer. The change was read again, and you see above how it stands now. Trying again is safe.',
   'change.notFound': 'Change not found',
   'change.notFoundHint': 'There is no such change in your account.',
   'change.tryAgain': 'Try again',
+  'change.readAgain': 'Read again',
   'change.triedAgain': 'Tried again, {when}. The routines above show how it stands now.',
   'change.unfinished': 'Not every routine is in Hevy yet.',
+  'change.unread': 'What became of the routines could not be read, so it is not shown. {reason}',
   'change.writes': 'What happened in Hevy',
   'changes.heading': 'Changes',
   'changes.homeLink': 'Go to the home page',
@@ -95,6 +99,7 @@ export const en = {
     'Signing out everywhere did not work, and you are still signed in. {reason}',
   'home.signOutEverywhereUnknown':
     'Signing out everywhere may not have worked, and Ninety could not check. {reason}',
+  'home.signOutEverywhereStep': 'Second step: sign out everywhere',
   'home.staySignedIn': 'Stay signed in',
   'list.tryAgain': 'Try again',
   'notFound.body': 'The address may be mistyped, or the page may have moved.',

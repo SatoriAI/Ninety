@@ -1,6 +1,13 @@
 import { Link, type Href } from 'expo-router';
 import type { ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type GestureResponderEvent,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { bodyLineHeight, colors, controlHeight, fontSizes, spacing } from './tokens';
@@ -70,14 +77,20 @@ export function ErrorNote({ children }: WithChildren) {
   );
 }
 
-type ButtonProps = { children: string; disabled?: boolean; onPress: () => void };
+type ButtonProps = {
+  children: string;
+  disabled?: boolean;
+  onPress: (event: GestureResponderEvent) => void;
+  onPressIn?: () => void;
+};
 
-export function Button({ children, disabled = false, onPress }: ButtonProps) {
+export function Button({ children, disabled = false, onPress, onPressIn }: ButtonProps) {
   return (
     <Pressable
       role="button"
       disabled={disabled}
       onPress={onPress}
+      onPressIn={onPressIn}
       style={[styles.button, disabled && styles.buttonDisabled]}
     >
       <Text style={[styles.body, styles.buttonText]}>{children}</Text>

@@ -1,0 +1,118 @@
+import { expect, type Page } from '@playwright/test';
+
+import { t } from '@/i18n/t';
+
+import { proposeSamples } from '../../browser-tests/asAccount';
+import { expectApart, GESTURES } from '../../browser-tests/gestures';
+import { signIn } from '../../browser-tests/signIn';
+import { test } from '../../browser-tests/test';
+
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+
+/** Every action of the app that takes two steps. A new one belongs here. */
+const ACTIONS = [
+  {
+    what: 'accepting',
+    first: t('accept.accept'),
+    keep: t('accept.notNow'),
+    confirm: t('accept.confirm'),
+    sends: /\/api\/v1\/proposals\/\d+\/accept$/,
+    open: openProposal,
+    done: (page: Page) => expect(page.getByText(t('proposalState.applied'))).toBeVisible(),
+  },
+  {
+    what: 'rejecting',
+    first: t('proposal.reject'),
+    keep: t('proposal.keep'),
+    confirm: t('proposal.rejectConfirm'),
+    sends: /\/api\/v1\/proposals\/\d+\/reject$/,
+    open: openProposal,
+    done: (page: Page) => expect(page.getByText(t('proposalState.rejected'))).toBeVisible(),
+  },
+  {
+    what: 'signing out everywhere',
+    first: t('home.signOutEverywhere'),
+    keep: t('home.staySignedIn'),
+    confirm: t('home.signOutEverywhereConfirm'),
+    sends: /\/api\/v1\/sessions$/,
+    open: async () => {},
+    done: (page: Page) => expect(page).toHaveURL('/sign-in'),
+  },
+];
+
+async function openProposal(page: Page) {
+  const { id } = await proposeSamples(page);
+  await page.goto(`/proposals/${id}`);
+}
+
+for (const { what, first, keep, confirm, sends, open, done } of ACTIONS) {
+  const start = async (page: Page, user: string) => {
+    const sent: string[] = [];
+    page.on('request', (request) => {
+      if (sends.test(request.url())) sent.push(request.method());
+    });
+    await signIn(page, `${what} ${user}`.replaceAll(' ', '-'));
+    await open(page);
+    await expect(button(page, first)).toBeEnabled();
+    return sent;
+  };
+
+  for (const [gesture, press] of GESTURES) {
+    test(`${what}: ${gesture} on the first step sends nothing`, async ({ page }) => {
+      const sent = await start(page, gesture);
+      await press(page, button(page, first));
+      // Longer than any request takes to leave.
+      await page.waitForTimeout(500);
+      expect(sent).toEqual([]);
+      // Whatever step the gesture ended at, a person can still go on on purpose.
+      if (await button(page, first).isVisible()) await button(page, first).tap();
+      await button(page, confirm).tap();
+      await done(page);
+      expect(sent).toHaveLength(1);
+    });
+  }
+
+  test(`${what}: the button that acts stands where no button was`, async ({ page }) => {
+    await start(page, 'is measured');
+    await expectApart(page, button(page, first), button(page, keep), button(page, confirm));
+  });
+
+  test(`${what}: a click that did not begin on the button does nothing, a screen reader's does`, async ({
+    page,
+  }) => {
+    const sent = await start(page, 'is clicked');
+    await button(page, first).tap();
+    const click = (detail: number) => button(page, confirm).dispatchEvent('click', { detail });
+    await click(1);
+    await page.waitForTimeout(300);
+    expect(sent).toEqual([]);
+    await click(0);
+    await done(page);
+    expect(sent).toHaveLength(1);
+  });
+
+  test(`${what}: from the keyboard, a held key sends nothing and the focus stays with the steps`, async ({
+    page,
+  }) => {
+    const sent = await start(page, 'is typed');
+    let isHeldBack = true;
+    await page.route(sends, (route) => (isHeldBack ? route.abort() : route.continue()));
+    const steps = page.getByRole('group').filter({ has: page.getByRole('button') });
+    const group = steps.filter({ has: button(page, first).or(button(page, confirm)) }).last();
+    await button(page, first).focus();
+    for (let repeated = 0; repeated < 5; repeated += 1) await page.keyboard.down('Enter');
+    await page.keyboard.up('Enter');
+    await expect(group).toBeFocused();
+    await page.keyboard.press('Tab');
+    expect(sent).toEqual([]);
+    await button(page, confirm).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('alert')).toBeVisible();
+    // Disabled while it waited, the button could not hold the focus.
+    await expect(group).toBeFocused();
+    isHeldBack = false;
+    await button(page, confirm).focus();
+    await page.keyboard.press('Space');
+    await done(page);
+  });
+}

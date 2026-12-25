@@ -1,13 +1,15 @@
-import { useIsFetching, useQuery } from '@tanstack/react-query';
-import { View } from 'react-native';
+import { useQuery } from '@tanstack/react-query';
+import { useRef, type ComponentRef } from 'react';
+import { StyleSheet, View } from 'react-native';
 
-import { errText } from '@/api/errors';
-import { changeQuery, keys, programQuery } from '@/api/queries';
+import { errText, UnreachableError } from '@/api/errors';
+import { changeQuery, programQuery } from '@/api/queries';
 import type { components } from '@/api/schema';
+import { spacing } from '@/components/tokens';
 import { Body, Button, ErrorNote, SectionHeading, TextLink } from '@/components/ui';
 import { Card, Cards } from '@/features/preview/RoutineCards';
 import { AcceptFailure } from '@/features/proposals/AcceptFailure';
-import { useAccept } from '@/features/proposals/useAccept';
+import { LostAnswerError, useAccept } from '@/features/proposals/useAccept';
 import { ContinueWithHevy } from '@/features/sign-in/ContinueWithHevy';
 import { LOCALE, t } from '@/i18n/t';
 import { formatMoment } from '@/lib/formatDate';
@@ -22,33 +24,75 @@ const READ_AGAIN_MS = 15_000;
 
 /** What became of each routine of a change in Hevy. */
 export function ChangeWrites({ id }: { id: string }) {
+  const section = useRef<ComponentRef<typeof View>>(null);
   const program = useQuery(programQuery()).data;
-  const view = gate(
-    useQuery({
-      ...changeQuery(id),
-      refetchInterval: ({ state }) => isWaitingForHevy(state.data, program) && READ_AGAIN_MS,
-    }),
+  const query = useQuery({
+    ...changeQuery(id),
+    refetchInterval: ({ state }) => isWaitingForHevy(state.data, program) && READ_AGAIN_MS,
+  });
+  // A read that failed, or that waits for a connection, leaves an old answer behind. Elsewhere that
+  // is kept on the screen. Here it would say what Hevy holds, and nobody knows that any more.
+  const isOutdated = query.data && (query.isRefetchError || query.isPaused);
+  const view = gate(isOutdated ? { ...query, data: undefined } : query);
+  if (query.data?.routines.length === 0) return null;
+  return (
+    // It stays through every state, so the focus can wait here while the buttons cannot hold it.
+    <View
+      ref={section}
+      role="group"
+      aria-label={t('change.writes')}
+      tabIndex={-1}
+      style={styles.section}
+    >
+      <SectionHeading>{t('change.writes')}</SectionHeading>
+      {view.state === 'loading' && <Body>{t('change.loading')}</Body>}
+      {view.state === 'error' && (
+        <>
+          <ErrorNote>
+            {t('change.unread', { reason: errText(view.error ?? new UnreachableError(null), t) })}
+          </ErrorNote>
+          <Button
+            disabled={query.fetchStatus === 'fetching'}
+            onPress={() => {
+              section.current?.focus();
+              void query.refetch();
+            }}
+          >
+            {t('change.readAgain')}
+          </Button>
+        </>
+      )}
+      {view.state === 'content' && (
+        <Writes
+          change={view.data}
+          program={program}
+          readAt={query.dataUpdatedAt}
+          onTry={() => section.current?.focus()}
+        />
+      )}
+    </View>
   );
-  switch (view.state) {
-    case 'loading':
-      return <Body>{t('change.loading')}</Body>;
-    case 'error':
-      return <ErrorNote>{errText(view.error, t)}</ErrorNote>;
-    case 'content':
-      return <Writes change={view.data} program={program} />;
-  }
 }
 
-type WritesProps = { change: Schemas['Change']; program: Schemas['Program'] | null | undefined };
+type WritesProps = {
+  change: Schemas['Change'];
+  program: Schemas['Program'] | null | undefined;
+  /** When `change` was read. */
+  readAt: number;
+  onTry: () => void;
+};
 
-function Writes({ change, program }: WritesProps) {
+/** Trying again accepts the same proposal again, which writes only what Hevy does not hold. */
+function Writes({ change, program, readAt, onTry }: WritesProps) {
   const routines = describeRoutines(change, program);
   const owed = routines.some((routine) => routine.owed);
+  const { accept, isPending, error, tried } = useAccept(change.proposal_id ?? '');
+  // What a try has done is known only from a read that came after it.
+  const settledAt = error instanceof LostAnswerError ? error.at : tried;
+  if (settledAt !== null && readAt < settledAt) return <Body>{t('change.loading')}</Body>;
   const isSignedOutOfHevy = change.routines.some(({ failure }) => failure === 'hevy_not_connected');
-  if (routines.length === 0) return null;
   return (
     <>
-      <SectionHeading>{t('change.writes')}</SectionHeading>
       <View role="status">
         <Body>{t(owed ? 'change.unfinished' : 'change.finished')}</Body>
       </View>
@@ -67,28 +111,36 @@ function Writes({ change, program }: WritesProps) {
         ))}
       </Cards>
       {owed && isSignedOutOfHevy && <ContinueWithHevy />}
-      {owed && change.proposal_id && <TryAgain proposalId={change.proposal_id} />}
+      {owed && change.proposal_id && (
+        <>
+          <Button
+            disabled={isPending}
+            onPress={() => {
+              onTry();
+              accept(null);
+            }}
+          >
+            {t('change.tryAgain')}
+          </Button>
+          <View role="status">
+            {isPending && <Body>{t('accept.writing')}</Body>}
+            {tried !== null && (
+              <Body>
+                {t('change.triedAgain', {
+                  when: formatMoment(new Date(tried).toISOString(), LOCALE),
+                })}
+              </Body>
+            )}
+          </View>
+          {error instanceof LostAnswerError && <ErrorNote>{t('change.lost')}</ErrorNote>}
+          {error && !(error instanceof LostAnswerError) && <AcceptFailure error={error} />}
+        </>
+      )}
     </>
   );
 }
 
-/** Accepting the same proposal again writes only what Hevy does not hold. */
-function TryAgain({ proposalId }: { proposalId: string }) {
-  const { accept, isPending, error, triedAt } = useAccept(proposalId);
-  // Until the change is read again, nobody knows here what the try has done.
-  const isReading = useIsFetching({ queryKey: keys.changes }) > 0;
-  return (
-    <>
-      <Button disabled={isPending} onPress={() => accept(null)}>
-        {t('change.tryAgain')}
-      </Button>
-      <View role="status">
-        {isPending && <Body>{t('accept.writing')}</Body>}
-        {triedAt && !isReading && (
-          <Body>{t('change.triedAgain', { when: formatMoment(triedAt, LOCALE) })}</Body>
-        )}
-      </View>
-      {error && !isPending && <AcceptFailure error={error} />}
-    </>
-  );
-}
+const styles = StyleSheet.create({
+  // The ring belongs to the controls in it.
+  section: { gap: spacing.row, outlineStyle: 'solid', outlineWidth: 0 },
+});
