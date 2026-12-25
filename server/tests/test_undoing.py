@@ -62,8 +62,8 @@ from server.tests.test_accepting import (
     recorded,
 )
 from server.tests.test_hevy_routines import USERS_ROUTINE, Died
-from server.tests.test_workouts_and_changes import in_hevy, trained
-from server.tests.workouts import deliver, drain_for, record
+from server.tests.test_workouts_and_changes import done_as_planned, trained
+from server.tests.workouts import announce, deliver, drain_for, record
 
 HOUR = timedelta(hours=1)
 REFUSED = HevyError("Hevy refused a write with 400")
@@ -171,16 +171,16 @@ HEAVIER = NewTrainingMax(SQUAT, Weight(150, Unit.KG))
     ],
     ids=["skip", "training max", "preferences", "unit", "program", "workout", "by hand"],
 )
-def test_an_undo_puts_back_the_program_and_what_the_user_had_in_hevy(
+def test_an_undo_puts_back_the_program_and_what_the_user_had_done_as_planned(
     world: UndoWorld, asked: Any, planned: list[str]
 ) -> None:
     for title in list(world.ours()):
         world.change_routine(title, made_their_own)
     if isinstance(asked, str):
         world.now += HOUR
-        done = in_hevy(world, SQUAT, "My squat", world.now - MINUTE)
+        done = done_as_planned(world, SQUAT, "My squat", world.now - MINUTE)
         if asked != "a workout":
-            done = in_hevy(world, SQUAT, "My squat", world.now - MINUTE, sets="20x5")
+            done = done_as_planned(world, SQUAT, "My squat", world.now - MINUTE, sets="20x5")
         workout = deliver(world.gate.account, done, world.now)
         asked = CountAnyway(workout.id, SQUAT, Outcome.COMPLETE, done.start_time)
         if workout.status == "proposed":
@@ -511,6 +511,26 @@ def test_proposals_for_the_undone_lift_end_and_the_others_go_on(world: UndoWorld
     assert [track.week for track in world.state().tracks] == [2, 1, 2, 1]
 
 
+def test_the_workouts_that_wait_are_judged_before_the_undo(world: UndoWorld) -> None:
+    change = world.made(Skip(SQUAT))
+    world.now += HOUR
+    bench = done_as_planned(world, BENCH, "Bench press", world.now - MINUTE)
+    announce(world.sessions, bench.id)
+    before = world.stored()
+    # Hevy does not have it, so nobody knows what it would have moved.
+    assert world.undo(change) is NotUndone.HEVY_UNAVAILABLE
+    assert world.stored() == before
+    other = done_as_planned(world, DEADLIFT, "Deadlift", world.now - MINUTE)
+    world.hevy.workouts.append(other)
+    announce(world.sessions, other.id)
+    world.undone(change)
+    account = world.gate.account
+    assert record(account, bench.id).status == "failed"
+    assert record(account, other.id).status == "proposed"
+    assert world.accept(world.pending()) is None
+    assert [track.week for track in world.state().tracks] == [1, 2, 1, 1]
+
+
 def recalculated(world: UndoWorld, workout: Workout) -> tuple[str, str | None]:
     views = recalculate_one(world.gate.account, workout.id, world.now)
     assert isinstance(views, list), views
@@ -576,7 +596,9 @@ def test_only_the_workout_whose_change_was_undone_is_excepted(world: UndoWorld) 
     account = world.gate.account
     world.now += HOUR
     _, moved = trained(world, SQUAT, "Squat", world.now - 2 * MINUTE)
-    waiting = deliver(account, in_hevy(world, SQUAT, "Squat", world.now - MINUTE, "x"), world.now)
+    waiting = deliver(
+        account, done_as_planned(world, SQUAT, "Squat", world.now - MINUTE, "x"), world.now
+    )
     assert waiting.held == "awaiting_decision"
     world.accept(moved.id)
     world.undone(world.change(moved.id).id)

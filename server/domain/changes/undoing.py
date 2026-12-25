@@ -24,6 +24,7 @@ from server.domain.programs.reading import read_current_program
 from server.domain.proposals.models import Proposal
 from server.domain.proposals.proposing import mark_stale, written_plans
 from server.domain.settings.switches import read_switches
+from server.domain.workouts.draining import judge_waiting
 from server.domain.workouts.models import Workout
 
 
@@ -45,9 +46,12 @@ def undo(gate: WriteGate, change_id: int, applied_by: Actor, clock: Clock) -> in
         found = look_up(session, account_id, change_id, applied_by, clock())
         if isinstance(found, NotUndone):
             return found
-        waits_for_hevy = found.id == change_id and bool(found.result["plans"])
+        not_made = found.id == change_id
+        waits_for_hevy = not_made and bool(found.result["plans"])
     if waits_for_hevy and (unreachable := cannot_reach_hevy(gate, clock())):
         return NotUndone(unreachable.value)
+    if not_made and (unjudged := judge_waiting(gate.account, clock())):
+        return NotUndone(unjudged.value)
     with sessions.begin() as session:
         found = look_up(session, account_id, change_id, applied_by, clock())
         if isinstance(found, NotUndone):
