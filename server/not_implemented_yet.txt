@@ -2,7 +2,3 @@
 # A task that adds an operation to the contract before serving it adds its line; the task that
 # implements the operation removes it. `make contract-check` fails on a line for an operation
 # the app serves, and on a line the contract does not have.
-look_up_assistant_request
-decide_assistant_request
-list_assistants
-delete_assistant

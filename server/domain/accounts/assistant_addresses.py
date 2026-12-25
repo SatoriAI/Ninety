@@ -10,10 +10,10 @@ from dataclasses import dataclass
 from ipaddress import AddressValueError, IPv4Address, IPv6Address
 from urllib.parse import parse_qsl
 
-MOST_ADDRESS, MOST_HOST = 512, 253
+MOST_ADDRESS, MOST_HOST, MOST_PORT = 512, 253, 65535
 # Visible ASCII without the backslash and without `#`: no fragment, no whitespace, no control.
 ADDRESS = re.compile(
-    r"(?P<scheme>https|http)://(?P<host>[a-z0-9.-]+|\[[0-9a-f:]+\])(?::[0-9]{1,5})?"
+    r"(?P<scheme>https|http)://(?P<host>[a-z0-9.-]+|\[[0-9a-f:]+\])(?::(?P<port>[0-9]{1,5}))?"
     r"(?:/[!-\"$->@-\[\]-~]*)?(?:\?(?P<query>[!-\"$-\[\]-~]*))?"
 )
 LABELS = re.compile(r"[a-z0-9-]+(\.[a-z0-9-]+)*")
@@ -36,7 +36,7 @@ class Address:
 def read_address(address: str, field: str, *, loopback_http: bool = False) -> Address:
     """The parts of an address as a browser sees them too, or `NotStorable`."""
     matched = ADDRESS.fullmatch(address)
-    if matched is None or len(address) > MOST_ADDRESS:
+    if matched is None or len(address) > MOST_ADDRESS or int(matched["port"] or 0) > MOST_PORT:
         raise NotStorable(field)
     host = canonical_host(matched["host"])
     if host is None or len(host) > MOST_HOST:
