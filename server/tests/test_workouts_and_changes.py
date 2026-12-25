@@ -283,6 +283,18 @@ def test_a_request_judges_so_many_and_the_next_the_rest(
     assert hevy.asked == names
 
 
+def test_a_request_judges_ten(world: World, hevy: Watched) -> None:
+    for minute in range(11, 0, -1):
+        at, name = world.now - minute * MINUTE, f"w{minute}"
+        hevy.workouts.append(done_as_planned(world, SQUAT, "Squat", at, name))
+        announce(world.sessions, name)
+    proposal = world.propose(HEAVIER)
+    assert world.accept(proposal) is NotAccepted.HEVY_UNAVAILABLE
+    assert hevy.asked == [f"w{minute}" for minute in range(11, 1, -1)]
+    assert world.accept(proposal) is None
+    assert hevy.asked[10:] == ["w1"]
+
+
 def test_nothing_of_another_account_is_read_or_stands_in_the_way(
     world: World, hevy: Watched
 ) -> None:

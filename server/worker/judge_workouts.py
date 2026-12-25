@@ -1,5 +1,5 @@
 """The worker: `python -m server.worker.judge_workouts`. Turns the workouts Hevy announces into
-proposals until it is told to stop."""
+proposals, and accepts them in automatic mode, until it is told to stop."""
 
 import logging
 import signal
@@ -14,6 +14,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from server.api.app import hevy_door_for, hevy_for
 from server.config.settings import Settings
 from server.domain.accounts.sealing import TokenSealer
+from server.domain.changes.automatic import ninety_accepts
 from server.domain.database import session_factory
 from server.domain.workouts.draining import drain
 
@@ -40,7 +41,8 @@ def main() -> None:
         signal.signal(signal_number, lambda *_: stop.set())
     sealer = TokenSealer(b64decode(settings.token_encryption_key.get_secret_value()))
     door = hevy_door_for(hevy_for(settings), sealer)
-    run(partial(drain, session_factory(settings), door.account), stop)
+    accept_for = partial(ninety_accepts, door.gate, lambda: datetime.now(UTC))
+    run(partial(drain, session_factory(settings), door.account, accept_for), stop)
 
 
 if __name__ == "__main__":

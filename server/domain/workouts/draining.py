@@ -14,7 +14,7 @@ from server.domain.accounts.models import HevyConnection
 from server.domain.hevy_routines.connected import HevyAccount
 from server.domain.proposals.proposing import mark_all_stale
 from server.domain.workouts.asking import NotAnswered
-from server.domain.workouts.judging import judge_workout
+from server.domain.workouts.judging import Accept, judge_workout
 from server.domain.workouts.models import Workout
 from server.domain.workouts.queueing import (
     Claimed,
@@ -39,11 +39,13 @@ MOST_BEFORE_A_CHANGE = 10
 def drain(
     sessions: sessionmaker[Session],
     account_of: Callable[[sessionmaker[Session], int], HevyAccount],
+    accept_for: Callable[[sessionmaker[Session], int], Accept],
     now: datetime,
 ) -> None:
     """Judge what Hevy has announced and what waits to be judged again, as far as it is due.
 
-    `account_of` is the way to read Hevy for an account, and to nothing that writes there. It
+    `account_of` is the way to read Hevy for an account, and `accept_for` all that can come of a
+    workout there: one of the account's proposals is accepted, where the settings let it be. It
     commits by itself, and no transaction is open while Hevy answers."""
     mark_all_stale(sessions, now)
     queue_deliveries(sessions, now)
@@ -54,7 +56,8 @@ def drain(
         by_account.setdefault(one.account_id, []).append(one)
     with ThreadPoolExecutor(ACCOUNTS_AT_ONCE) as pool:
         for account_id, workouts in by_account.items():
-            pool.submit(judge_claimed, account_of(sessions, account_id), workouts, now)
+            account, accept = account_of(sessions, account_id), accept_for(sessions, account_id)
+            pool.submit(judge_claimed, account, workouts, now, accept)
 
 
 def judge_waiting(account: HevyAccount, now: datetime) -> NotAnswered | None:
@@ -69,7 +72,8 @@ def judge_waiting(account: HevyAccount, now: datetime) -> NotAnswered | None:
         claimed = claim_for(session, account_id, now, MOST_BEFORE_A_CHANGE)
     if not claimed:
         return None
-    judge_claimed(account, claimed, now)
+    # Whoever asks is deciding right now, so what these workouts move is left to the user as well.
+    judge_claimed(account, claimed, now, accept=None)
     failed = and_(Workout.id.in_([one.id for one in claimed]), Workout.status == "failed")
     with sessions.begin() as session:
         unjudged = session.scalar(select(waits_for(account_id).exists() | exists().where(failed)))
@@ -81,8 +85,13 @@ def judge_waiting(account: HevyAccount, now: datetime) -> NotAnswered | None:
     return NotAnswered.HEVY_NOT_CONNECTED if lost else NotAnswered.HEVY_UNAVAILABLE
 
 
-def judge_claimed(account: HevyAccount, claimed: Sequence[Claimed], now: datetime) -> None:
-    """Nothing leaves here, or the other accounts would not be judged. What an error of ours leaves
+def judge_claimed(
+    account: HevyAccount, claimed: Sequence[Claimed], now: datetime, accept: Accept | None
+) -> None:
+    """One after the other, each accepted before the next is judged, because accepting moves the
+    program.
+
+    Nothing leaves here, or the other accounts would not be judged. What an error of ours leaves
     behind is claimed again later."""
     try:
         read = read_claimed(account, claimed, now)
@@ -95,8 +104,11 @@ def judge_claimed(account: HevyAccount, claimed: Sequence[Claimed], now: datetim
             with account.sessions.begin() as session:
                 record = session.get(Workout, one.id)
                 # Gone when the account was removed while Hevy answered.
-                if record is not None:
-                    judge_workout(session, record, workout, now)
+                proposal_id = (
+                    None if record is None else judge_workout(session, record, workout, now)
+                )
+            if accept is not None and proposal_id is not None:
+                accept(proposal_id)
         except Exception as error:
             # Its message can quote the workout.
             logger.error("Judging a workout failed: %s", type(error).__name__)
