@@ -152,6 +152,15 @@ test('a simulated workout without an answer is looked for in the list and not se
   await expect(alert(page)).toHaveText(t('simulate.lost'));
   await expect(page.getByRole('link', { name: /^Simulated, / })).toHaveCount(1);
   expect(sent).toHaveLength(1);
+
+  // Sending it again would make another one, so that is never called safe.
+  await page.route('/api/v1/workouts?**', (route) => route.abort());
+  await page.route('/api/v1/workouts', (route) => route.abort());
+  await button(page, 'simulate.act').tap();
+  await expect.poll(() => sent.length).toBe(2);
+  await expect(button(page, 'simulate.act')).toBeEnabled();
+  await expect(alert(page).filter({ hasText: t('simulate.lost') })).toBeVisible();
+  await expect(page.getByText(t('write.lostUnread'))).toHaveCount(0);
 });
 
 test('a held workout is counted by hand, which waits also in automatic mode', async ({ page }) => {
@@ -372,11 +381,6 @@ test('looking at what would happen changes nothing', async ({ page }) => {
   await expect(page.getByText(t('dryRun.moves'))).toBeVisible();
   await expectEffect(page, effect);
   expect(await everything()).toEqual(before);
-
-  // What was looked at says nothing any more once the workout was judged.
-  await button(page, 'recalculate.act').tap();
-  await expect(page.getByText(t('workoutStatus.proposed'))).toBeVisible();
-  await expect(page.getByText(t('dryRun.moves'))).toHaveCount(0);
 });
 
 test('a look at a workout that would be held says why', async ({ page }) => {
@@ -386,6 +390,10 @@ test('a look at a workout that would be held says why', async ({ page }) => {
   await button(page, 'dryRun.act').tap();
   const reason = t('held.off_plan');
   await expect(page.getByText(t('dryRun.holds', { reason }))).toBeVisible();
+  // It says nothing any more once the workout was judged, also with the same result.
+  await button(page, 'recalculate.act').tap();
+  await expect(page.getByText(/^Judged again, /)).toBeVisible();
+  await expect(page.getByText(t('dryRun.holds', { reason }))).toHaveCount(0);
 });
 
 test('a workout judged again with the same result says that it was judged', async ({ page }) => {
