@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 import { errText } from '@/api/errors';
+import { TwoSteps } from '@/components/TwoSteps';
 import { Button, ErrorNote } from '@/components/ui';
 import { t } from '@/i18n/t';
 
@@ -9,21 +10,29 @@ import { NotCheckedError, useSignOut, useSignOutEverywhere } from './useSignOut'
 export function SignOut() {
   const here = useSignOut();
   const everywhere = useSignOutEverywhere();
-  const [armed, setArmed] = useState(false);
+  const [armed, setArmed] = useState<'everywhere' | null>(null);
   const busy = here.isPending || everywhere.isPending;
   return (
     <>
       <Button disabled={busy} onPress={() => here.mutate()}>
         {t('home.signOut')}
       </Button>
-      <Button disabled={busy} onPress={() => (armed ? everywhere.mutate() : setArmed(true))}>
-        {t(armed ? 'home.signOutEverywhereConfirm' : 'home.signOutEverywhere')}
-      </Button>
-      {armed && (
-        <Button disabled={busy} onPress={() => setArmed(false)}>
-          {t('home.staySignedIn')}
-        </Button>
-      )}
+      <TwoSteps
+        label={t('home.signOutEverywhere')}
+        actions={[
+          {
+            name: 'everywhere',
+            first: t('home.signOutEverywhere'),
+            keep: t('home.staySignedIn'),
+            confirm: t('home.signOutEverywhereConfirm'),
+            question: t('home.signOutEverywhereStep'),
+            onConfirm: () => everywhere.mutate(),
+          },
+        ]}
+        armed={armed}
+        onArm={setArmed}
+        busy={busy}
+      />
       {everywhere.error && <ErrorNote>{failureOf(everywhere.error)}</ErrorNote>}
     </>
   );

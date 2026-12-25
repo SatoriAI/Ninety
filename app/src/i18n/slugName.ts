@@ -2,7 +2,10 @@ import { en } from './en';
 import { t, type MessageKey } from './t';
 
 type ClosedSet =
+  | 'actor'
+  | 'failure'
   | 'held'
+  | 'hevyWrite'
   | 'outcome'
   | 'program'
   | 'proposalKind'

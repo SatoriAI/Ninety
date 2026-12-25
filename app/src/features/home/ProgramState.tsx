@@ -28,7 +28,11 @@ export function ProgramState() {
   }
 }
 
-function Standing({ program: { program, demo, tracks } }: { program: Schemas['Program'] }) {
+function Standing({
+  program: { program, demo, tracks, routines },
+}: {
+  program: Schemas['Program'];
+}) {
   return (
     <>
       <SectionHeading>{slugName('program', program)}</SectionHeading>
@@ -48,6 +52,16 @@ function Standing({ program: { program, demo, tracks } }: { program: Schemas['Pr
           </Card>
         ))}
       </Cards>
+      <SectionHeading>{t('home.routines')}</SectionHeading>
+      {routines.map(({ session, name, hevy, change_id }) => {
+        const line = t('home.routine', { name, state: slugName('hevyWrite', hevy) });
+        if (hevy === 'written') return <Body key={session}>{line}</Body>;
+        return (
+          <TextLink key={session} href={{ pathname: '/changes/[id]', params: { id: change_id } }}>
+            {line}
+          </TextLink>
+        );
+      })}
     </>
   );
 }

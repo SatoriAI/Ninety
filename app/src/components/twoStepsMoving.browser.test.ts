@@ -1,0 +1,311 @@
+import { expect, type Locator, type Page } from '@playwright/test';
+
+import type { components } from '@/api/schema';
+import { t } from '@/i18n/t';
+
+import { acceptDirectly, proposeSamples } from '../../browser-tests/asAccount';
+import { signIn } from '../../browser-tests/signIn';
+import { test } from '../../browser-tests/test';
+
+type Proposal = components['schemas']['Proposal'];
+
+/** One gesture must not make both steps while the page moves under it. */
+
+const WIDTHS = [320, 390, 768, 1280];
+const GAPS = [0, 130, 350, 650];
+const HANDS = {
+  mouse: async (page: Page, x: number, y: number) => page.mouse.click(x, y),
+  touch: async (page: Page, x: number, y: number) => page.touchscreen.tap(x, y),
+};
+type Hand = keyof typeof HANDS;
+const EACH_HAND: Hand[] = ['mouse', 'touch'];
+
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+
+const ACTIONS = [
+  {
+    what: 'accepting',
+    first: t('accept.accept'),
+    keep: t('accept.notNow'),
+    confirm: t('accept.confirm'),
+    sends: '**/api/v1/proposals/*/accept',
+    open: async (page: Page) => page.goto(`/proposals/${(await proposeSamples(page)).id}`),
+    done: (page: Page) => expect(page.getByText(t('proposalState.applied'))).toBeVisible(),
+  },
+  {
+    what: 'rejecting',
+    first: t('proposal.reject'),
+    keep: t('proposal.keep'),
+    confirm: t('proposal.rejectConfirm'),
+    sends: '**/api/v1/proposals/*/reject',
+    open: async (page: Page) => page.goto(`/proposals/${(await proposeSamples(page)).id}`),
+    done: (page: Page) => expect(page.getByText(t('proposalState.rejected'))).toBeVisible(),
+  },
+  {
+    what: 'signing out everywhere',
+    first: t('home.signOutEverywhere'),
+    keep: t('home.staySignedIn'),
+    confirm: t('home.signOutEverywhereConfirm'),
+    sends: '**/api/v1/sessions',
+    open: async () => {},
+    done: (page: Page) => expect(page).toHaveURL('/sign-in'),
+  },
+];
+
+/** Refuses and counts what is sent, until `allow`. A refusal keeps the page for the next gesture. */
+async function countSent(page: Page, path: string) {
+  let sent = 0;
+  let isAllowed = false;
+  await page.route(path, async (route) => {
+    sent += 1;
+    await (isAllowed ? route.continue() : route.abort());
+  });
+  return { sent: () => sent, allow: () => void (isAllowed = true) };
+}
+
+async function centre(element: Locator) {
+  const box = await element.boundingBox();
+  if (!box) throw new Error('There is nothing to press.');
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+const isUnder = async (element: Locator, { x, y }: { x: number; y: number }) => {
+  const box = await element.boundingBox();
+  if (!box) return false;
+  return x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height;
+};
+
+const wait = (page: Page, milliseconds: number) =>
+  milliseconds > 0 ? page.waitForTimeout(milliseconds) : Promise.resolve();
+
+for (const { what, first, keep, confirm, sends, open, done } of ACTIONS) {
+  for (const hand of EACH_HAND) {
+    test(`${what} by ${hand}, at every width: whatever moves the acting button under the hand, no double or triple press sends`, async ({
+      openScreen,
+    }) => {
+      test.setTimeout(90_000);
+      const atWidth = async (width: number) => {
+        const page = await openScreen(width, 844);
+        await signIn(page, `${what}-${width}-${hand}-moving`.replaceAll(' ', '-'));
+        await open(page);
+        const { sent, allow } = await countSent(page, sends);
+        for (const times of [2, 3]) {
+          for (const gap of GAPS) {
+            await button(page, first).scrollIntoViewIfNeeded();
+            const at = await centre(button(page, first));
+            // The worst that a page can do: what stood above goes away with the first press, and
+            // the acting button comes to lie exactly where the hand is.
+            await page.evaluate(
+              ({ y, name }) => {
+                const bring = new MutationObserver(() => {
+                  const acts = [...document.querySelectorAll<HTMLElement>('[role="button"]')].find(
+                    (one) => one.textContent === name,
+                  );
+                  if (!acts || acts.style.transform) return;
+                  const box = acts.getBoundingClientRect();
+                  acts.style.transform = `translateY(${y - box.y - box.height / 2}px)`;
+                  acts.style.zIndex = '1';
+                });
+                bring.observe(document.body, { childList: true, subtree: true });
+              },
+              { ...at, name: confirm },
+            );
+            for (let press = 1; press <= times; press += 1) {
+              await HANDS[hand](page, at.x, at.y);
+              if (press < times) await wait(page, gap);
+            }
+            await expect(button(page, confirm)).toBeVisible();
+            expect(await isUnder(button(page, confirm), at)).toBe(true);
+            await page.waitForTimeout(150);
+            expect(sent(), `${width} px, ${times} presses ${gap} ms apart`).toBe(0);
+            await button(page, keep).evaluate((element: HTMLElement) => element.click());
+            await expect(button(page, first)).toBeEnabled();
+          }
+        }
+        allow();
+        await page.reload();
+        await button(page, first).tap();
+        await expect(page.getByText(t('twoSteps.wait'))).toBeVisible();
+        await expect(button(page, confirm)).toHaveAccessibleDescription(t('twoSteps.wait'));
+        await expect(button(page, confirm)).toBeDisabled();
+        await expect(page.getByText(t('twoSteps.ready'))).toBeVisible();
+        const at = await centre(button(page, confirm));
+        await HANDS[hand](page, at.x, at.y);
+        await done(page);
+        expect(sent()).toBe(1);
+      };
+      await Promise.all(WIDTHS.map(atWidth));
+    });
+  }
+}
+
+/** The effect is calculated again while the proposal is open, and the notice is on the screen. */
+async function openChanged(page: Page) {
+  const proposal: Proposal = await proposeSamples(page);
+  await page.goto(`/proposals/${proposal.id}`);
+  await expect(button(page, t('accept.accept'))).toBeEnabled();
+  const [lift, ...others] = proposal.effect.tracks;
+  if (!lift) throw new Error('The API proposed no lifts.');
+  const training_max = { ...lift.after.training_max, explanation: 'TM, calculated again' };
+  const tracks = [{ ...lift, after: { ...lift.after, training_max } }, ...others];
+  const changed = { ...proposal, effect: { ...proposal.effect, tracks } };
+  await page.route(`/api/v1/proposals/${proposal.id}`, (route) => route.fulfill({ json: changed }));
+  await readAgain(page);
+  await expect(page.getByText(t('accept.changed'))).toBeVisible();
+}
+
+/** What the browser says when somebody comes back to the tab, which reads everything again. */
+const readAgain = (page: Page) =>
+  page.evaluate(() => void window.dispatchEvent(new Event('visibilitychange')));
+
+for (const { what, first, keep, confirm, sends } of ACTIONS.slice(0, 2)) {
+  test(`${what}, at every width: the notice of a changed effect stays, and a double press sends nothing`, async ({
+    openScreen,
+  }) => {
+    test.setTimeout(60_000);
+    const atWidth = async (width: number) => {
+      const page = await openScreen(width, 844);
+      await signIn(page, `${what}-${width}-after-the-notice`);
+      const { sent } = await countSent(page, sends);
+      await openChanged(page);
+      for (const hand of EACH_HAND) {
+        for (const gap of GAPS) {
+          const at = await centre(button(page, first));
+          await HANDS[hand](page, at.x, at.y);
+          await expect(button(page, keep)).toBeVisible();
+          // Nothing above the buttons has changed its height.
+          expect(await centre(button(page, keep))).toEqual(at);
+          await expect(page.getByText(t('accept.changed'))).toBeVisible();
+          await wait(page, gap);
+          await HANDS[hand](page, at.x, at.y);
+          await page.waitForTimeout(150);
+          expect(sent(), `${width} px, ${hand}, ${gap} ms`).toBe(0);
+          await expect(button(page, confirm)).toHaveCount(0);
+        }
+      }
+    };
+    await Promise.all(WIDTHS.map(atWidth));
+  });
+}
+
+test('signing out everywhere, at every width: near the bottom edge nothing scrolls, and a double press sends nothing', async ({
+  openScreen,
+}) => {
+  test.setTimeout(90_000);
+  const atWidth = async (width: number) => {
+    const page = await openScreen(width, width === 320 ? 568 : 844);
+    await signIn(page, `signs-out-at-the-edge-${width}`);
+    await acceptDirectly(page, (await proposeSamples(page)).id);
+    await page.reload();
+    const first = button(page, t('home.signOutEverywhere'));
+    const keep = button(page, t('home.staySignedIn'));
+    await expect(page.getByText('Squat: in Hevy')).toBeVisible();
+    await expect(page.getByText(t('home.noPending'))).toBeVisible();
+    const { sent } = await countSent(page, '**/api/v1/sessions');
+    for (const above of [0, 20, 40]) {
+      for (const hand of EACH_HAND) {
+        for (const gap of [130, 350]) {
+          // The lower edge of the button stands this far above the lower edge of the screen.
+          await first.evaluate((element, distance) => {
+            let scrolls = element.parentElement;
+            while (scrolls && scrolls.scrollHeight <= scrolls.clientHeight + 1)
+              scrolls = scrolls.parentElement;
+            const edge = element.getBoundingClientRect().bottom;
+            scrolls?.scrollBy(0, edge - innerHeight + distance);
+          }, above);
+          const at = await centre(first);
+          await HANDS[hand](page, at.x, at.y);
+          await expect(keep).toBeVisible();
+          expect(await centre(keep)).toEqual(at);
+          await wait(page, gap);
+          await HANDS[hand](page, at.x, at.y);
+          await page.waitForTimeout(150);
+          expect(sent(), `${width} px, ${above} px above, ${hand}, ${gap} ms`).toBe(0);
+          await expect(first).toBeVisible();
+        }
+      }
+    }
+  };
+  await Promise.all(WIDTHS.map(atWidth));
+});
+
+for (const hand of EACH_HAND) {
+  test(`a row that a read takes away between two presses by ${hand} does not sign out everywhere`, async ({
+    page,
+  }) => {
+    await signIn(page, `loses-a-row-by-${hand}`);
+    await proposeSamples(page);
+    await page.reload();
+    const row = page.getByRole('link', { name: /^New program: Waiting/ });
+    await expect(row).toBeVisible();
+    const { sent, allow } = await countSent(page, '**/api/v1/sessions');
+    const confirm = button(page, t('home.signOutEverywhereConfirm'));
+    await page.route('/api/v1/proposals?**', (route) =>
+      route.fulfill({ json: { items: [], next_cursor: null } }),
+    );
+    const at = await centre(button(page, t('home.signOutEverywhere')));
+    await HANDS[hand](page, at.x, at.y);
+    await readAgain(page);
+    await expect(row).toHaveCount(0);
+    expect(await isUnder(confirm, at)).toBe(true);
+    await HANDS[hand](page, at.x, at.y);
+    await HANDS[hand](page, at.x, at.y);
+    await page.waitForTimeout(300);
+    expect(sent()).toBe(0);
+    allow();
+    await confirm.tap();
+    await expect(page).toHaveURL('/sign-in');
+  });
+}
+
+test('a press held down through the wait does nothing when it ends', async ({ page }) => {
+  await signIn(page, 'holds-the-press');
+  const { sent } = await countSent(page, '**/api/v1/sessions');
+  await button(page, t('home.signOutEverywhere')).tap();
+  const { x, y } = await centre(button(page, t('home.signOutEverywhereConfirm')));
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await expect(page.getByText(t('twoSteps.ready'))).toBeVisible();
+  await page.mouse.up();
+  await page.waitForTimeout(300);
+  expect(sent()).toBe(0);
+});
+
+test('a double press on the acting button sends once, also when the refusal is quick', async ({
+  page,
+}) => {
+  await signIn(page, 'confirms-twice');
+  const { sent } = await countSent(page, '**/api/v1/proposals/*/reject');
+  await page.goto(`/proposals/${(await proposeSamples(page)).id}`);
+  await button(page, t('proposal.reject')).tap();
+  const confirm = button(page, t('proposal.rejectConfirm'));
+  await expect(confirm).toBeEnabled();
+  const { x, y } = await centre(confirm);
+  await page.mouse.click(x, y);
+  await expect(page.getByRole('alert')).toBeVisible();
+  await page.mouse.click(x, y);
+  await page.waitForTimeout(300);
+  expect(sent()).toBe(1);
+  await confirm.tap();
+  await expect.poll(sent).toBe(2);
+});
+
+test('the keyboard and a click without a pointer do not wait', async ({ page }) => {
+  await signIn(page, 'needs-no-wait');
+  const { sent } = await countSent(page, '**/api/v1/proposals/*/reject');
+  await page.goto(`/proposals/${(await proposeSamples(page)).id}`);
+  const confirm = button(page, t('proposal.rejectConfirm'));
+  await button(page, t('proposal.reject')).tap();
+  await expect(page.getByText(t('twoSteps.wait'))).toBeVisible();
+  await confirm.focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(sent).toBe(1);
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(page.getByText(t('twoSteps.wait'))).toBeVisible();
+  await confirm.dispatchEvent('click', { detail: 0 });
+  await expect.poll(sent).toBe(2);
+  await expect(page.getByText(t('twoSteps.wait'))).toBeVisible();
+  await confirm.focus();
+  await page.keyboard.press('Space');
+  await expect.poll(sent).toBe(3);
+});
