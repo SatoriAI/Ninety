@@ -6,7 +6,10 @@ import { nameProposal } from '@/features/proposals/describeEffect';
 import { LOCALE, t } from '@/i18n/t';
 import { formatMoment } from '@/lib/formatDate';
 
-type ChangeLinkProps = { id: string; label: 'change.undoes' | 'change.undoneBy' };
+type ChangeLinkProps = {
+  id: string;
+  label: 'change.undoes' | 'change.undoneBy' | 'workout.change';
+};
 
 /** A link to another change, which is named as soon as it is read. */
 export function ChangeLink({ id, label }: ChangeLinkProps) {

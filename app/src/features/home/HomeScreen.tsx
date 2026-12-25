@@ -16,6 +16,7 @@ import {
 } from '@/components/ui';
 import { ContinueWithHevy } from '@/features/sign-in/ContinueWithHevy';
 import { errorMessages, readSignInError } from '@/features/sign-in/parseReturn';
+import { NewestWorkout } from '@/features/workouts/NewestWorkout';
 import { LOCALE, t } from '@/i18n/t';
 import { formatDate } from '@/lib/formatDate';
 import { gate } from '@/lib/gate';
@@ -44,6 +45,9 @@ export function HomeScreen() {
       <ProgramState />
       <SectionHeading>{t('home.pending')}</SectionHeading>
       <PendingProposals />
+      <SectionHeading>{t('home.newestWorkout')}</SectionHeading>
+      <NewestWorkout />
+      <TextLink href="/workouts">{t('home.workoutsLink')}</TextLink>
       <TextLink href="/proposals">{t('home.proposalsLink')}</TextLink>
       <TextLink href="/changes">{t('home.changesLink')}</TextLink>
       <TextLink href="/settings">{t('home.settingsLink')}</TextLink>

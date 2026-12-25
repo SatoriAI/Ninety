@@ -9,9 +9,9 @@ import { useLastingMutation } from '@/api/useLastingMutation';
 
 /** What the person has read, asked for once more right before it is sent. */
 type Check = () => Promise<boolean>;
-type Answer = { at: number; /** The undo that was made. */ made?: string };
+type Answer = { at: number; /** The ID of what was made. */ made?: string };
 
-/** One of the two operations that write into Hevy, on one record. */
+/** An operation that writes into Hevy or prepares it, on one record. */
 export type HevyWrite = {
   key: readonly string[];
   send: (client: QueryClient) => Promise<string | undefined>;
@@ -96,19 +96,21 @@ export function useHevyWrite({ key, send, readAgain }: HevyWrite) {
     },
     // It moves the program, and proposals are calculated again under the same ID.
     onSettled: () => {
-      for (const queryKey of [keys.proposals, keys.changes, keys.program])
+      for (const queryKey of [keys.proposals, keys.changes, keys.program, keys.workouts])
         void client.invalidateQueries({ queryKey });
     },
   });
   const { last, isPending, error } = request;
-  const isRetry = last?.variables === null;
+  const answer = last?.data ?? null;
   return {
-    /** `onMade` is told of an undo while the screen that asked for it is still open. */
+    /** `onMade` is told what was made while the screen that asked for it is still open. */
     write: (check: Check | null, onMade?: (id: string) => void) =>
       request.send(check, ({ made }) => made !== undefined && onMade?.(made)),
     isPending,
     error,
+    /** When something was last made, once the API has answered. */
+    madeAt: answer?.made === undefined ? null : answer.at,
     /** When a change was last tried again, once the API has answered. */
-    tried: isRetry && last?.data ? last.data.at : null,
+    tried: last?.variables === null && answer ? answer.at : null,
   };
 }

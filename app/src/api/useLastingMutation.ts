@@ -35,3 +35,12 @@ export function useLastingMutation<Data, Variables>(options: LastingMutation<Dat
     error: last?.error ?? null,
   };
 }
+
+/** Why the last such request failed, for a place that does not send it. */
+export function useLastError(mutationKey: readonly string[]): Error | null {
+  return useMutationState({ filters: { mutationKey }, select: errorOf }).at(-1) ?? null;
+}
+
+function errorOf({ state }: { state: MutationState<unknown, Error, unknown> }): Error | null {
+  return state.error;
+}

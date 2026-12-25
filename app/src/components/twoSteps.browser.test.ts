@@ -2,7 +2,13 @@ import { expect, type Page } from '@playwright/test';
 
 import { t } from '@/i18n/t';
 
-import { acceptSkip, proposeSamples, startProgram } from '../../browser-tests/asAccount';
+import {
+  acceptSkip,
+  proposeSamples,
+  setDirectly,
+  startProgram,
+  train,
+} from '../../browser-tests/asAccount';
 import { expectApart, GESTURES } from '../../browser-tests/gestures';
 import { signIn } from '../../browser-tests/signIn';
 import { test } from '../../browser-tests/test';
@@ -91,7 +97,42 @@ const ACTIONS = [
     open: openSettings,
     done: (page: Page) => expect(page.getByText(t('signIn.deleted'))).toBeVisible(),
   },
+  {
+    what: 'recalculating',
+    label: t('recalculate.act'),
+    question: t('recalculate.step'),
+    first: t('recalculate.act'),
+    keep: t('recalculate.keep'),
+    confirm: t('recalculate.confirm'),
+    sends: /\/api\/v1\/recalculations$/,
+    open: openHeldWorkout,
+    done: (page: Page) => expect(page.getByText(/^Judged again, /)).toBeVisible(),
+  },
+  {
+    what: 'simulating',
+    label: t('simulate.act'),
+    question: t('simulate.step'),
+    first: t('simulate.act'),
+    keep: t('simulate.keep'),
+    confirm: t('simulate.confirm'),
+    sends: /\/api\/v1\/demo\/workouts$/,
+    open: openSimulation,
+    done: (page: Page) => expect(page).toHaveURL(/\/workouts\/\d+$/),
+  },
 ];
+
+async function openHeldWorkout(page: Page) {
+  await startProgram(page);
+  const { id } = await train(page, { lift: 'Squat', logged: 'one_set' });
+  await setDirectly(page, { automatic: true });
+  await page.goto(`/workouts/${id}`);
+}
+
+async function openSimulation(page: Page) {
+  await startProgram(page);
+  await setDirectly(page, { automatic: true });
+  await page.goto('/workouts');
+}
 
 async function openSettings(page: Page) {
   await page.getByRole('link', { name: t('home.settingsLink') }).tap();
