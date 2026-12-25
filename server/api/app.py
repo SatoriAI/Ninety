@@ -3,6 +3,7 @@ from base64 import b64decode
 from fastapi import FastAPI
 
 from server.api.admission import CONNECTIONS
+from server.api.client_documents import ClientDocuments
 from server.api.errors import install_error_handlers
 from server.api.rate_limit import RateLimiter
 from server.api.response_headers import GuardedApi
@@ -12,6 +13,7 @@ from server.api.routes import (
     changes,
     health,
     hevy_stub,
+    oauth,
     program,
     programs,
     proposals,
@@ -65,6 +67,7 @@ def create_app() -> FastAPI:
     app.state.sealer = TokenSealer(b64decode(settings.token_encryption_key.get_secret_value()))
     app.state.hevy_door = hevy_door_for(app.state.hevy, app.state.sealer)
     app.state.rate_limiter = RateLimiter()
+    app.state.client_documents = ClientDocuments()
     install_error_handlers(app)
     app.include_router(health.router)
     app.include_router(session.router)
@@ -77,6 +80,8 @@ def create_app() -> FastAPI:
     app.include_router(workouts.router)
     app.include_router(changes.router)
     app.include_router(webhooks.router)
+    app.include_router(oauth.router)
+    app.include_router(oauth.slashed)
     if isinstance(app.state.hevy, HevyOAuthStub):
         app.include_router(hevy_stub.router)
     if settings.web_app_directory is not None:

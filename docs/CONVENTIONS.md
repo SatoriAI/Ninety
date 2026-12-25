@@ -65,6 +65,7 @@ server/tests/
 - The worker is its own process. It stops cleanly on SIGTERM and survives a database blip.
 - Settings are read in one place. A deployment refuses to start on a missing secret.
 - Tokens, `Authorization` headers and OAuth `code`/`state` never reach a log. The route template is logged, never the path.
+- **The OAuth endpoints answer in the shapes of their RFCs,** never in the error body of the contract, also where a shared limit refuses: their route class (`OAuthRoute`) turns it. What a stranger sends them is read by an `async` dependency that comes before `SessionDep`, so a request that is refused, or waits for a client's host, has no place and no connection. Every answer to a redirect address is built by `with_answer`, which is what puts `iss` in it.
 - Staging-only routes (webhook replay, dry run switches) are mounted only when enabled and re-check the flag at request time. They are not part of the contract.
 - Ruff rules `E F I UP B C4 RUF`, 100 columns.
 

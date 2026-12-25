@@ -85,7 +85,7 @@ def decide_assistant_request(
         raise HTTPException(404)
     # The issuer is from configuration and not from the request, whose `Host` anybody can choose.
     return schemas.AssistantRedirect(
-        redirect_to=requests.redirect_address(decided, settings.public_url)
+        redirect_to=requests.redirect_address(decided, settings.issuer)
     )
 
 

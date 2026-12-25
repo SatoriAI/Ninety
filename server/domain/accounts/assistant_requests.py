@@ -168,7 +168,12 @@ def redirect_address(decided: Decided, issuer: str) -> str:
     client can tell whose answer it is."""
     code = decided.code
     answer = {"error": "access_denied"} if code is None else {"code": code.get_secret_value()}
-    if decided.state is not None:
-        answer["state"] = decided.state
-    joint = "&" if "?" in decided.redirect_uri else "?"
-    return f"{decided.redirect_uri}{joint}{urlencode(answer | {'iss': issuer})}"
+    return with_answer(decided.redirect_uri, answer, decided.state, issuer)
+
+
+def with_answer(redirect_uri: str, answer: dict[str, str], state: str | None, issuer: str) -> str:
+    """Every answer sent to a client is built here, so that none goes without `iss`."""
+    if state is not None:
+        answer = answer | {"state": state}
+    joint = "&" if "?" in redirect_uri else "?"
+    return f"{redirect_uri}{joint}{urlencode(answer | {'iss': issuer})}"

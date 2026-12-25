@@ -43,8 +43,12 @@ NETWORK = {
     *("aiohttp", "httpcore", "httpcore2", "httpx", "httpx2", "requests", "urllib3", "websockets"),
     *("fastapi.testclient", "mcp.client", "starlette.testclient"),
 }
+# The one file beside the transport that opens a connection: it asks a listed host of an assistant
+# for the document at a client ID. It is held to one request, a GET, and to no word of Hevy.
+CLIENT_DOCUMENTS = "server/api/client_documents.py"
 # The product code that needs one of them.
-USES_THE_NETWORK = {TRANSPORT: {"http.client", "socket"}}
+USES_THE_NETWORK = {TRANSPORT: {"http.client", "socket"}, CLIENT_DOCUMENTS: {"http.client"}}
+REQUEST_LINE = re.compile(r"(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS|CONNECT|TRACE) ")
 # What opens a connection in `asyncio`, which has many other uses.
 CONNECTING = {"open_connection", "open_unix_connection", "create_connection"}
 
@@ -73,6 +77,9 @@ def reaches_the_network(name: str) -> bool:
 def problems(path: str, source: str) -> list[str]:
     tree = ast.parse(source)
     found = problems_of_the_transport(tree) if path == TRANSPORT else []
+    fetches = path == CLIENT_DOCUMENTS
+    if fetches:
+        found += problems_of_the_fetch(tree, source)
     expected = VERBS.get(path, set())
     for name, alias in imported(tree, path):
         module, _, last = name.rpartition(".")
@@ -92,7 +99,8 @@ def problems(path: str, source: str) -> list[str]:
     called = {id(node.func): node for node in ast.walk(tree) if isinstance(node, ast.Call)}
     for node in ast.walk(tree):
         if isinstance(node, ast.Attribute) and node.attr in {"send", *CONNECTING}:
-            found.append(f"uses {node.attr} of something")
+            if not (fetches and node.attr == "open_connection"):
+                found.append(f"uses {node.attr} of something")
         if (
             isinstance(node, ast.Attribute)
             and path != GATE
@@ -135,6 +143,37 @@ def problems_of_the_transport(tree: ast.AST) -> list[str]:
     return found
 
 
+def problems_of_the_fetch(tree: ast.AST, source: str) -> list[str]:
+    """It opens one connection, to the host it was given, and writes one request that begins with
+    GET and has the four headers it has today. It names no Hevy and knows nothing else of Ninety."""
+    attributes = [node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute)]
+    writes = ["write" if name == "writelines" else name for name in attributes]
+    constants = [node.value for node in ast.walk(tree) if isinstance(node, ast.Constant)]
+    texts = [text for text in constants if isinstance(text, str)]
+    lines = [text for text in texts if REQUEST_LINE.match(text)]
+    found = [f"{name} {writes.count(name)} times" for name in ("write", "open_connection")]
+    found = [what for what in found if not what.endswith(" 1 times")]
+    headers = re.findall(r"\r\n([A-Za-z-]+):", "".join(texts))
+    if headers != ["Host", "Accept", "User-Agent", "Connection"]:
+        found.append(f"sends the headers {headers}")
+    connections = [
+        ast.unparse(node.args[0]) if node.args else "nothing"
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and ast.unparse(node.func).endswith("open_connection")
+    ]
+    found += [f"connects to {where}" for where in connections if where != "host"]
+    found += [
+        f"imports {name}"
+        for name, _ in imported(tree, CLIENT_DOCUMENTS)
+        if name.startswith("server")
+    ]
+    if [line[:4] for line in lines] != ["GET "]:
+        found.append(f"requests {[line.split()[0] for line in lines]}")
+    if "hevy" in source.lower():
+        found.append("names Hevy")
+    return found
+
+
 def test_only_the_known_files_send_and_only_what_the_table_says() -> None:
     files = {
         path.relative_to(SERVER.parent).as_posix(): path.read_text()
@@ -142,7 +181,7 @@ def test_only_the_known_files_send_and_only_what_the_table_says() -> None:
         if ".venv" not in path.parts and not path.is_relative_to(SERVER / "tests")
     }
     # A file that is renamed takes its permission with it only when somebody says so here.
-    assert {TRANSPORT, GATE, *VERBS} <= set(files), REVIEW
+    assert {TRANSPORT, GATE, CLIENT_DOCUMENTS, *VERBS} <= set(files), REVIEW
     found = {path: problems(path, source) for path, source in files.items()}
     assert {path: what for path, what in found.items() if what} == {}, REVIEW
 
@@ -323,6 +362,23 @@ SEND = 'send("PUT", HOST, "/v1/routines/1", {}, max_answer_bytes=1)'
         (TRANSPORT, 'def write(method):\n    connect("h").request(method, "/")'),
         (TRANSPORT, 'http.client.HTTPSConnection("h").putrequest("PUT", "/")'),
         ("server/worker/transport.py", "import http.client"),
+        (CLIENT_DOCUMENTS, "import socket"),
+        (CLIENT_DOCUMENTS, "import httpx2"),
+        (CLIENT_DOCUMENTS, "from server.hevy.transport import send"),
+        (CLIENT_DOCUMENTS, 'async def more(writer):\n    writer.write(b"x")'),
+        (CLIENT_DOCUMENTS, 'async def more():\n    await asyncio.open_connection("h", 443)'),
+        (CLIENT_DOCUMENTS, 'async def more():\n    await asyncio.open_unix_connection("h")'),
+        (CLIENT_DOCUMENTS, 'REQUEST = f"POST {1} HTTP/1.1"'),
+        (CLIENT_DOCUMENTS, 'REQUEST = "DELETE /v1/routines/1 HTTP/1.1"'),
+        (CLIENT_DOCUMENTS, 'HOST = "api.hevyapp.com"'),
+        (CLIENT_DOCUMENTS, "from server.domain.accounts.sealing import TokenSealer"),
+        (CLIENT_DOCUMENTS, "from server.domain.accounts import models"),
+        (CLIENT_DOCUMENTS, "from server.config.settings import Settings"),
+        (CLIENT_DOCUMENTS, "from . import deps"),
+        (CLIENT_DOCUMENTS, 'MORE = "\\r\\nCookie: c"'),
+        (CLIENT_DOCUMENTS, 'MORE = f"{1}\\r\\nAuthorization: Bearer {2}"'),
+        (CLIENT_DOCUMENTS, "async def more(writer):\n    writer.writelines([b'x'])"),
+        ("server/api/routes/oauth.py", "import asyncio\nasyncio.open_connection('h', 443)"),
         ("server/worker/api.py", "from server.hevy.transport import send"),
     ],
 )
@@ -339,3 +395,21 @@ def test_a_new_way_of_writing_is_noticed(path: str, change: str) -> None:
 )
 def test_what_does_not_reach_the_network_is_allowed(harmless: str) -> None:
     assert problems(NEW, harmless) == []
+
+
+@pytest.mark.parametrize(
+    ("there", "instead"),
+    [
+        ("open_connection(host, 443", 'open_connection("elsewhere.test", 443'),
+        ("open_connection(host, 443", "open_connection(other, 443"),
+        ("Accept: application/json", "Cookie: c"),
+        ("User-Agent: Ninety\\r\\n", "User-Agent: Ninety\\r\\nX-More: 1\\r\\n"),
+        ("GET ", "POST "),
+    ],
+)
+def test_the_fetch_of_a_client_document_changed_in_place_is_noticed(
+    there: str, instead: str
+) -> None:
+    source = (SERVER.parent / CLIENT_DOCUMENTS).read_text()
+    assert there in source
+    assert problems(CLIENT_DOCUMENTS, source.replace(there, instead)) != []

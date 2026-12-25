@@ -1,12 +1,13 @@
 import os
 from base64 import b64decode, b64encode
 from pathlib import Path
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
 from pydantic import Field, SecretStr, field_validator, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from server.config.addresses import DATABASE, ORIGIN, matched
+from server.domain.accounts.assistant_addresses import NotStorable, read_address
 
 REPOSITORY_ROOT = Path(__file__).parents[2]
 REQUIRED_OUTSIDE_LOCAL = (
@@ -48,6 +49,39 @@ class Settings(BaseSettings):
     token_encryption_key: SecretStr = Field(default_factory=new_token_key)
     behind_proxy: bool = False
     web_app_directory: Path | None = None
+    # The hosts an assistant may identify itself from. Empty, nobody connects an assistant.
+    mcp_client_hosts: Annotated[frozenset[str], NoDecode] = frozenset()
+
+    @property
+    def issuer(self) -> str:
+        """Who authorizes assistants. The one string for the metadata, for `iss` and for what the
+        MCP endpoint says about itself: a client compares them character for character."""
+        return self.public_url
+
+    @property
+    def mcp_resource(self) -> str:
+        """The one resource a token is issued for."""
+        return f"{self.public_url}/mcp"
+
+    @field_validator("mcp_client_hosts", mode="before")
+    @classmethod
+    def split_at_commas(cls, hosts: object) -> object:
+        return {host.strip() for host in hosts.split(",")} if isinstance(hosts, str) else hosts
+
+    @field_validator("mcp_client_hosts")
+    @classmethod
+    def refuse_what_is_not_a_host(cls, hosts: frozenset[str]) -> frozenset[str]:
+        for host in hosts:
+            try:
+                # As the gate reads the host of a client ID, or nothing would ever equal it.
+                spelled_as_read = read_address(f"https://{host}/", "host").host == host
+            except NotStorable:
+                spelled_as_read = False
+            if not spelled_as_read:
+                raise ValueError(
+                    "MCP_CLIENT_HOSTS must be host names in lower case, separated by commas"
+                )
+        return hosts
 
     @field_validator("hevy_client_secret")
     @classmethod
