@@ -36,6 +36,7 @@ class NotUndone(Enum):
     NOT_UNDOABLE = "change_not_undoable"
     HEVY_NOT_CONNECTED = "hevy_not_connected"
     HEVY_UNAVAILABLE = "hevy_unavailable"
+    WORKOUTS_UNJUDGED = "workouts_unjudged"
 
 
 def undo(gate: WriteGate, change_id: int, applied_by: Actor, clock: Clock) -> int | NotUndone:

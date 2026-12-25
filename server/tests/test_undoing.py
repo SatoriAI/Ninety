@@ -654,7 +654,7 @@ def test_the_workouts_that_wait_are_judged_before_the_undo(world: UndoWorld) -> 
     announce(world.sessions, bench.id)
     before = world.stored()
     # Hevy does not have it, so nobody knows what it would have moved.
-    assert world.undo(change) is NotUndone.HEVY_UNAVAILABLE
+    assert world.undo(change) is NotUndone.WORKOUTS_UNJUDGED
     assert world.stored() == before
     other = done_as_planned(world, DEADLIFT, "Deadlift", world.now - MINUTE)
     world.hevy.workouts.append(other)
