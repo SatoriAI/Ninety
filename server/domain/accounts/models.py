@@ -1,7 +1,16 @@
 from datetime import datetime
 from typing import Literal
 
-from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, Identity, String
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Identity,
+    String,
+    UniqueConstraint,
+)
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -81,6 +90,13 @@ class AccountSession(OwnedByAccount, Base):
     __table_args__ = (
         CheckConstraint("kind IN ('user', 'assistant')", name="known_kind"),
         CheckConstraint("grant_id IS NULL OR kind = 'assistant'", name="grant_of_an_assistant"),
+        # The account beside the ID, so that a session can only be bound to its own account's.
+        ForeignKeyConstraint(
+            ["grant_id", "account_id"],
+            ["assistant_grants.id", "assistant_grants.account_id"],
+            name="grant_of_the_account",
+            ondelete="CASCADE",
+        ),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
@@ -91,9 +107,7 @@ class AccountSession(OwnedByAccount, Base):
     kind: Mapped[SessionKind] = mapped_column(String)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     # Set for a token that is bound to `/mcp`: the REST API takes only a session without one.
-    grant_id: Mapped[int | None] = mapped_column(
-        ForeignKey("assistant_grants.id", ondelete="CASCADE"), index=True
-    )
+    grant_id: Mapped[int | None] = mapped_column(BigInteger, index=True)
 
 
 # `ninety:write` is named in the contract and granted to nobody: no row can carry it.
@@ -137,7 +151,11 @@ class AssistantGrant(OwnedByAccount, Base):
     """An assistant a user connected: the record of the consent. Its session is the token."""
 
     __tablename__ = "assistant_grants"
-    __table_args__ = (CheckConstraint(GRANTED_SCOPES, name="granted_scopes"),)
+    __table_args__ = (
+        CheckConstraint(GRANTED_SCOPES, name="granted_scopes"),
+        # What a session that is bound to a grant references.
+        UniqueConstraint("id", "account_id"),
+    )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     account_id: Mapped[int] = mapped_column(

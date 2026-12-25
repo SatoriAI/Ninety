@@ -2,6 +2,7 @@
 
 import hmac
 import logging
+import re
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
@@ -10,13 +11,16 @@ from pydantic import SecretStr
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from server.domain.accounts.assistant_requests import host_of
+from server.domain.accounts.assistant_addresses import host_of
 from server.domain.accounts.models import AccountSession, AssistantGrant, AssistantRequest
 from server.domain.accounts.secret_values import as_bytes, digest, new_secret
 from server.domain.accounts.sessions import SESSION_LIFETIME
 from server.domain.accounts.signing_in import challenge_of
 
 logger = logging.getLogger(__name__)
+
+# What PKCE allows a verifier to be: its digest alone would let any string through.
+VERIFIER = re.compile(r"[A-Za-z0-9._~-]{43,128}")
 
 
 class Refused(StrEnum):
@@ -65,7 +69,9 @@ def redeem_code(
     if asked is None or asked.account_id is None or asked.expires_at <= now:
         return Refused.INVALID_GRANT
     # Constant time and bytes, as for a sign-in: see `finish_sign_in`.
-    proven = hmac.compare_digest(as_bytes(challenge_of(verifier)), as_bytes(asked.code_challenge))
+    proven = VERIFIER.fullmatch(verifier) is not None and hmac.compare_digest(
+        as_bytes(challenge_of(verifier)), as_bytes(asked.code_challenge)
+    )
     if not proven or (client_id, redirect_uri) != (asked.client_id, asked.redirect_uri):
         return Refused.INVALID_GRANT
     if resource is not None and resource != asked.resource:

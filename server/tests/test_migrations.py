@@ -151,18 +151,19 @@ def test_the_grants_can_be_taken_away_and_take_the_tokens_for_mcp_with_them(
         sessions = sessionmaker(engine)
         with sessions.begin() as session:
             account = add_account(session)
-            user = add_token(session, account)
+            kept = {digest(add_token(session, account, kind)) for kind in ("user", "assistant")}
         token = connected(sessions, account)
         approved(sessions, account)
         command.downgrade(Config(ALEMBIC_INI), "0011")
         # Without the binding the assistant's token would be a session of the REST API.
         with sessions() as session:
             left = session.scalars(text("SELECT token_digest FROM sessions")).all()
-        assert left == [digest(user)] != [digest(token)]
+        # The user's and an assistant's that was never bound stay.
+        assert set(left) == kept and digest(token) not in left
         command.upgrade(Config(ALEMBIC_INI), "head")
         with sessions() as session:
             assert session.scalar(text("SELECT count(*) FROM assistant_grants")) == 0
-            assert session.scalars(text("SELECT grant_id FROM sessions")).all() == [None]
+            assert session.scalars(text("SELECT grant_id FROM sessions")).all() == [None, None]
         assert find_access_of(sessions, connected(sessions, account)) == account
         engine.dispose()
 

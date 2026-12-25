@@ -14,6 +14,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
 from server.contract_check import NOT_IMPLEMENTED_YET, read_list
+from server.domain.accounts import assistant_requests
+from server.domain.accounts.assistant_addresses import NotStorable, host_of, is_loopback
 from server.domain.accounts.assistant_grants import (
     Issued,
     Refused,
@@ -27,18 +29,18 @@ from server.domain.accounts.assistant_grants import (
 from server.domain.accounts.assistant_requests import (
     Asked,
     Decided,
-    NotShowable,
     decide_request,
-    is_loopback,
     look_up_request,
     redirect_address,
     store_request,
 )
+from server.domain.accounts.locking import AccountGone
 from server.domain.accounts.models import (
     Account,
     AccountSession,
     AssistantGrant,
     AssistantRequest,
+    SessionKind,
 )
 from server.domain.accounts.secret_values import digest
 from server.domain.accounts.sessions import end_all_sessions, find_session
@@ -79,7 +81,7 @@ def account(sessions: sessionmaker[Session]) -> int:
 
 def stored(sessions: sessionmaker[Session], asked: Asked = ASKED, now: datetime = NOW) -> str:
     with sessions.begin() as session:
-        return store_request(session, asked, now).get_secret_value()
+        return store_request(session, asked, now, resource=RESOURCE).get_secret_value()
 
 
 def decide(
@@ -90,7 +92,26 @@ def decide(
     now: datetime = NOW,
 ) -> Decided | None:
     with sessions.begin() as session:
-        return decide_request(session, account_id, handle, approve, now)
+        return decide_request(session, deciding(session, account_id), handle, approve, now)
+
+
+def deciding(session: Session, account_id: int) -> AccountSession:
+    """The user's own session, which a decision is made with."""
+    mine = select(AccountSession).where(
+        AccountSession.account_id == account_id, AccountSession.kind == "user"
+    )
+    found = session.scalar(mine)
+    if found is None:
+        add_token(session, account_id)
+        session.flush()
+    return found or session.scalars(mine).one()
+
+
+def bound(sessions: sessionmaker[Session]) -> int:
+    """How many tokens for `/mcp` there are."""
+    with sessions() as session:
+        counted = select(func.count()).where(AccountSession.grant_id.is_not(None))
+        return session.scalar(counted) or 0
 
 
 def approved(
@@ -132,9 +153,12 @@ def bearer(token: str) -> dict[str, str]:
     return {"authorization": f"Bearer {token}"}
 
 
-def user_token(sessions: sessionmaker[Session], account_id: int, kind: str = "user") -> str:
+def user_token(sessions: sessionmaker[Session], account_id: int, kind: SessionKind = "user") -> str:
+    """The token of the account's session of that kind, made when there is none."""
+    token = f"token-{account_id}-{kind}"
     with sessions.begin() as session:
-        return add_token(session, account_id, kind)  # type: ignore[arg-type]
+        known = select(AccountSession.id).where(AccountSession.token_digest == digest(token))
+        return token if session.scalar(known) else add_token(session, account_id, kind)
 
 
 # From approval to token
@@ -184,7 +208,24 @@ def test_a_wrong_attempt_is_refused_and_spends_the_code(
     code = approved(sessions, account)
     assert redeem(sessions, code, **changed) is refusal
     assert redeem(sessions, code) is Refused.INVALID_GRANT
-    assert count(sessions, AssistantGrant) == count(sessions, AccountSession) == 0
+    assert count(sessions, AssistantGrant) == bound(sessions) == 0
+
+
+@pytest.mark.parametrize("verifier", ["v" * 42, "v" * 129, "v" * 42 + "+", "v" * 42 + "é", ""])
+def test_a_verifier_that_is_not_one_spends_the_code_whatever_its_digest(
+    sessions: sessionmaker[Session], account: int, verifier: str
+) -> None:
+    code = approved(sessions, account, replace(ASKED, code_challenge=challenge_of(verifier)))
+    assert redeem(sessions, code, verifier=verifier) is Refused.INVALID_GRANT
+    assert count(sessions, AssistantRequest) == count(sessions, AssistantGrant) == 0
+
+
+def test_a_verifier_of_128_characters_of_the_whole_alphabet_is_one(
+    sessions: sessionmaker[Session], account: int
+) -> None:
+    verifier = "aZ09-._~" * 16
+    code = approved(sessions, account, replace(ASKED, code_challenge=challenge_of(verifier)))
+    assert isinstance(redeem(sessions, code, verifier=verifier), Issued)
 
 
 def test_a_code_lasts_60_seconds(sessions: sessionmaker[Session], account: int) -> None:
@@ -210,8 +251,9 @@ def test_of_two_decisions_at_once_one_wins_and_the_other_finds_nothing(
     sessions: sessionmaker[Session], account: int, database: Engine, second: bool
 ) -> None:
     handle = stored(sessions)
+    user_token(sessions, account)
     with ThreadPoolExecutor(1) as threads, sessions.begin() as session:
-        won = decide_request(session, account, handle, True, NOW)
+        won = decide_request(session, deciding(session, account), handle, True, NOW)
         late = threads.submit(decide, sessions, account, handle, second)
         wait_for_a_blocked_query(database)
         session.commit()
@@ -282,25 +324,68 @@ def test_what_one_account_approved_is_out_of_reach_of_another(
         assert newest_grants(session, other, 10, None, NOW) == []
 
 
-def test_the_answer_goes_to_the_stored_address_with_the_issuer() -> None:
-    there = "https://assistant.test/callback?tenant=1"
-    approved = redirect_address(Decided(there, "s t", None), "https://ninety.test")
-    assert approved == (
-        "https://assistant.test/callback?tenant=1&error=access_denied&state=s+t"
-        "&iss=https%3A%2F%2Fninety.test"
+def test_the_answer_is_the_stored_address_as_it_is_and_then_the_answer() -> None:
+    there = "https://assistant.test/cb?x=a%20b&next=https://a.test/x&a=1;b=2"
+    refused = redirect_address(Decided(there, "s t", None), "https://ninety.test")
+    assert refused == f"{there}&error=access_denied&state=s+t&iss=https%3A%2F%2Fninety.test"
+    plain = redirect_address(Decided("https://assistant.test/cb", None, None), "https://n.test")
+    assert plain == "https://assistant.test/cb?error=access_denied&iss=https%3A%2F%2Fn.test"
+
+
+ACCEPTED = [
+    f"{origin}{path}{query}"
+    for origin in (
+        "https://assistant.test",
+        "https://assistant.test:8443",
+        "https://xn--ssistant-0za.test",
+        "https://10.0.0.1",
+        "https://[2001:db8::1]",
+        "http://127.0.0.1:49152",
+        "http://localhost:3000",
+        "http://[::1]:3000",
     )
-    assert "state" not in redirect_address(Decided(there, None, None), "https://ninety.test")
+    for path in ("", "/", "/cb", "/a/../cb", "/cb/@me", "/c%20b")
+    for query in ("", "?", "?x=a%20b", "?next=https://a.test/x", "?a=1;b=2", "?codes=1&x=code")
+]
+
+
+@pytest.mark.parametrize("there", ACCEPTED)
+def test_for_every_address_that_is_stored_the_answer_begins_with_what_was_shown(
+    sessions: sessionmaker[Session], account: int, there: str
+) -> None:
+    handle = stored(sessions, replace(ASKED, redirect_uri=there))
+    with sessions() as session:
+        shown = look_up_request(session, handle, NOW)
+        assert shown is not None and shown.redirect_uri == there
+    for approve in (True, False):
+        decided = decide(
+            sessions, account, stored(sessions, replace(ASKED, redirect_uri=there)), approve
+        )
+        assert decided is not None
+        answer = redirect_address(decided, "https://ninety.test")
+        assert answer.startswith(there) and answer[len(there)] in "?&"
+        assert answer.count("iss=") == answer.count("state=") == 1
 
 
 @pytest.mark.parametrize(
-    ("host", "loopback"),
+    ("there", "host", "loopback"),
     [
-        *[(host, True) for host in ("127.0.0.1", "127.8.8.8", "::1", "localhost")],
-        *[(host, False) for host in ("assistant.test", "10.0.0.1", "localhost.assistant.test")],
+        ("https://assistant.test/cb", "assistant.test", False),
+        ("https://assistant.test:8443/cb", "assistant.test", False),
+        ("https://localhost.assistant.test/cb", "localhost.assistant.test", False),
+        ("https://10.0.0.1/cb", "10.0.0.1", False),
+        ("http://127.0.0.1:49152/cb", "127.0.0.1", True),
+        ("http://127.8.8.8/cb", "127.8.8.8", True),
+        ("http://localhost:3000/cb", "localhost", True),
+        ("http://app.localhost/cb", "app.localhost", True),
+        ("http://[::1]:3000/cb", "::1", True),
     ],
 )
-def test_an_address_on_the_users_own_device_is_told_apart(host: str, loopback: bool) -> None:
-    assert is_loopback(host) is loopback
+def test_one_parser_says_the_host_and_whether_it_is_the_users_own_device(
+    sessions: sessionmaker[Session], there: str, host: str, loopback: bool
+) -> None:
+    stored(sessions, replace(ASKED, redirect_uri=there))
+    assert (host_of(there), is_loopback(host_of(there))) == (host, loopback)
 
 
 # Where a token works
@@ -317,7 +402,7 @@ def test_a_token_for_mcp_is_nobodys_session_at_the_rest_api(
 
 @pytest.mark.parametrize("kind", ["user", "assistant"])
 def test_a_session_without_a_grant_is_nobody_at_mcp(
-    sessions: sessionmaker[Session], account: int, kind: str
+    sessions: sessionmaker[Session], account: int, kind: SessionKind
 ) -> None:
     token = user_token(sessions, account, kind)
     with sessions() as session:
@@ -345,6 +430,18 @@ def test_access_ends_30_days_after_the_approval(
         assert newest_grants(session, account, 10, None, late) == []
 
 
+def test_a_session_can_be_bound_only_to_a_grant_of_its_own_account(
+    sessions: sessionmaker[Session], account: int
+) -> None:
+    with sessions.begin() as session:
+        other = add_account(session, "user-2")
+    connected(sessions, account)
+    connected(sessions, other)
+    swapped = "UPDATE sessions SET grant_id = (SELECT max(id) FROM assistant_grants)"
+    with pytest.raises(IntegrityError, match="grant_of_the_account"), sessions.begin() as session:
+        session.execute(text(f"{swapped} WHERE grant_id IS NOT NULL"))
+
+
 def test_only_an_assistants_session_can_be_bound_to_a_grant(
     sessions: sessionmaker[Session], account: int
 ) -> None:
@@ -353,26 +450,50 @@ def test_only_an_assistants_session_can_be_bound_to_a_grant(
         session.execute(text("UPDATE sessions SET kind = 'user'"))
 
 
-def test_no_request_is_stored_for_the_scope_that_is_not_granted_yet(
-    sessions: sessionmaker[Session],
+@pytest.mark.parametrize(
+    "scopes",
+    [(), ("ninety:write",), ("ninety:read", "ninety:write"), ("made-up",), ("Ninety:Read",), ("",)],
+)
+def test_no_request_is_stored_for_a_scope_that_is_not_granted(
+    sessions: sessionmaker[Session], scopes: tuple[str, ...]
 ) -> None:
-    for scopes in (("ninety:read", "ninety:write"), ("made-up",), ()):
-        with pytest.raises(IntegrityError, match="granted_scopes"):
-            stored(sessions, replace(ASKED, scopes=scopes))
+    with pytest.raises(NotStorable, match="scopes"):
+        stored(sessions, replace(ASKED, scopes=scopes))
+    assert count(sessions, AssistantRequest) == 0
 
 
-def test_a_broader_scope_is_stored_with_the_narrower_it_includes(
-    sessions: sessionmaker[Session], account: int
+def test_the_database_holds_the_scopes_of_a_request_too(sessions: sessionmaker[Session]) -> None:
+    stored(sessions)
+    for scopes in ("ARRAY['ninety:write']", "ARRAY[]::varchar[]"):
+        with pytest.raises(IntegrityError, match="granted_scopes"), sessions.begin() as session:
+            session.execute(text(f"UPDATE assistant_requests SET scopes = {scopes}"))
+
+
+def test_what_a_constraint_refuses_is_raised_inside_the_call(
+    sessions: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    for asked, kept in (
-        (("ninety:propose",), ["ninety:read", "ninety:propose"]),
-        (("ninety:propose", "ninety:read"), ["ninety:propose", "ninety:read"]),
+    monkeypatch.setattr(assistant_requests, "GRANTED", ("ninety:read", "ninety:write"))
+    with sessions() as session, pytest.raises(IntegrityError, match="granted_scopes"):
+        store_request(session, replace(ASKED, scopes=("ninety:write",)), NOW, resource=RESOURCE)
+
+
+@pytest.mark.parametrize(
+    ("asked", "kept"),
+    [
         (("ninety:read",), ["ninety:read"]),
-    ):
-        handle = stored(sessions, replace(ASKED, scopes=asked))
-        with sessions() as session:
-            shown = look_up_request(session, handle, NOW)
-            assert shown is not None and shown.scopes == kept
+        (("ninety:propose",), ["ninety:read", "ninety:propose"]),
+        (("ninety:propose", "ninety:read"), ["ninety:read", "ninety:propose"]),
+        (("ninety:read", "ninety:read"), ["ninety:read"]),
+        (("ninety:propose", "ninety:propose"), ["ninety:read", "ninety:propose"]),
+    ],
+)
+def test_the_scopes_are_stored_once_each_in_one_order_with_the_narrower_a_broader_includes(
+    sessions: sessionmaker[Session], asked: tuple[str, ...], kept: list[str]
+) -> None:
+    handle = stored(sessions, replace(ASKED, scopes=asked))
+    with sessions() as session:
+        shown = look_up_request(session, handle, NOW)
+        assert shown is not None and shown.scopes == kept
 
 
 def test_no_grant_carries_the_scope_that_is_not_granted_yet(
@@ -425,30 +546,92 @@ def test_a_token_for_mcp_is_signed_out_at_every_operation_of_the_rest_api(
 # What a consent screen can be given
 
 
-@pytest.mark.parametrize(
-    ("field", "value"),
-    [
-        ("client_name", ""),
-        ("client_name", "n" * 61),
-        ("client_name", "Two\nlines"),
-        ("client_name", "Bell\x07"),
-        ("client_name", "Turned \u202eround"),
-        ("client_name", "Hidden\u200bbreak"),
-        ("client_name", "Line\u2028separator"),
-        ("redirect_uri", "https://assistant.test/" + "c" * 490),
-        ("redirect_uri", "https://Assistant.test/callback"),
-        ("redirect_uri", "https://assistant.test\u0131/callback"),
-        ("redirect_uri", "/callback"),
-        ("client_id", "https://ASSISTANT.test/oauth/client.json"),
-        ("client_id", "https://ässistant.test/oauth/client.json"),
-        ("client_id", "https://" + "a" * 254 + "/client.json"),
+NOT_STORED = {
+    "client_name": [
+        "",
+        "n" * 61,
+        " ",
+        "\u00a0",
+        " Led by a space",
+        "Followed by a space ",
+        "Two\nlines",
+        "Bell\x07",
+        "Turned \u202eround",
+        "Hidden\u200bbreak",
+        "Line\u2028separator",
+        "Paragraph\u2029separator",
+        "Nobody's \u0378 letter",
+        "Private \ue000 use",
+        "Half \ud800 a pair",
     ],
+    "redirect_uri": [
+        "https://assistant.test/" + "c" * 490,
+        "https://Assistant.test/cb",
+        "HTTPS://assistant.test/cb",
+        "https://assistant.test\u0131/cb",
+        "https://assistant.test/c\u202eb",
+        "https://assistant.test/cb?x=\u00e9",
+        "/cb",
+        "https:///cb",
+        "https://evil.test\\@assistant.test/cb",
+        "https://assistant.test/a\\b",
+        "https://claude.ai@assistant.test/cb",
+        "https://user:word@assistant.test/cb",
+        "https://assistant.test/call\nback",
+        "https://assistant.test/call\tback",
+        " https://assistant.test/cb",
+        "https://assistant.test/cb ",
+        "https://assistant .test/cb",
+        "https://assistant%2etest/cb",
+        "https://assistant.test./cb",
+        "https://assistant..test/cb",
+        "https://assistant.test/cb#frag",
+        "https://assistant.test/cb?x=1#",
+        "https://2130706433/cb",
+        "https://0x7f.1/cb",
+        "https://127.1/cb",
+        "https://010.0.0.1/cb",
+        "https://[::0001]/cb",
+        "https://[::1/cb",
+        "http://assistant.test/cb",
+        "http://10.0.0.1/cb",
+        "ftp://assistant.test/cb",
+        "https://assistant.test/cb?code=planted",
+        "https://assistant.test/cb?x=1&state=planted",
+        "https://assistant.test/cb?x=1;iss=planted",
+        "https://assistant.test/cb?error=planted",
+        "https://assistant.test/cb?error_description=planted",
+        "https://assistant.test/cb?%63ode=planted",
+    ],
+    "client_id": [
+        "https://ASSISTANT.test/oauth/client.json",
+        "https://ässistant.test/oauth/client.json",
+        "https://" + "a" * 254 + "/client.json",
+        "https://claude.ai@assistant.test/client.json",
+        "http://127.0.0.1/client.json",
+        "http://localhost/client.json",
+        "https://assistant.test/" + "c" * 490,
+        "https://assistant.test/client.json#v2",
+    ],
+    "state": ["s" * 513],
+    "code_challenge": ["", "c" * 42, "c" * 44, "c" * 42 + "=", "c" * 42 + "é", VERIFIER + "\n"],
+    "resource": [
+        "https://ninety.test/api/v1",
+        "https://ninety.test/mcp/",
+        "HTTPS://ninety.test/mcp",
+        "",
+    ],
+}
+
+
+@pytest.mark.parametrize(
+    ("field", "value"), [(field, value) for field, values in NOT_STORED.items() for value in values]
 )
-def test_what_a_consent_screen_cannot_show_as_it_is_is_refused_and_never_cut(
+def test_what_cannot_be_stored_as_it_is_is_refused_and_never_cut(
     sessions: sessionmaker[Session], field: str, value: str
 ) -> None:
     changed: dict[str, Any] = {field: value}
-    with pytest.raises(NotShowable, match=field):
+    with pytest.raises(NotStorable, match=field):
         stored(sessions, replace(ASKED, **changed))
     assert count(sessions, AssistantRequest) == 0
 
@@ -457,10 +640,11 @@ def test_what_fits_the_contract_is_stored_as_it_came(sessions: sessionmaker[Sess
     asked = replace(
         ASKED,
         client_name="Ässistent 助手 " + "n" * 47,
-        client_id="https://xn--ssistant-0za.test/" + "c" * 600,
+        client_id="https://xn--ssistant-0za.test/" + "c" * 482,
+        state="s" * 512,
         redirect_uri="http://127.0.0.1:49152/" + "c" * 489,
     )
-    assert (len(asked.client_name), len(asked.redirect_uri)) == (60, 512)
+    assert (len(asked.client_name), len(asked.redirect_uri), len(asked.client_id)) == (60, 512, 512)
     handle = stored(sessions, asked)
     with sessions() as session:
         found = look_up_request(session, handle, NOW)
@@ -488,6 +672,72 @@ def test_ending_one_assistant_ends_its_token_and_no_other(
         assert find_session(session, user, datetime.now(NOW.tzinfo)) is not None
         assert [one.id for one in newest_grants(session, account, 10, None, NOW)] == [kept]
         assert newest_grants(session, account, 10, kept, NOW) == []
+
+
+def nothing_to_redeem(sessions: sessionmaker[Session], decided: Decided | None) -> None:
+    """Whatever the decision came to, no code works and nothing has access."""
+    if decided is not None and decided.code is not None:
+        assert redeem(sessions, decided.code.get_secret_value()) is Refused.INVALID_GRANT
+    with sessions() as session:
+        assert session.scalars(select(AssistantRequest.code_digest)).all() in ([], [None])
+    assert count(sessions, AssistantGrant) == bound(sessions) == 0
+
+
+def test_a_decision_made_with_a_session_that_was_signed_out_meanwhile_decides_nothing(
+    sessions: sessionmaker[Session], account: int
+) -> None:
+    handle, token = stored(sessions), user_token(sessions, account)
+    with sessions.begin() as session:
+        mine = find_session(session, token, NOW)
+        assert mine is not None
+        with sessions.begin() as elsewhere:
+            end_all_sessions(elsewhere, account)
+        decided = decide_request(session, mine, handle, True, NOW)
+    assert decided is None
+    nothing_to_redeem(sessions, decided)
+    with sessions() as session:
+        assert look_up_request(session, handle, NOW) is not None
+
+
+@pytest.mark.parametrize("holding_its_session", [False, True])
+def test_signing_out_everywhere_waits_for_a_decision_and_ends_what_it_approved(
+    sessions: sessionmaker[Session], account: int, database: Engine, holding_its_session: bool
+) -> None:
+    handle, token = stored(sessions), user_token(sessions, account)
+
+    def sign_out() -> None:
+        with sessions.begin() as elsewhere:
+            end_all_sessions(elsewhere, account)
+
+    with ThreadPoolExecutor(1) as threads, sessions.begin() as session:
+        mine = find_session(session, token, NOW)
+        assert mine is not None
+        if holding_its_session:
+            session.execute(
+                select(AccountSession.id).filter_by(id=mine.id).with_for_update(read=True)
+            )
+        decided = decide_request(session, mine, handle, True, NOW)
+        assert decided is not None and decided.code is not None
+        signing_out = threads.submit(sign_out)
+        wait_for_a_blocked_query(database)
+        session.commit()
+        signing_out.result(5)
+    nothing_to_redeem(sessions, decided)
+    assert count(sessions, AccountSession) == 0
+
+
+def test_a_decision_for_an_account_that_was_removed_says_that_it_is_gone(
+    sessions: sessionmaker[Session], account: int
+) -> None:
+    handle, token = stored(sessions), user_token(sessions, account)
+    with sessions.begin() as session:
+        mine = find_session(session, token, NOW)
+        assert mine is not None
+        with sessions.begin() as elsewhere:
+            elsewhere.execute(delete(Account))
+        with pytest.raises(AccountGone):
+            decide_request(session, mine, handle, True, NOW)
+    nothing_to_redeem(sessions, None)
 
 
 def test_signing_out_everywhere_ends_every_grant_and_every_approval(
@@ -536,7 +786,7 @@ def test_a_code_exchanged_while_the_user_signs_out_everywhere_gives_no_access(
         wait_for_a_blocked_query(database)
         session.commit()
         signing_out.result(5)
-    assert count(sessions, AssistantGrant) == count(sessions, AccountSession) == 0
+    assert count(sessions, AssistantGrant) == bound(sessions) == 0
 
 
 def test_the_clean_up_deletes_what_has_expired(
@@ -557,7 +807,7 @@ def test_the_clean_up_deletes_what_has_expired(
     assert (count(sessions, AssistantRequest), count(sessions, AssistantGrant)) == (0, 1)
     with sessions.begin() as session:
         delete_expired_grants(session, NOW + timedelta(days=30))
-    assert count(sessions, AssistantGrant) == count(sessions, AccountSession) == 0
+    assert count(sessions, AssistantGrant) == bound(sessions) == 0
 
 
 # What is kept and what is said

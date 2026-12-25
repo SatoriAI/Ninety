@@ -55,17 +55,18 @@ def upgrade() -> None:
         sa.CheckConstraint(GRANTED_SCOPES, name="granted_scopes"),
         sa.ForeignKeyConstraint(["account_id"], ["accounts.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id"),
+        sa.UniqueConstraint("id", "account_id"),
     )
     op.create_index(op.f("ix_assistant_grants_account_id"), "assistant_grants", ["account_id"])
     op.create_index(op.f("ix_assistant_grants_expires_at"), "assistant_grants", ["expires_at"])
     op.add_column("sessions", sa.Column("grant_id", sa.BigInteger(), nullable=True))
     op.create_index(op.f("ix_sessions_grant_id"), "sessions", ["grant_id"])
     op.create_foreign_key(
-        "sessions_grant_id_fkey",
+        "grant_of_the_account",
         "sessions",
         "assistant_grants",
-        ["grant_id"],
-        ["id"],
+        ["grant_id", "account_id"],
+        ["id", "account_id"],
         ondelete="CASCADE",
     )
     op.create_check_constraint(
