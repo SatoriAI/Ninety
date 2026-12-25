@@ -94,6 +94,21 @@ The MCP tools call these same operations with a token of their own kind. What th
 
 Every `propose_*` is open to an assistant, because none writes to Hevy and an assistant's proposal holds no track.
 
+## Connecting an assistant
+
+An assistant gets a token of its own through an OAuth authorization that Ninety itself answers. Signing in with Hevy only says who the user is; a Hevy token is never what an assistant holds. The OAuth endpoints answer in the shapes of their RFCs and are not part of this contract. The consent is in this contract: four operations, all open to a user's session only, so that an assistant can never widen its own access or see another assistant.
+
+1. The assistant sends the browser to Ninety's authorization endpoint. The server checks the request, stores it for 10 minutes and sends the browser to the app's `/connect` with a random handle in the fragment. There is no cookie, so only the app knows who the user is; it signs the user in first when it has to.
+2. `look_up_assistant_request` gives the consent screen what it shows: the name the assistant gives itself, the host it identifies itself from, the host the answer goes to, whether that is a program on the user's own device, and the scopes. The name is the one text on that screen Ninety did not write, which is why the hosts are always beside it.
+3. `decide_assistant_request` approves or refuses and answers with `redirect_to`, the address to send the browser to. The server builds it; the client adds nothing. A handle is decided once. Consent is asked on every authorization, also for an assistant approved before, because an assistant that holds no secret can be imitated.
+4. The assistant exchanges the code in that address for its token, with the verifier only it holds. The code works for one attempt, right or wrong, within 60 seconds. Only then is the assistant connected.
+
+`list_assistants` is the record of what the user approved and `delete_assistant` ends one. `delete_all_sessions` ends them all, with every approval whose code was not exchanged yet, and `delete_account` removes them with everything else. Access lasts 30 days from the approval and is never extended; after it the assistant asks again.
+
+An assistant's token is bound to `/mcp` and answers 401 at every operation of this contract; a user's session token answers 401 at `/mcp`. The sections here that speak of what an assistant may do describe the MCP tools, which call these operations inside the server.
+
+What an approval allows is its `AssistantScope`. `ninety:read` and `ninety:propose` are granted from the start, since preparing a proposal writes nothing to Hevy. `ninety:write` is named and granted to nobody yet. A scope is the user's answer for one assistant and `mcp_writes` the account's switch: a write needs both.
+
 ## Leaving
 
 `delete_account` disconnects Hevy and deletes everything stored about the user; the two are one operation because Ninety has nothing to keep without Hevy. Routines already written stay in Hevy. Sending it again answers 401, which a client treats as done.

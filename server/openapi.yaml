@@ -1094,6 +1094,166 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v1/assistant-requests/lookup:
+    post:
+      tags: [assistants]
+      summary: Look Up Assistant Request
+      description: |-
+        Read what an assistant asks for, for the consent screen. The browser arrives at the
+        app's `/connect` with the handle of a stored authorization request in the fragment; the
+        handle travels in bodies and never in a path. Reading it changes nothing and can be
+        repeated until the request is decided or expires.
+
+        Open to a user's session only.
+
+        Hevy: no call.
+        Errors: 401 `unauthorized`, 403 `assistant_not_allowed`, 404 `not_found` (the request is
+        unknown, expired or already decided), 413 `content_too_large`, 422 `invalid_request`,
+        429 `rate_limited`.
+      operationId: look_up_assistant_request
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssistantRequestHandle'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssistantRequest'
+        default:
+          description: Any error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+      security:
+      - SessionToken: []
+  /api/v1/assistant-requests/decision:
+    post:
+      tags: [assistants]
+      summary: Decide Assistant Request
+      description: |-
+        Approve or deny what an assistant asks for. It works once: the handle is spent either
+        way, and sending it again answers 404. No code exists before an approval. Approving
+        makes a code that works for one attempt within 60 seconds and only with the assistant's
+        own verifier; the assistant is connected, and listed by `list_assistants`, once it has
+        exchanged that code. Denying deletes the request.
+
+        The answer is the address to send the browser to. The server builds it from the
+        redirect address the request was stored with; the client adds nothing to it.
+
+        Open to a user's session only: an assistant never widens its own access.
+
+        Hevy: no call.
+        Errors: 401 `unauthorized`, 403 `assistant_not_allowed`, 404 `not_found` (the request is
+        unknown, expired or already decided), 413 `content_too_large`, 422 `invalid_request`,
+        429 `rate_limited`.
+      operationId: decide_assistant_request
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssistantDecision'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssistantRedirect'
+        default:
+          description: Any error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+      security:
+      - SessionToken: []
+  /api/v1/assistants:
+    get:
+      tags: [assistants]
+      summary: List Assistants
+      description: |-
+        List the assistants the user connected and whose access has not ended.
+
+        Open to a user's session only: an assistant does not see the others.
+
+        Hevy: no call.
+        Errors: 401 `unauthorized`, 403 `assistant_not_allowed`, 422 `invalid_request`, 429
+        `rate_limited`.
+      operationId: list_assistants
+      security:
+      - SessionToken: []
+      parameters:
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: '`next_cursor` of the page before; absent for the first page.'
+        description: '`next_cursor` of the page before; absent for the first page.'
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          description: The most items to return.
+          default: 20
+        description: The most items to return.
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssistantPage'
+        default:
+          description: Any error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/assistants/{assistant_id}:
+    delete:
+      tags: [assistants]
+      summary: Delete Assistant
+      description: |-
+        End one assistant's access: its token stops working at once. Other assistants, the
+        user's own sessions and the program stay. `delete_all_sessions` ends every assistant
+        at once.
+
+        Open to a user's session only.
+
+        Hevy: no call.
+        Errors: 401 `unauthorized`, 403 `assistant_not_allowed`, 404 `not_found`, 429
+        `rate_limited`.
+      operationId: delete_assistant
+      security:
+      - SessionToken: []
+      parameters:
+      - name: assistant_id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: Successful Response
+        default:
+          description: Any error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/account:
     delete:
       tags: [account]
@@ -1124,6 +1284,122 @@ components:
     Actor:
       type: string
       enum: [user, assistant, ninety]
+    Assistant:
+      properties:
+        id:
+          type: string
+        client_name:
+          type: string
+          maxLength: 60
+          description: The name the assistant gave itself, as it was shown when the user approved.
+            Plain text that Ninety did not write; shown beside `client_host`, never alone.
+        client_host:
+          type: string
+          description: The host the assistant identified itself from.
+        scopes:
+          items:
+            $ref: '#/components/schemas/AssistantScope'
+          type: array
+          description: What the user allowed this assistant.
+        created_at:
+          type: string
+          format: date-time
+          description: When the assistant was connected.
+        expires_at:
+          type: string
+          format: date-time
+          description: '30 days after the user approved. It is fixed: nothing renews it. After it the
+            assistant asks again and the user decides again.'
+      type: object
+      required: [id, client_name, client_host, scopes, created_at, expires_at]
+      description: One assistant the user connected. Nothing else about the assistant is stored.
+    AssistantDecision:
+      properties:
+        request:
+          type: string
+          pattern: ^[A-Za-z0-9_-]{43}$
+          description: The handle from the fragment of `/connect`.
+        approve:
+          type: boolean
+          description: True to connect the assistant with the scopes `look_up_assistant_request` showed;
+            false to refuse.
+      type: object
+      required: [request, approve]
+    AssistantPage:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/Assistant'
+          type: array
+          description: Newest first, by Ninety's own ID.
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: '`null` on the last page.'
+      type: object
+      required: [items, next_cursor]
+    AssistantRedirect:
+      properties:
+        redirect_to:
+          type: string
+          description: 'Where the client sends the browser now: the assistant''s redirect address,
+            carrying `code`, `state` and `iss` after an approval, or `error=access_denied`, `state` and
+            `iss` after a refusal. Built by the server; the client follows it unchanged and keeps nothing
+            of it.'
+      type: object
+      required: [redirect_to]
+    AssistantRequest:
+      properties:
+        client_name:
+          type: string
+          maxLength: 60
+          description: The name the assistant gives itself. Plain text that Ninety did not write and
+            cannot vouch for; a consent screen shows it beside `client_host`, never alone.
+        client_host:
+          type: string
+          description: The host the assistant identifies itself from. Always shown.
+        redirect_host:
+          type: string
+          description: The host the browser is sent to with the answer. Always shown.
+        loopback:
+          type: boolean
+          description: True when the answer goes to a program on the user's own device. Nothing can
+            prove which program receives it, so a consent screen warns.
+        scopes:
+          items:
+            $ref: '#/components/schemas/AssistantScope'
+          type: array
+          description: What an approval would allow.
+        expires_at:
+          type: string
+          format: date-time
+          description: After this the request cannot be decided. 10 minutes after the assistant asked.
+      type: object
+      required: [client_name, client_host, redirect_host, loopback, scopes, expires_at]
+      description: What an assistant asks for, as much as a consent screen shows. Consent is asked
+        every time, also for an assistant that was approved before.
+    AssistantRequestHandle:
+      properties:
+        request:
+          type: string
+          pattern: ^[A-Za-z0-9_-]{43}$
+          description: The handle from the fragment of `/connect`.
+      type: object
+      required: [request]
+    AssistantScope:
+      type: string
+      enum: ['ninety:read', 'ninety:propose', 'ninety:write']
+      description: |-
+        What a user allows an assistant. A broader scope includes the narrower ones. The scope
+        is the user's answer for one assistant; `Settings.mcp_writes` stays the account's
+        switch, and a write needs both.
+
+        - `ninety:read`: read the program, the proposals, the workouts and the change log.
+        - `ninety:propose`: also prepare proposals, and reject the assistant's own. Nothing
+          reaches Hevy by it.
+        - `ninety:write`: also accept proposals and undo the last change, while `mcp_writes` is
+          on. Named for later: no request is granted it yet, so no answer carries it today.
     Change:
       properties:
         id:
