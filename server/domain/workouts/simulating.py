@@ -1,5 +1,6 @@
 """A workout nobody trained, for a demo program."""
 
+from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
 
@@ -7,13 +8,15 @@ from ninety_engine.core import plan, to_hevy_kg
 from ninety_engine.plans import SetRole
 from ninety_engine.program import TrackSlug
 from ninety_engine.state import LoggedExercise, LoggedSet, WorkoutResult
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from server.domain.accounts.locking import lock_account
 from server.domain.programs.reading import CurrentProgram, read_current_program
 from server.domain.proposals.calculating import Missing
-from server.domain.workouts.judging import judge_result
+from server.domain.workouts.judging import Accept, judge_result
 from server.domain.workouts.models import Workout
+from server.domain.workouts.recalculating import look_again
+from server.domain.workouts.viewing import WorkoutView
 
 
 class SimulatedResult(Enum):
@@ -27,10 +30,35 @@ class NotSimulated(Enum):
 
 
 def simulate(
+    sessions: sessionmaker[Session],
+    account_id: int,
+    track: TrackSlug,
+    asked: SimulatedResult,
+    now: datetime,
+    accept: Accept,
+) -> WorkoutView | Missing | NotSimulated:
+    """Record and judge it like one that was read from Hevy, and let `accept` do its part with no
+    transaction open."""
+    with sessions.begin() as session:
+        judged = judge_simulated(session, account_id, track, asked, now)
+    if not isinstance(judged, Judged):
+        return judged
+    if judged.proposal_id is not None:
+        accept(judged.proposal_id)
+    [workout] = look_again(sessions, account_id, [judged.workout_id], now)
+    return workout
+
+
+@dataclass(frozen=True)
+class Judged:
+    workout_id: int
+    proposal_id: int | None
+
+
+def judge_simulated(
     session: Session, account_id: int, track: TrackSlug, asked: SimulatedResult, now: datetime
-) -> Workout | Missing | NotSimulated:
-    """Record and judge it like one that was read from Hevy. Its sets are made here, judged and
-    dropped."""
+) -> Judged | Missing | NotSimulated:
+    """Its sets are made here, judged and dropped."""
     lock_account(session, account_id)
     program = read_current_program(session, account_id)
     if program is None:
@@ -50,8 +78,8 @@ def simulate(
     )
     session.add(record)
     session.flush()
-    judge_result(session, record, simulated_workout(program, track, asked, now), now)
-    return record
+    result = simulated_workout(program, track, asked, now)
+    return Judged(record.id, judge_result(session, record, result, now, asked_by_user=True))
 
 
 def simulated_workout(

@@ -3,6 +3,7 @@
 import json
 from collections.abc import Mapping
 from datetime import datetime, timedelta
+from functools import partial
 from typing import Any
 
 from ninety_engine.codec import from_json
@@ -15,6 +16,7 @@ from ninety_engine.weights import Unit, Weight
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
+from server.domain.changes.automatic import ninety_accepts
 from server.domain.hevy_routines.connected import HevyAccount
 from server.domain.hevy_routines.gate import WriteGate
 from server.domain.hevy_routines.models import HevyExercise, HevyRoutine
@@ -122,7 +124,9 @@ def door_of(account: HevyAccount) -> HevyDoor:
 
 
 def drain_for(account: HevyAccount, now: datetime) -> None:
-    drain(account.sessions, door_of(account).account, now)
+    door = door_of(account)
+    accept_for = partial(ninety_accepts, door.gate, lambda: now)
+    drain(account.sessions, door.account, accept_for, now)
 
 
 def deliver(account: HevyAccount, workout: api.Workout, now: datetime | None = None) -> Workout:

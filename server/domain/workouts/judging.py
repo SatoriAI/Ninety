@@ -1,5 +1,6 @@
 """Judging one workout, and storing what came of it."""
 
+from collections.abc import Callable
 from datetime import datetime
 from typing import Any, cast
 
@@ -22,31 +23,59 @@ from server.domain.workouts.mapping import as_result
 from server.domain.workouts.models import Workout
 from server.hevy import api
 
+# Accepts a proposal by its ID, or leaves it to the user. It commits by itself, so it is called with
+# no transaction open.
+type Accept = Callable[[int], None]
 
-def judge_workout(session: Session, record: Workout, read: api.Workout, now: datetime) -> None:
+
+def judge_workout(
+    session: Session,
+    record: Workout,
+    read: api.Workout,
+    now: datetime,
+    *,
+    asked_by_user: bool = False,
+) -> int | None:
     lock_account(session, record.account_id)
     routines, lifts = routines_of(session, record.account_id), lifts_of(session, record.account_id)
-    judge_result(session, record, as_result(read, routines, lifts), now)
+    result = as_result(read, routines, lifts)
+    return judge_result(session, record, result, now, asked_by_user=asked_by_user)
 
 
-def judge_result(session: Session, record: Workout, result: WorkoutResult, now: datetime) -> None:
+def judge_result(
+    session: Session,
+    record: Workout,
+    result: WorkoutResult,
+    now: datetime,
+    *,
+    asked_by_user: bool = False,
+) -> int | None:
     """Hold the workout, or propose what it moves. Only a `queued` one is judged, so that whatever
     was decided about a workout stands, however often it arrives.
 
     The account stays locked until the transaction ends: two workouts are judged one after the
-    other, and against the program as it is then."""
+    other, and against the program as it is then.
+
+    Return the ID of the proposal when it is for `Accept`: automatic mode is on, and either nobody
+    has judged the workout before or the user asks for it now. Any other proposal can be one the
+    user has seen waiting, or waits because of one."""
     account_id = record.account_id
     mark_stale(session, account_id, now)
     # It was read before the lock, so another process can have judged it since.
     session.refresh(record)
     if record.status != "queued":
-        return
+        return None
+    # Set by the first judging, whatever came of it.
+    never_judged = record.started_at is None
     record.started_at, record.session = result.started_at, result.session
-    if read_switches(session, account_id).paused:
-        return settle(record, "held", "paused")
+    switches = read_switches(session, account_id)
+    if switches.paused:
+        settle(record, "held", "paused")
+        return None
     current = read_current_program(session, account_id)
     if current is None:
-        return settle(record, "held", "no_program")
+        settle(record, "held", "no_program")
+        return None
     tracks = {
         track
         for routine in current.definition.sessions
@@ -54,15 +83,18 @@ def judge_result(session: Session, record: Workout, result: WorkoutResult, now: 
         for track in routine.tracks
     }
     if tracks & holders(session, account_id).keys():
-        return settle(record, "held", "awaiting_decision")
+        settle(record, "held", "awaiting_decision")
+        return None
     advanced = advance(current.definition, current.state, current.prefs, result)
     verdicts = cast(Any, to_json(advanced))["verdicts"]
     if advanced.reason is not None:
-        return settle(record, "held", advanced.reason.value, verdicts)
+        settle(record, "held", advanced.reason.value, verdicts)
+        return None
     proposal = propose(session, account_id, "workout", JudgedWorkout(record.id, advanced), now)
     # For the type checker: there is a program, and nothing holds the tracks.
     assert isinstance(proposal, Proposal)
     settle(record, "proposed", None, verdicts)
+    return proposal.id if switches.automatic and (never_judged or asked_by_user) else None
 
 
 def settle(record: Workout, status: Any, held: str | None, verdicts: Any = ()) -> None:

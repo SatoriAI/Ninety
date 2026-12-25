@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from server.api.routes.programs import MAX_BODY_BYTES
 from server.domain.accounts.removing import remove_account
 from server.domain.base import Base
+from server.domain.changes import automatic
 from server.domain.hevy_routines.connected import HevyAccount
 from server.domain.programs.reading import read_current_program
 from server.domain.proposals import calculating
@@ -34,6 +35,7 @@ from server.domain.workouts.forgetting import delete_records_of_other_workouts
 from server.domain.workouts.models import Workout
 from server.domain.workouts.queueing import add_record
 from server.domain.workouts.viewing import can_recalculate
+from server.hevy.api import Routine
 from server.hevy.api import Workout as HevyWorkout
 from server.hevy.errors import HevyError, HevyUnavailable
 from server.tests import workouts
@@ -1090,3 +1092,108 @@ def test_the_engines_refusal_to_count_is_not_an_error(
     monkeypatch.setattr(calculating, "count_anyway", refuse)
     assert refusal(count(user, workout)) == (422, ["invalid_request"], ["track"])
     assert user.read(path(workout))["status"] == "held"
+
+
+# Automatic mode
+
+
+def switched_on(user: Caller, account: HevyAccount) -> None:
+    """After a change the user accepted, which wrote to Hevy for the first time."""
+    accept_over_http(user, user.propose("/api/v1/program/tracks/deadlift/skip")["id"])
+    switch(account, automatic=True)
+
+
+def last_change(user: Caller) -> tuple[str, str, str | None]:
+    change = user.read("/api/v1/changes")["items"][0]
+    return change["kind"], change["applied_by"], change["workout_id"]
+
+
+def test_recalculating_accepts_what_it_judges_in_automatic_mode(
+    user: Caller, account: HevyAccount, hevy: Reads
+) -> None:
+    switched_on(user, account)
+    # The routines Ninety knows of are in Hevy too, so they keep their IDs when they are written.
+    names = {"exercises": (), "created_at": NOW, "updated_at": NOW}
+    hevy.stored_routines += [
+        Routine(id=f"user-1-{lift}", title=lift, **names) for lift in (BENCH, SQUAT)
+    ]
+    hevy.workouts += [
+        bench("w1", 1),
+        bench("w2", 2),
+        hevy_workout("w3", day(3), "80x5, 92.5x5, 105x5", "squat", "user-1-squat"),
+    ]
+    taken: list[int] = []
+    hevy.meanwhile = lambda: taken.append(user.app.state.sessions.kw["bind"].pool.checkedout())
+    first, second, third = recalculated(user)
+    assert [(one["status"], one["held"]) for one in (first, second, third)] == [
+        ("counted", None),
+        ("held", "stale"),
+        ("counted", None),
+    ]
+    assert last_change(user) == ("workout", "ninety", third["id"])
+    assert taken == [0]
+
+
+def test_a_workout_the_user_asks_for_again_is_accepted_although_it_was_judged_before(
+    user: Caller, account: HevyAccount
+) -> None:
+    workout = deliver(account, bench("w", 1))
+    [proposal] = proposals_of(account, workout)
+    switched_on(user, account)
+    assert user.post(f"/api/v1/proposals/{proposal.id}/reject").status_code == 200
+    [read] = recalculated(user, workout)
+    assert read["status"] == "counted"
+    assert last_change(user) == ("workout", "ninety", str(workout.id))
+
+
+def test_an_error_of_ours_while_accepting_leaves_the_answer_and_the_proposal(
+    user: Caller, account: HevyAccount, hevy: Reads, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(*_: Any) -> Any:
+        raise ValueError("80 kg x 5")
+
+    switched_on(user, account)
+    monkeypatch.setattr(automatic, "accept", fail)
+    hevy.workouts.append(bench("w", 1))
+    [read] = recalculated(user)
+    assert read["status"] == "proposed"
+    assert user.read(f"/api/v1/proposals/{read['proposal_id']}")["status"] == "pending"
+
+
+def test_a_dry_run_accepts_nothing_in_automatic_mode(
+    user: Caller, account: HevyAccount, hevy: Reads
+) -> None:
+    switched_on(user, account)
+    hevy.workouts.append(bench("w", 1))
+    before = everything(user.database)
+    assert user.post(DRY_RUNS, {"workout_id": None}).json()["held"] is None
+    assert everything(user.database) == before
+
+
+def test_a_simulated_workout_is_accepted_and_written_in_automatic_mode(
+    user: Caller, demo: HevyAccount, hevy: Reads
+) -> None:
+    switched_on(user, demo)
+    for _ in range(2):
+        workout = user.post(SIMULATIONS, {"track": "squat", "result": "as_planned"}).json()
+        assert (workout["status"], workout["can_count"]) == ("counted", False)
+        assert last_change(user) == ("workout", "ninety", workout["id"])
+    assert program_state(demo).track(SQUAT).week == 3
+    titles = {one.title: one for one in hevy.stored_routines}
+    assert titles["Squat"].exercises[0].pinned_notes[0].content.startswith("Cycle 1, week 3")
+    assert hevy.workouts == []
+
+
+@pytest.mark.parametrize("on", [True, False])
+def test_a_simulation_before_anything_was_written_or_with_the_switch_off_waits_for_the_user(
+    user: Caller, demo: HevyAccount, on: bool
+) -> None:
+    if on:
+        switch(demo, automatic=True)
+    else:
+        switched_on(user, demo)
+        switch(demo)
+    workout = user.post(SIMULATIONS, {"track": "squat", "result": "as_planned"}).json()
+    assert workout["status"] == "proposed"
+    proposal = user.read(f"/api/v1/proposals/{workout['proposal_id']}")
+    assert (proposal["status"], proposal["change_id"]) == ("pending", None)

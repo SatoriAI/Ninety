@@ -125,6 +125,7 @@ Every table hangs off `accounts` through foreign keys that cascade, so deleting 
 - **Judging before a change** (`judge_waiting` in `server/domain/workouts/`, section 8.7 of the rules) concerns every proposal but one of origin `workout`: a new training max, preferences, another unit, a skip, a count by hand and a new program, from the user or an assistant. It takes the account's workouts that Hevy has announced and nobody has judged, also those that are not due yet or that the worker is reading right now, and handles them exactly like the worker. Whoever is first has judged a workout.
   - An assistant's proposal gives way to a workout that moves its track, and accepting it is then `proposal_stale`. A proposal of the user holds its tracks, so the workout is held as `awaiting_decision` and, where the change plans its routine, is `stale` right after.
   - At most 10 workouts for one request, the oldest first. While any is unjudged, because Hevy did not answer for it, it could not be read, or there were more, the answer is 503 `hevy_unavailable` (403 `hevy_not_connected` without access) and the proposal waits. The next request goes on from there. A workout that could not be read is `failed` by then and holds up only the one request.
+  - After such an answer the program, its routines and the changes are as they were. The workouts read before the one that failed are judged all the same: one can be held, or have a proposal of its own that displaced an assistant's.
 - **Migration 0007 takes the programs with it when it is downgraded.** Their routines name changes that are gone, and nothing before it could make a program.
 
 ### Finishing what a change owes
@@ -175,6 +176,18 @@ The worker process `python -m server.worker.finish_changes` calls `finish_what_w
 - **When Hevy does not answer,** the workout stays `queued` and waits as long again as it already has, from 1 minute to 1 hour, and at least as long as a rate limit asks. After 24 hours it is `failed`. It is `failed` at once when Hevy refuses the request, does not have the workout or no longer accepts the account's tokens.
 - **When the worker dies or fails,** the workout is free again 10 minutes after it was claimed, and `failed` after 5 attempts.
 - **At most 4 accounts are read at once** by one process. Each takes one connection from the pool at a time, and one outside it while its tokens are refreshed: 8 for one worker at the very most.
+
+### Automatic mode
+
+With `automatic` on, Ninety accepts the proposal a workout leads to, through the same `accept` as the route, as `ninety`. Everything that holds there holds here: the ownership check, the record with its calculation, one write of a routine at a time, and the worker that finishes what Hevy did not take.
+
+- **What it accepts.** Only a proposal of origin `workout`, for an account that is not paused and to whose Hevy something the user accepted was written before (`has_copy`). `ninety_may_accept` asks all of it with the account locked, before Hevy is asked and again in the transaction that moves the program. A count by hand, a skip, a training max, preferences, a program and whatever an assistant proposed always wait for the user.
+- **When it accepts.** Right after the judging that made the proposal, with the switch on at that moment, and never later. In the worker that is only the first judging of a workout. In `recalculate` and `simulate_workout` the user asks for the workout now, so it can be one that was judged before.
+- **When it does not.** A proposal that Ninety did not accept then is the user's, for good: because Hevy did not answer or lets nobody in, because the process died, because the switch was off or was switched off in between, because the user decided first. Nothing tries again. A workout that comes back into the queue, after its proposal expired or because the proposal it waited for was rejected, is judged again and its proposal waits for the user. So does one that is judged while a user accepts something else.
+- **Switching it on** accepts nothing that waits. **Switching it off** stops what has not moved the program yet; a change that was accepted is written to the end.
+- **One after the other.** Each workout is judged and accepted before the next one of the account is judged. Accepting opens the track anew, so of two workouts for one lift that arrive together the older counts and the other is `stale`.
+- **Nothing is open while Hevy answers,** in `simulate_workout` too: it judges in one transaction, accepts, and reads what became of the workout in another.
+- **The log** has the proposal's ID, the account's and the outcome.
 
 ### Asking about workouts
 

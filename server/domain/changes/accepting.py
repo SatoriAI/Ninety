@@ -13,6 +13,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from server.domain.accounts.hevy_access import NotConnected
+from server.domain.changes.allowing import ninety_may_accept
 from server.domain.changes.finishing import finish_change
 from server.domain.changes.following import follow
 from server.domain.changes.models import Actor, Change, ChangeRoutine
@@ -35,6 +36,7 @@ type Clock = Callable[[], datetime]
 class NotAccepted(Enum):
     NOT_FOUND = "not_found"
     MCP_WRITES_OFF = "mcp_writes_off"
+    NOT_BY_NINETY = "not_by_ninety"
     REJECTED = "rejected"
     STALE = "stale"
     HEVY_NOT_CONNECTED = "hevy_not_connected"
@@ -87,6 +89,8 @@ def look_up(
         return NotAccepted.REJECTED
     if proposal.status == "stale":
         return NotAccepted.STALE
+    if applied_by == "ninety" and not ninety_may_accept(session, proposal):
+        return NotAccepted.NOT_BY_NINETY
     return proposal
 
 
