@@ -8,12 +8,14 @@ export const en = {
   'accept.creates': 'New routines in Hevy: {count} ({names})',
   'accept.first':
     'This is your first change. It creates the routines in Hevy, and Ninety cannot undo it, because Hevy offers no way to delete them.',
+  'accept.firstStep': 'Accept or reject',
   'accept.lost':
     'There was no answer. The proposal was read again, and you see how it stands now. Sending it again is safe.',
   'accept.lostUnread':
     'There was no answer, and the proposal could not be read again. It may have been accepted. Sending it again is safe.',
   'accept.notNow': 'Not now',
   'accept.replaces': 'Routines replaced in Hevy: {count} ({names})',
+  'accept.secondStep': 'Second step: accept this proposal',
   'accept.writing': 'Writing into Hevy. This can take a minute.',
   'actor.assistant': 'your AI assistant',
   'actor.ninety': 'Ninety, in automatic mode',
@@ -26,6 +28,7 @@ export const en = {
   'change.notFound': 'Change not found',
   'change.notFoundHint': 'There is no such change in your account.',
   'change.tryAgain': 'Try again',
+  'change.triedAgain': 'Tried again, {when}. The routines above show how it stands now.',
   'change.unfinished': 'Not every routine is in Hevy yet.',
   'change.writes': 'What happened in Hevy',
   'changes.heading': 'Changes',
@@ -167,6 +170,7 @@ export const en = {
   'proposal.origin': '{origin}, {when}.',
   'proposal.reject': 'Reject',
   'proposal.rejectConfirm': 'Reject for good',
+  'proposal.rejectStep': 'Second step: reject this proposal',
   'proposal.replaces':
     "Accepting replaces the whole routine in Hevy: what you changed there in its title, exercises, sets and pinned notes comes back only by undoing. Rest times, supersets and the routine's own notes may be lost for good.",
   'proposalKind.count_anyway': 'Count a workout by hand',
@@ -246,7 +250,7 @@ export const en = {
   'write.differed':
     'The routine in Hevy was no longer as Ninety had written it. That version was replaced.',
   'write.pending':
-    'Not in Hevy yet, because Hevy did not answer. Ninety keeps trying for up to 24 hours.',
+    'Not in Hevy yet. Ninety is still writing it, and keeps trying for up to 24 hours.',
   'write.replaced': 'Written into Hevy. It replaced the routine that was there.',
   'write.takenBy': 'A newer change writes this routine now',
   'write.written': 'Written into Hevy.',

@@ -121,6 +121,89 @@ test('a routine that was changed in Hevy is replaced, and the change says so', a
   await expect(written(page, 'Squat')).not.toContainText(t('write.differed'));
 });
 
+test('the same program again is not called the first change', async ({ page }) => {
+  await withProgram(page, 'repeats-a-program');
+  const again = await proposeSamples(page);
+  expect(again.effect).toMatchObject({ tracks: [], routines: [] });
+  await open(page, `/proposals/${again.id}`);
+  await expect(page.getByText(t('effect.noRoutines')).first()).toBeVisible();
+  await expect(page.getByText(t('accept.first'))).toHaveCount(0);
+  await button(page, 'accept.accept').tap();
+  await button(page, 'accept.confirmNoWrite').tap();
+  await expect(state(page, 'applied')).toBeVisible();
+  const { items } = await (await askAsAccount(page, 'GET', '/changes')).json();
+  expect(items.map(({ can_undo }: Schemas['Change']) => can_undo)).toEqual([true, false]);
+});
+
+test('from the keyboard the focus follows the steps, and a held key accepts nothing', async ({
+  page,
+}) => {
+  await signIn(page, 'uses-the-keyboard');
+  const { id } = await proposeSamples(page);
+  await open(page, `/proposals/${id}`);
+  const { sent, release } = await holdAccept(page);
+  release();
+  const step = (key: MessageKey) => page.getByRole('group', { name: t(key), exact: true });
+  await expect(page.locator(':focus')).toHaveText('New program');
+  await button(page, 'accept.accept').focus();
+  // Pressed once and held: the browser repeats the key.
+  for (let repeated = 0; repeated < 5; repeated += 1) await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await expect(step('accept.secondStep')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(button(page, 'accept.confirm')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await expect(step('accept.firstStep')).toBeFocused();
+  expect(sent).toEqual([]);
+  await button(page, 'proposal.reject').focus();
+  await page.keyboard.press('Enter');
+  await expect(step('proposal.rejectStep')).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await button(page, 'proposal.keep').tap();
+  await button(page, 'accept.accept').tap();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await expect(state(page, 'applied')).toBeVisible();
+  expect(sent).toHaveLength(1);
+});
+
+test('somebody who comes back while Hevy is being written to is not told that it did not answer', async ({
+  page,
+}) => {
+  await signIn(page, 'comes-back-early');
+  await moveHevy(page, { seconds: 4 });
+  const { id } = await proposeSamples(page);
+  const accepting = acceptDirectly(page, id);
+  const read = async () => (await askAsAccount(page, 'GET', `/proposals/${id}`)).json();
+  await expect.poll(async () => (await read()).status).toBe('applied');
+  await open(page, `/proposals/${id}`);
+  await expect(written(page, 'Squat')).toContainText('Not in Hevy yet.');
+  await expect(page.getByText(/did not answer/)).toHaveCount(0);
+  await accepting;
+});
+
+test('trying again without success says that it was tried, once it is known', async ({ page }) => {
+  await signIn(page, 'tries-in-vain');
+  await moveHevy(page, { most_routines: 2 });
+  const { change_id } = await acceptDirectly(page, (await proposeSamples(page)).id);
+  await open(page, `/changes/${change_id}`);
+  await expect(page.getByText(/^Tried again/)).toHaveCount(0);
+  const { promise: held, resolve: release } = Promise.withResolvers<void>();
+  const accepted = page.waitForResponse(ACCEPT);
+  await page.route(`/api/v1/changes/${change_id}`, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await button(page, 'change.tryAgain').tap();
+  await (await accepted).finished();
+  await expect(button(page, 'change.tryAgain')).toBeEnabled();
+  await expect(page.getByText(/^Tried again/)).toHaveCount(0);
+  release();
+  await expect(page.getByText(/^Tried again, .*20\d\d/)).toBeVisible();
+  await expect(written(page, 'Squat')).toContainText(t('failure.hevy_routine_limit'));
+});
+
 test('accepting takes two steps', async ({ page }) => {
   await signIn(page, 'thinks-again');
   const { id } = await proposeSamples(page);
@@ -194,6 +277,7 @@ for (const [reason, moods] of [
     await expect(written(page, 'Overhead press')).toContainText(t('write.created'));
     await expect(written(page, 'Squat')).toContainText(t(`failure.${reason}`));
     await expect(button(page, 'change.tryAgain')).toBeEnabled();
+    await expect(page.getByText(/^Tried again/)).toHaveCount(0);
     const signIns = reason === 'hevy_not_connected' ? 1 : 0;
     await expect(button(page, 'signIn.continue')).toHaveCount(signIns);
     await page.getByRole('link', { name: t('proposal.homeLink') }).tap();

@@ -143,6 +143,7 @@ test('a first change is a new program where no lift had a place before', () => {
   expect(isFirstChange({ kind: 'program', effect: effect(null) })).toBe(true);
   expect(isFirstChange({ kind: 'program', effect: effect(position) })).toBe(false);
   expect(isFirstChange({ kind: 'skip', effect: effect(null) })).toBe(false);
+  expect(isFirstChange({ kind: 'program', effect: { ...effect(null), tracks: [] } })).toBe(false);
 });
 
 test('only a routine that Hevy holds is replaced', () => {

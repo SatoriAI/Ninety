@@ -29,10 +29,12 @@ export function describeWrites({ routines }: Schemas['Effect']): string[] {
 
 /**
  * Whether this makes the account's first change, which nothing can undo. The API has no field for
- * it; a new program in which no lift had a place before is the same thing.
+ * it. It lists the lifts that change, and only a first program lists some that had no place before;
+ * a later one with the same numbers lists none at all.
  */
 export function isFirstChange({ kind, effect }: Pick<Schemas['Proposal'], 'kind' | 'effect'>) {
-  return kind === 'program' && effect.tracks.every(({ before }) => before === null);
+  const { tracks } = effect;
+  return kind === 'program' && tracks.length > 0 && tracks.every(({ before }) => before === null);
 }
 
 /** What became of a lift, with the line of the API where it gives one. */

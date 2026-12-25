@@ -9,6 +9,7 @@ import { t } from '@/i18n/t';
 import { AcceptFailure } from './AcceptFailure';
 import { describeWrites, isFirstChange, replacesRoutines } from './describeEffect';
 import { isSameEffect, useAccept } from './useAccept';
+import { Step } from './Step';
 import { useRejectProposal } from './useRejectProposal';
 
 /** What accepting would do, said before it can be done, and the two ways to decide. */
@@ -17,6 +18,7 @@ export function Decision({ proposal }: { proposal: components['schemas']['Propos
   const { accept, isPending: accepting, error } = useAccept(id);
   const reject = useRejectProposal(id);
   const [armed, setArmed] = useState<'accept' | 'reject' | null>(null);
+  const [pressed, setPressed] = useState(false);
   // What the person has read. It is calculated again when another proposal is accepted.
   const [seen, setSeen] = useState(effect);
   const isNew = !isSameEffect(seen, effect);
@@ -26,6 +28,7 @@ export function Decision({ proposal }: { proposal: components['schemas']['Propos
   function arm(decision: 'accept' | 'reject') {
     setSeen(effect);
     setArmed(decision);
+    setPressed(true);
   }
 
   return (
@@ -35,34 +38,34 @@ export function Decision({ proposal }: { proposal: components['schemas']['Propos
       {isFirstChange(proposal) && <Body>{t('accept.first')}</Body>}
       {isNew && <Callout>{t('accept.changed')}</Callout>}
       {(armed === null || isNew) && (
-        <>
+        <Step label={t('accept.firstStep')} takesFocus={pressed}>
           <Button disabled={busy} onPress={() => arm('accept')}>
             {t('accept.accept')}
           </Button>
           <Button disabled={busy} onPress={() => arm('reject')}>
             {t('proposal.reject')}
           </Button>
-        </>
+        </Step>
       )}
       {armed === 'accept' && !isNew && (
-        <>
+        <Step label={t('accept.secondStep')} takesFocus={pressed}>
           <Button disabled={busy} onPress={() => accept(seen)}>
             {t(writes ? 'accept.confirm' : 'accept.confirmNoWrite')}
           </Button>
           <Button disabled={busy} onPress={() => setArmed(null)}>
             {t('accept.notNow')}
           </Button>
-        </>
+        </Step>
       )}
       {armed === 'reject' && !isNew && (
-        <>
+        <Step label={t('proposal.rejectStep')} takesFocus={pressed}>
           <Button disabled={busy} onPress={() => reject.mutate()}>
             {t('proposal.rejectConfirm')}
           </Button>
           <Button disabled={busy} onPress={() => setArmed(null)}>
             {t('proposal.keep')}
           </Button>
-        </>
+        </Step>
       )}
       <View role="status">
         {accepting && <Body>{t(writes ? 'accept.writing' : 'accept.accepting')}</Body>}

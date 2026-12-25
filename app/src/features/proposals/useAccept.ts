@@ -63,7 +63,14 @@ export function useAccept(id: string) {
   });
   const filters = { mutationKey };
   const last = useMutationState({ filters, select: ({ state }) => state }).at(-1);
-  return { accept: mutate, isPending: last?.status === 'pending', error: last?.error ?? null };
+  const hasFinished = last?.status === 'success' && last.variables === null;
+  return {
+    accept: mutate,
+    isPending: last?.status === 'pending',
+    error: last?.error ?? null,
+    /** When a change was last tried again, once the API has answered. */
+    triedAt: hasFinished ? new Date(last.submittedAt).toISOString() : null,
+  };
 }
 
 export function isSameEffect(one: Schemas['Effect'], other: Schemas['Effect']): boolean {

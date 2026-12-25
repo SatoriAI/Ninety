@@ -1,15 +1,16 @@
-import { useQuery } from '@tanstack/react-query';
+import { useIsFetching, useQuery } from '@tanstack/react-query';
 import { View } from 'react-native';
 
 import { errText } from '@/api/errors';
-import { changeQuery, programQuery } from '@/api/queries';
+import { changeQuery, keys, programQuery } from '@/api/queries';
 import type { components } from '@/api/schema';
 import { Body, Button, ErrorNote, SectionHeading, TextLink } from '@/components/ui';
 import { Card, Cards } from '@/features/preview/RoutineCards';
 import { AcceptFailure } from '@/features/proposals/AcceptFailure';
 import { useAccept } from '@/features/proposals/useAccept';
 import { ContinueWithHevy } from '@/features/sign-in/ContinueWithHevy';
-import { t } from '@/i18n/t';
+import { LOCALE, t } from '@/i18n/t';
+import { formatMoment } from '@/lib/formatDate';
 import { gate } from '@/lib/gate';
 
 import { describeRoutines, isWaitingForHevy } from './describeWrite';
@@ -73,13 +74,20 @@ function Writes({ change, program }: WritesProps) {
 
 /** Accepting the same proposal again writes only what Hevy does not hold. */
 function TryAgain({ proposalId }: { proposalId: string }) {
-  const { accept, isPending, error } = useAccept(proposalId);
+  const { accept, isPending, error, triedAt } = useAccept(proposalId);
+  // Until the change is read again, nobody knows here what the try has done.
+  const isReading = useIsFetching({ queryKey: keys.changes }) > 0;
   return (
     <>
       <Button disabled={isPending} onPress={() => accept(null)}>
         {t('change.tryAgain')}
       </Button>
-      <View role="status">{isPending && <Body>{t('accept.writing')}</Body>}</View>
+      <View role="status">
+        {isPending && <Body>{t('accept.writing')}</Body>}
+        {triedAt && !isReading && (
+          <Body>{t('change.triedAgain', { when: formatMoment(triedAt, LOCALE) })}</Body>
+        )}
+      </View>
       {error && !isPending && <AcceptFailure error={error} />}
     </>
   );

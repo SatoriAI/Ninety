@@ -42,6 +42,7 @@ type Moods = {
   writes?: Mood;
   spares?: number;
   most_routines?: number;
+  seconds?: number;
   renames?: boolean;
 };
 

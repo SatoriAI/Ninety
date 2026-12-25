@@ -1,6 +1,7 @@
 """The local stand-in for Hevy, which a browser test can make refuse, fall silent or change."""
 
 from dataclasses import dataclass, field
+from time import sleep
 from typing import Literal
 
 from fastapi import APIRouter
@@ -31,6 +32,8 @@ class Moods(BaseModel):
     writes: Mood = "fine"
     spares: int = 0
     most_routines: int = 4
+    # How long Hevy takes over each write.
+    seconds: float = 0
     # The user renames the first routine in Hevy.
     renames: bool = False
 
@@ -57,6 +60,7 @@ class MovableWrites(HevyWritesStub):
 
     def update_routine(self, access: SecretStr, routine_id: str, content: RoutineContent) -> None:
         moods = self.moods
+        sleep(moods.seconds)
         places = [routine.id for routine in self.account.stored_routines]
         if moods.writes != "fine" and places.index(routine_id) >= moods.spares:
             raise FAILURES[moods.writes]
