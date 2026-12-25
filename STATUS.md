@@ -367,3 +367,11 @@ Następne zadania aplikacji: „Look for new workouts” (przeliczenie bez treni
 Zlecenia: 123, Fable 44.
 
 **Niestabilny test przeglądarkowy (nie z PR #57):** `deleting the account by touch, at every width` w `twoStepsMoving.browser.test.ts` - przy dwóch workerach ok. połowa powtórzeń pada, także na `main`; przy jednym przechodzi. Do naprawy przez autora aplikacji razem z dzieleniem kont w testach gestów (po PR #58).
+
+### 25.12 noc: PR #56, krytyczne `Review 1/3: APPROVED` (00123ad), ale konflikt z `main` po #57
+
+Recenzent przeczytał RFC 6749/7636/8252/8414/8707/9207 z lustra opublikowanych tekstów (strona wydawcy zablokowana także u niego); zgodne z kodem poza brakiem `Pragma: no-cache`. 69 mutacji, 67 wykrytych. Przeczytałem `routes/oauth.py`.
+Zlecone autorowi (a2ed9b8) razem z wciągnięciem `main`: `client_id` bez ścieżki / z segmentem kropkowym / z portem odrzucany; `state`, którego brama by nie przyjęła, nie jest odsyłany w błędach sprzed bramy; `Pragma: no-cache`; ścieżki ze slashem na końcu → JSON 404 (dziś 307 pod dowolny `Host`); ostrzejszy test wysyłania dla pliku pobierającego; linia README o `MCP_CLIENT_HOSTS`. Potem krótka runda 2.
+**Ryzyka przyjęte (zapisane):** host z listy rozwiązujący się na adres prywatny jest pobierany - lista jest jedyną obroną; dziennik dostępu uvicorn, gdyby go włączyć, zawierałby query autoryzacji (wyłączony w `make dev` i w obrazie - **nie włączać na wdrożeniu**); bez preflight (klient przeglądarkowy działa tylko prostym GET i formularzem); brak limitu równoległych pobrań.
+Do briefu `/mcp` i do pierwszego prawdziwego połączenia Claude/ChatGPT: listy w komentarzu PR #56.
+Zlecenia: 124, Fable 45.
