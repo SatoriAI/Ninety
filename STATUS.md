@@ -289,3 +289,10 @@ Zweryfikowane: specyfikacja MCP **2026-07-28** (bez sesji protokołu i bez `init
 ### 25.12, MCP: ustalenia po wyszukiwaniu (dodatek w `design/mcp.md`)
 
 Claude i ChatGPT obsługują Client ID Metadata Documents (oraz DCR i klienta predefiniowanego). Adresy powrotu: Claude `https://claude.ai/api/mcp/auth_callback` (Claude Code: loopback); ChatGPT przy poprawnym `iss` (RFC 9207) używa stałego `https://chatgpt.com/connector_platform_oauth_redirect` i odrzuca odpowiedź bez `iss`, gdy metadane go ogłaszają. Źródło: streszczenia stron dokumentacji z wyszukiwarki, strony nieotwierane stąd - do potwierdzenia na pierwszym prawdziwym żądaniu. Decyzje CTO: CIMD + lista hostów, `iss` zawsze, bez DCR; pięć narzędzi z briefu pod ich nazwami (dwa jako wybór pól z `read_program`), pozostałe odczyty pod nazwami operacji; `ninety:propose` od początku (bo `propose_training_max` jest w zakresie zobowiązanym).
+
+### 25.12, PR #48 runda 1 (reviewer): CHANGES REQUESTED
+
+Cofnięcie działa od końca do końca, żadna reguła niezłamana. Blokujące: odmowa cofnięcia, gdy zmiana nie jest już ostatnia, nic nie mówi (przyciski znikają, następne zdanie to „This change has nothing left to write into Hevy.”). Decyzje CTO: „Sign out” ignoruje naciśnięcie tylko wtedy, gdy naciśnięcie zaczęło się gdzie indziej w ostatnich 500 ms (dziś stuknięcie po przewinięciu nic nie robi, a sześć stuknięć co 600 ms nigdy nie wylogowuje); starsza zmiana obok nowszej nie mówi „still writing”. Autor poprawia.
+Do serwera (tekst): zdanie 503 przy cofnięciu/przyjęciu „Nothing was changed” → „Your program was not changed” (czekający trening mógł zostać oceniony).
+Do ekranu ustawień (następne zadanie aplikacji): `PUT /settings` zastępuje wszystkie trzy przełączniki - czytać tuż przed wysłaniem; tryb automatyczny nigdy nie przyjmuje tego, o co poprosił użytkownik lub asystent; usunięcie konta przez `TwoSteps`.
+Atrapa Hevy w testach przeglądarkowych raportuje tylko tytuły rutyn oraz ciężary i powtórzenia - przywracanie ćwiczeń i notatek przy cofnięciu sprawdzają testy serwera, nie przeglądarkowe.
