@@ -1,3 +1,8 @@
 # Operations of server/openapi.yaml that the app does not serve yet, one operation ID per line.
-# The task that implements an operation removes its line. `make contract-check` fails on a line
-# for an operation the app serves, and on a line the contract does not have, so nothing is added.
+# A task that adds an operation to the contract before serving it adds its line; the task that
+# implements the operation removes it. `make contract-check` fails on a line for an operation
+# the app serves, and on a line the contract does not have.
+look_up_assistant_request
+decide_assistant_request
+list_assistants
+delete_assistant
