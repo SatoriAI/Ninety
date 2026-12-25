@@ -21,6 +21,7 @@ export const keys = {
   /** Requests that go on when their screen is left, and that it finds again. */
   proposing: ['proposing'],
   accepting: (id: string) => ['accepting', id],
+  undoing: (id: string) => ['undoing', id],
 } as const;
 
 export function healthQuery() {
@@ -99,12 +100,14 @@ export function changesQuery() {
   });
 }
 
+export function readChange(id: string, signal?: AbortSignal) {
+  const params = { path: { change_id: id } };
+  return unwrap(api.GET('/api/v1/changes/{change_id}', { params, signal }));
+}
+
 export function changeQuery(id: string) {
   return queryOptions({
     queryKey: keys.change(id),
-    queryFn: ({ signal }) => {
-      const params = { path: { change_id: id } };
-      return unwrap(api.GET('/api/v1/changes/{change_id}', { params, signal }));
-    },
+    queryFn: ({ signal }) => readChange(id, signal),
   });
 }

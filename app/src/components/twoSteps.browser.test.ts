@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test';
 
 import { t } from '@/i18n/t';
 
-import { proposeSamples } from '../../browser-tests/asAccount';
+import { acceptSkip, proposeSamples, startProgram } from '../../browser-tests/asAccount';
 import { expectApart, GESTURES } from '../../browser-tests/gestures';
 import { signIn } from '../../browser-tests/signIn';
 import { test } from '../../browser-tests/test';
@@ -43,6 +43,20 @@ const ACTIONS = [
     sends: /\/api\/v1\/sessions$/,
     open: async () => {},
     done: (page: Page) => expect(page).toHaveURL('/sign-in'),
+  },
+  {
+    what: 'undoing',
+    label: t('undo.undo'),
+    question: t('undo.step'),
+    first: t('undo.undo'),
+    keep: t('undo.keep'),
+    confirm: t('undo.confirm'),
+    sends: /\/api\/v1\/changes\/\d+\/undo$/,
+    open: async (page: Page) => {
+      await startProgram(page);
+      await page.goto(`/changes/${await acceptSkip(page, 'squat')}`);
+    },
+    done: (page: Page) => expect(page.getByText(/^Undone by you, /)).toBeVisible(),
   },
 ];
 

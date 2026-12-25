@@ -11,7 +11,12 @@ import { slugName } from '@/i18n/slugName';
 import { LOCALE, t } from '@/i18n/t';
 import { formatMoment } from '@/lib/formatDate';
 
+import { ChangeLink } from './ChangeLink';
 import { ChangeWrites } from './ChangeWrites';
+import { Undo } from './Undo';
+import { UndoneNote } from './UndoneNote';
+
+type Schemas = components['schemas'];
 
 export function ChangeScreen() {
   const id = String(useLocalSearchParams().id);
@@ -31,18 +36,22 @@ export function ChangeScreen() {
   );
 }
 
-function ChangeView({ change }: { change: components['schemas']['Change'] }) {
-  const { id, kind, applied_by, created_at, workout_id, effect } = change;
+function ChangeView({ change }: { change: Schemas['Change'] }) {
+  const { id, kind, applied_by, created_at, workout_id, undoes, undone_by, effect } = change;
   return (
     <>
       <FocusedHeading>{slugName('proposalKind', kind)}</FocusedHeading>
       <Body>
-        {t('change.appliedBy', {
+        {t(undoes === null ? 'change.appliedBy' : 'change.undoneByActor', {
           actor: slugName('actor', applied_by),
           when: formatMoment(created_at, LOCALE),
         })}
       </Body>
+      {undoes !== null && <ChangeLink id={undoes} label="change.undoes" />}
+      <UndoneNote undoneBy={undone_by} />
+      {change.can_undo && <Undo change={change} />}
       <ChangeWrites id={id} />
+      {undoes !== null && effect.routines.length > 0 && <Body>{t('undo.plans')}</Body>}
       <EffectView effect={effect} judged={workout_id !== null} />
     </>
   );

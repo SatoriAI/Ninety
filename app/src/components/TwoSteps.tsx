@@ -1,9 +1,10 @@
 import { useEffect, useId, useRef, useState, type ComponentRef } from 'react';
-import { StyleSheet, View, type GestureResponderEvent } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { t } from '@/i18n/t';
 import { focusInPlace } from '@/lib/focusInPlace';
 
+import { QuietButton } from './QuietButton';
 import { spacing } from './tokens';
 import { Body, Button } from './ui';
 
@@ -30,16 +31,10 @@ type TwoStepsProps<Name extends string> = {
 };
 
 /**
- * How long the button that acts takes no press by pointer or touch, counted from the last press of
- * the gesture that made it appear. The slowest double click a system can be set to is 900 ms.
- */
-const QUIET_MS = 1_000;
-
-/**
  * Every action that takes two steps. One gesture must never make both, whatever moves on the page
- * meanwhile, so the button that acts waits until the gesture is over. Until something moves, it is
- * not under the hand either: the button that goes back stands where the first one was pressed, and
- * the one that acts stands after all of them, where no button was.
+ * meanwhile, so the button that acts is a `QuietButton`, which waits until the gesture is over.
+ * Until something moves, it is not under the hand either: the button that goes back stands where
+ * the first one was pressed, and the one that acts stands after all of them, where no button was.
  */
 export function TwoSteps<Name extends string>(props: TwoStepsProps<Name>) {
   const { label, actions, armed, onArm, busy } = props;
@@ -91,88 +86,28 @@ export function TwoSteps<Name extends string>(props: TwoStepsProps<Name>) {
 
 type ConfirmProps = { children: string; disabled: boolean; onConfirm: () => void };
 
-/** Acts only on a press that began on it, and by pointer or touch only once the gesture is over. */
 function Confirm({ children, disabled, onConfirm }: ConfirmProps) {
   const line = useId();
-  const hasBegun = useRef(false);
-  const { isOver, startAgain } = useGestureEnd();
-
-  function press(event: GestureResponderEvent) {
-    if (!hasBegun.current && isFromPointer(event)) return;
-    hasBegun.current = false;
-    // The rest of this gesture must not send it once more when the answer is quick.
-    startAgain();
-    onConfirm();
-  }
-
+  const [isQuiet, setIsQuiet] = useState(false);
   return (
-    <View role="group" aria-disabled={!isOver} style={[styles.steps, !isOver && styles.waiting]}>
-      <Button
+    <View style={styles.steps}>
+      <QuietButton
         disabled={disabled}
-        onPress={press}
-        onPressIn={() => (hasBegun.current = isOver)}
+        onPress={onConfirm}
+        waitsFor="first"
         describedBy={line}
+        onQuiet={setIsQuiet}
       >
         {children}
-      </Button>
+      </QuietButton>
       <View id={line} role="status">
-        <Body>{t(isOver ? 'twoSteps.ready' : 'twoSteps.wait')}</Body>
+        <Body>{t(isQuiet ? 'twoSteps.ready' : 'twoSteps.wait')}</Body>
       </View>
     </View>
   );
 }
 
-/** Whether no press has been made for a while. One made earlier, anywhere, starts the wait anew. */
-function useGestureEnd() {
-  const [isOver, setIsOver] = useState(false);
-  const stop = useRef(() => {});
-  useEffect(() => {
-    stop.current = watchGesture(() => setIsOver(true));
-    return () => stop.current();
-  }, []);
-  function startAgain() {
-    stop.current();
-    setIsOver(false);
-    stop.current = watchGesture(() => setIsOver(true));
-  }
-  return { isOver, startAgain };
-}
-
-/** Calls `onEnd` once the presses have stopped. Returns what gives up on it. */
-function watchGesture(onEnd: () => void): () => void {
-  let timer = setTimeout(end, QUIET_MS);
-  function end() {
-    stopListening();
-    onEnd();
-  }
-  const stopListening = onPointerDown(() => {
-    clearTimeout(timer);
-    timer = setTimeout(end, QUIET_MS);
-  });
-  return () => {
-    clearTimeout(timer);
-    stopListening();
-  };
-}
-
-/** A phone has no document; there the wait is counted from the moment the step appeared. */
-function onPointerDown(listener: () => void): () => void {
-  if (typeof document === 'undefined') return () => {};
-  document.addEventListener('pointerdown', listener, true);
-  return () => document.removeEventListener('pointerdown', listener, true);
-}
-
-/**
- * The browser counts the clicks of a pointer. It counts none for a key, a screen reader or a voice
- * command, and those need no wait: the focus is not on this button when the step appears. A native
- * press has no count and waits like a pointer.
- */
-function isFromPointer({ nativeEvent }: GestureResponderEvent): boolean {
-  return !('detail' in nativeEvent) || nativeEvent.detail !== 0;
-}
-
 const styles = StyleSheet.create({
   // The ring belongs to the buttons in it.
   steps: { gap: spacing.row, outlineStyle: 'solid', outlineWidth: 0 },
-  waiting: { opacity: 0.5 },
 });

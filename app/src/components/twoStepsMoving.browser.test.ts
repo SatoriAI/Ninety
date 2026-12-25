@@ -3,7 +3,12 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import type { components } from '@/api/schema';
 import { t } from '@/i18n/t';
 
-import { acceptDirectly, proposeSamples } from '../../browser-tests/asAccount';
+import {
+  acceptDirectly,
+  acceptSkip,
+  proposeSamples,
+  startProgram,
+} from '../../browser-tests/asAccount';
 import { signIn } from '../../browser-tests/signIn';
 import { test } from '../../browser-tests/test';
 
@@ -49,6 +54,18 @@ const ACTIONS = [
     sends: '**/api/v1/sessions',
     open: async () => {},
     done: (page: Page) => expect(page).toHaveURL('/sign-in'),
+  },
+  {
+    what: 'undoing',
+    first: t('undo.undo'),
+    keep: t('undo.keep'),
+    confirm: t('undo.confirm'),
+    sends: '**/api/v1/changes/*/undo',
+    open: async (page: Page) => {
+      await startProgram(page);
+      await page.goto(`/changes/${await acceptSkip(page, 'squat')}`);
+    },
+    done: (page: Page) => expect(page.getByText(/^Undone by you, /)).toBeVisible(),
   },
 ];
 
@@ -308,4 +325,59 @@ test('the keyboard and a click without a pointer do not wait', async ({ page }) 
   await confirm.focus();
   await page.keyboard.press('Space');
   await expect.poll(sent).toBe(3);
+});
+
+for (const hand of EACH_HAND) {
+  test(`the second half of a double press by ${hand} does not sign out when the page moves`, async ({
+    page,
+  }) => {
+    await signIn(page, `is-moved-over-sign-out-by-${hand}`);
+    const { sent, allow } = await countSent(page, '**/api/v1/session');
+    const signOut = button(page, t('home.signOut'));
+    await expect(signOut).toBeEnabled();
+    for (const gap of GAPS) {
+      const at = await centre(button(page, t('home.signOutEverywhere')));
+      await HANDS[hand](page, at.x, at.y);
+      // A row that a read adds above moves everything down by as much as the buttons are apart.
+      const whole = page.getByRole('group').filter({ has: signOut }).last();
+      await whole.evaluate((element: HTMLElement, y) => {
+        const box = element.getBoundingClientRect();
+        element.style.transform = `translateY(${y - box.y - box.height / 2}px)`;
+        element.style.zIndex = '1';
+      }, at.y);
+      // The box alone does not say what a press would hit.
+      const hit = await page.evaluate(
+        ({ x, y }) => document.elementFromPoint(x, y)?.closest('button')?.textContent,
+        at,
+      );
+      expect(hit).toBe(t('home.signOut'));
+      await wait(page, gap);
+      await HANDS[hand](page, at.x, at.y);
+      await page.waitForTimeout(150);
+      expect(sent(), `${gap} ms`).toBe(0);
+      await whole.evaluate((element: HTMLElement) => {
+        element.style.transform = '';
+        element.style.zIndex = '';
+      });
+      await button(page, t('home.staySignedIn')).evaluate((element: HTMLElement) =>
+        element.click(),
+      );
+    }
+    allow();
+    await signOut.tap();
+    await expect(page).toHaveURL('/sign-in');
+  });
+}
+
+test('a double press on the way to the home page does not sign out there', async ({ page }) => {
+  await signIn(page, 'arrives-in-a-hurry');
+  await page.getByRole('link', { name: t('home.proposalsLink') }).tap();
+  await page.getByRole('link', { name: t('proposals.homeLink') }).tap();
+  const signOut = button(page, t('home.signOut'));
+  await expect(signOut).toBeVisible();
+  const { x, y } = await centre(signOut);
+  await page.mouse.click(x, y);
+  await page.waitForTimeout(300);
+  await expect(page).toHaveURL('/');
+  await expect(signOut).toBeVisible();
 });

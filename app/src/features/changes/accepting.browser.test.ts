@@ -531,7 +531,7 @@ test('when nothing can be read either, the screen does not say how it stands', a
     await route.abort();
   });
   await accept(page);
-  await expect(page.getByRole('alert')).toHaveText(t('accept.lostUnread'));
+  await expect(page.getByRole('alert')).toHaveText(t('write.lostUnread'));
   // Before it is sent, a proposal that cannot be read is not accepted.
   await button(page, 'accept.confirm').tap();
   await expect(page.getByRole('alert')).toHaveText(t('error.unreachable'));

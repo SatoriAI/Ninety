@@ -11,8 +11,6 @@ export const en = {
   'accept.firstStep': 'Accept or reject',
   'accept.lost':
     'There was no answer. The proposal was read again, and you see how it stands now. Sending it again is safe.',
-  'accept.lostUnread':
-    'There was no answer, and the proposal could not be read again. It may have been accepted. Sending it again is safe.',
   'accept.notNow': 'Not now',
   'accept.replaces': 'Routines replaced in Hevy: {count} ({names})',
   'accept.secondStep': 'Second step: accept this proposal',
@@ -29,15 +27,21 @@ export const en = {
     'There was no answer. The change was read again, and you see above how it stands now. Trying again is safe.',
   'change.notFound': 'Change not found',
   'change.notFoundHint': 'There is no such change in your account.',
-  'change.tryAgain': 'Try again',
   'change.readAgain': 'Read again',
   'change.triedAgain': 'Tried again, {when}. The routines above show how it stands now.',
+  'change.tryAgain': 'Try again',
+  'change.undoes': 'Undoes: {change}',
+  'change.undone': 'This change was undone. It does not count any more.',
+  'change.undoneBy': 'The undo: {change}',
+  'change.undoneByActor': 'Undone by {actor}, {when}.',
   'change.unfinished': 'Not every routine is in Hevy yet.',
+  'change.unnamed': 'another change',
   'change.unread': 'What became of the routines could not be read, so it is not shown. {reason}',
   'change.writes': 'What happened in Hevy',
   'changes.heading': 'Changes',
   'changes.homeLink': 'Go to the home page',
   'changes.link': '{name}, {when}',
+  'changes.linkUndone': '{name}, {when}, undone',
   'changes.loading': 'Loading changes',
   'changes.more': 'Show older changes',
   'changes.none': 'There are no changes yet.',
@@ -97,9 +101,9 @@ export const en = {
   'home.signOutEverywhereConfirm': 'End every session, AI assistants included',
   'home.signOutEverywhereFailed':
     'Signing out everywhere did not work, and you are still signed in. {reason}',
+  'home.signOutEverywhereStep': 'Second step: sign out everywhere',
   'home.signOutEverywhereUnknown':
     'Signing out everywhere may not have worked, and Ninety could not check. {reason}',
-  'home.signOutEverywhereStep': 'Second step: sign out everywhere',
   'home.staySignedIn': 'Stay signed in',
   'list.tryAgain': 'Try again',
   'notFound.body': 'The address may be mistyped, or the page may have moved.',
@@ -249,6 +253,23 @@ export const en = {
   'track.squat': 'Squat',
   'twoSteps.ready': 'Ready to press.',
   'twoSteps.wait': 'Ready in a moment.',
+  'undo.confirm': 'Undo it and write into Hevy',
+  'undo.confirmNoWrite': 'Undo it now',
+  'undo.edits': 'Whatever you changed in these routines in Hevy since then is replaced.',
+  'undo.keep': 'Keep the change',
+  'undo.lost':
+    'There was no answer. The change was read again, and you see how it stands now. Sending it again is safe.',
+  'undo.notRestored': "Rest times, supersets and the routine's own notes are not restored.",
+  'undo.plans':
+    'Where a routine was written, Hevy holds what it held before the undone change. That can differ from the plan shown here.',
+  'undo.program': 'Undoing puts the program back to where it was before this change.',
+  'undo.routines':
+    'Each routine this change wrote goes back to what it held just before: its title, exercises, sets and pinned notes.',
+  'undo.step': 'Second step: undo this change',
+  'undo.undo': 'Undo this change',
+  'undo.undoing': 'Undoing the change.',
+  'undo.workout': 'The workout behind this change is not counted any more.',
+  'undo.writing': 'Undoing the change and writing into Hevy. This can take a minute.',
   'verdict.held': '{lift} stays where it is: {reason}',
   'verdict.moved': '{lift}: week {outcome}',
   'verdict.skipped': '{lift}: this week is skipped, without a workout',
@@ -256,8 +277,11 @@ export const en = {
   'write.created': 'Written into Hevy as a new routine.',
   'write.differed':
     'The routine in Hevy was no longer as Ninety had written it. That version was replaced.',
+  'write.lostUnread':
+    'There was no answer, and nobody could read what became of it. It may have been done. Sending it again is safe.',
   'write.pending':
     'Not in Hevy yet. Ninety is still writing it, and keeps trying for up to 24 hours.',
+  'write.putBack': 'Put back in Hevy as it was before the undone change.',
   'write.replaced': 'Written into Hevy. It replaced the routine that was there.',
   'write.takenBy': 'A newer change writes this routine now',
   'write.written': 'Written into Hevy.',

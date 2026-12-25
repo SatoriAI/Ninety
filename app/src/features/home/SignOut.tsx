@@ -1,8 +1,9 @@
 import { useState } from 'react';
 
 import { errText } from '@/api/errors';
+import { QuietButton } from '@/components/QuietButton';
 import { TwoSteps } from '@/components/TwoSteps';
-import { Button, ErrorNote } from '@/components/ui';
+import { ErrorNote } from '@/components/ui';
 import { t } from '@/i18n/t';
 
 import { NotCheckedError, useSignOut, useSignOutEverywhere } from './useSignOut';
@@ -14,9 +15,11 @@ export function SignOut() {
   const busy = here.isPending || everywhere.isPending;
   return (
     <>
-      <Button disabled={busy} onPress={() => here.mutate()}>
+      {/* It takes one step and stands among buttons that take two, so it must not catch the second
+          half of a press on one of them when the page moves. */}
+      <QuietButton disabled={busy} onPress={() => here.mutate()} waitsFor="every">
         {t('home.signOut')}
-      </Button>
+      </QuietButton>
       <TwoSteps
         label={t('home.signOutEverywhere')}
         actions={[

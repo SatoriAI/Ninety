@@ -28,19 +28,23 @@ export function describeRoutines(
     return {
       session,
       name: planned?.name ?? session,
-      sentences: describeWrite(write),
+      sentences: describeWrite(write, change.undoes !== null),
       owed: hevy !== 'written' && takenBy === null,
       takenBy,
     };
   });
 }
 
-function describeWrite({ hevy, failure, created, differed }: Schemas['RoutineWrite']): string[] {
+function describeWrite(
+  { hevy, failure, created, differed }: Schemas['RoutineWrite'],
+  isUndo: boolean,
+): string[] {
   if (hevy === 'pending') return [t('write.pending')];
   if (hevy === 'failed') return [slugName('failure', failure ?? '')];
   if (hevy !== 'written') return [hevy];
+  const replaced = isUndo ? 'write.putBack' : 'write.replaced';
   return [
-    t(created === null ? 'write.written' : created ? 'write.created' : 'write.replaced'),
+    t(created === null ? 'write.written' : created ? 'write.created' : replaced),
     ...(differed ? [t('write.differed')] : []),
   ];
 }

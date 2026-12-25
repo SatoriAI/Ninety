@@ -25,10 +25,10 @@ export function ChangesScreen() {
 }
 
 function Row({ item }: { item: components['schemas']['Change'] }) {
-  const { id, created_at } = item;
+  const { id, created_at, undone_by } = item;
   return (
     <TextLink href={{ pathname: '/changes/[id]', params: { id } }}>
-      {t('changes.link', {
+      {t(undone_by === null ? 'changes.link' : 'changes.linkUndone', {
         name: nameProposal(item),
         when: formatMoment(created_at, LOCALE),
       })}

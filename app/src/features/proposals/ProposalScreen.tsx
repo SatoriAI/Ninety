@@ -3,12 +3,13 @@ import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { View } from 'react-native';
 
-import { proposalQuery, type ProposalStatus } from '@/api/queries';
+import { changeQuery, proposalQuery, type ProposalStatus } from '@/api/queries';
 import type { components } from '@/api/schema';
 import { FocusedHeading } from '@/components/FocusedHeading';
 import { OneRecord } from '@/components/OneRecord';
 import { Body, Callout, Screen, TextLink } from '@/components/ui';
 import { ChangeWrites } from '@/features/changes/ChangeWrites';
+import { UndoneNote } from '@/features/changes/UndoneNote';
 import { slugName } from '@/i18n/slugName';
 import { LOCALE, t } from '@/i18n/t';
 import { formatMoment } from '@/lib/formatDate';
@@ -51,8 +52,19 @@ function ProposalView({ proposal }: { proposal: components['schemas']['Proposal'
         <Body>{t('proposal.decided', { when: formatMoment(decided_at, LOCALE) })}</Body>
       )}
       {status === 'pending' && <Decision proposal={proposal} />}
-      {change_id && <ChangeWrites id={change_id} />}
+      {change_id && <MadeChange id={change_id} />}
       <EffectView effect={effect} judged={workout_id !== null} />
+    </>
+  );
+}
+
+/** The change a proposal became. It can have been undone since, and then it does not stand. */
+function MadeChange({ id }: { id: string }) {
+  const { data } = useQuery(changeQuery(id));
+  return (
+    <>
+      {data && <UndoneNote undoneBy={data.undone_by} />}
+      <ChangeWrites id={id} />
     </>
   );
 }
