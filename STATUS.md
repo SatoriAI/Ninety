@@ -349,3 +349,11 @@ Zlecenia: 114, Fable 41.
 **Moja decyzja:** `no-store` jest tylko na odpowiedziach udanych, nie na błędach. Scalam (błędy nie niosą danych konta ani kodu), poprawka w zadaniu 048 razem z: `approve` tylko jako JSON boolean, testy czterech mutantów (`client_host` ≠ host przekierowania, DEL w `state`, wygasłe granty na liście, `created_at`).
 Do briefu ekranu zgody (aplikacja): lista „co ekran musi wiedzieć” w komentarzu PR #55.
 Zlecenia: 118, Fable 43.
+
+### 25.12 wieczór: PR #56 (046, endpointy OAuth) w krytycznym review, PR #58 (047, treningi) w review
+
+- **PR #56** (head 00123ad, ok. 500 linii źródeł, 120 testów): `Review 1/3` u critical-reviewer a1d0160. Wykonawca **nie przeczytał u źródła RFC 6749/7636/8414/8707/9207** - `www.rfc-editor.org` i `www.ietf.org` zablokowane w tym środowisku; przeczytał strony MCP 2026-07-28, szkic dokumentu metadanych klienta i szkic OAuth 2.1 z repozytoriów. Pobieranie dokumentu klienta surowym `asyncio`, bez nowej zależności; `test_what_hevy_can_be_sent.py` poszerzony o ten jeden plik (recenzent ocenia). Pytania otwarte z moim skłonieniem: `redirect_uri` przy tokenie opcjonalne (równe, gdy podane); reguła portu także dla `localhost`; `resource` dokładnym napisem; bez preflight; README z `MCP_CLIENT_HOSTS` - zlecić temu wykonawcy.
+- **PR #58** (head 16371a6, 808 linii źródeł, `app` 15 min 15 s z 20): `Review 1/3` u reviewer a5071ea. Odstępstwo przyjęte: werdykt per bój, nie per seria (API nie trzyma serii). Pytania autora: „Look for new workouts” (przeliczenie bez treningu) - skłaniam się do osobnego małego zadania, bo „recalculate now” jest w zakresie; komunikat o braku akcji przy pauzie.
+- **PR #57** (048): autor rozszerza `UnstoredRoute` na wszystkie routery, potem review.
+- Do Dawida (opcjonalnie): dopuścić w środowisku `www.rfc-editor.org`, żeby wykonawcy i recenzenci czytali RFC u źródła.
+Zlecenia: 121, Fable 44.
