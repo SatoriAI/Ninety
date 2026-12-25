@@ -14,8 +14,7 @@ type ClosedSet =
   | 'proposalStatus'
   | 'rounding'
   | 'setRole'
-  | 'supplemental'
-  | 'track';
+  | 'supplemental';
 
 /** The name of a slug the API returned. A slug this build does not know is printed as it came. */
 export function slugName(set: ClosedSet, slug: string): string {

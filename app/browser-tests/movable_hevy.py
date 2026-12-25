@@ -97,4 +97,16 @@ def controls(hevy: MovableHevy) -> APIRouter:
         """For the account that asks, and for no other."""
         hevy.side_of(current.account_id).move(moods)
 
+    @router.get("/stub/hevy/routines")
+    def read_routines(current: CurrentSession) -> dict[str, list[str]]:
+        routines = hevy.side_of(current.account_id).account.stored_routines
+        return {
+            routine.title: [
+                f"{one.weight_kg} kg x {one.reps}"
+                for exercise in routine.exercises
+                for one in exercise.sets
+            ]
+            for routine in routines
+        }
+
     return router

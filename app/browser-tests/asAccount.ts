@@ -66,3 +66,34 @@ export async function proposeSkip(page: Page, track: string): Promise<Schemas['P
   expect(answer.status()).toBe(201);
   return answer.json();
 }
+
+/** An account whose program is accepted and written. Returns the change that made it. */
+export async function startProgram(page: Page): Promise<string> {
+  const { change_id } = await acceptDirectly(page, (await proposeSamples(page)).id);
+  return change_id ?? '';
+}
+
+/** A skipped week that is accepted, which is a change that can be undone. Returns its ID. */
+export async function acceptSkip(page: Page, track: string): Promise<string> {
+  const { change_id } = await acceptDirectly(page, (await proposeSkip(page, track)).id);
+  return change_id ?? '';
+}
+
+/** Undoes without the app, as another tab would. */
+export async function undoDirectly(page: Page, id: string): Promise<Schemas['Change']> {
+  const answer = await askAsAccount(page, 'POST', `/changes/${id}/undo`);
+  expect(answer.status()).toBe(201);
+  return answer.json();
+}
+
+export async function readChange(page: Page, id: string): Promise<Schemas['Change']> {
+  return (await askAsAccount(page, 'GET', `/changes/${id}`)).json();
+}
+
+/** What the stand-in holds: each routine of the account by its title, with the weights of its sets. */
+export async function readHevy(page: Page): Promise<Record<string, string[]>> {
+  const headers = { Authorization: `Bearer ${await token(page)}` };
+  const answer = await page.request.get('/stub/hevy/routines', { headers });
+  expect(answer.status()).toBe(200);
+  return answer.json();
+}

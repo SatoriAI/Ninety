@@ -8,8 +8,6 @@ import type { components } from '@/api/schema';
 import { spacing } from '@/components/tokens';
 import { Body, Button, ErrorNote, SectionHeading, TextLink } from '@/components/ui';
 import { Card, Cards } from '@/features/preview/RoutineCards';
-import { AcceptFailure } from '@/features/proposals/AcceptFailure';
-import { LostAnswerError, useAccept } from '@/features/proposals/useAccept';
 import { ContinueWithHevy } from '@/features/sign-in/ContinueWithHevy';
 import { LOCALE, t } from '@/i18n/t';
 import { focusInPlace } from '@/lib/focusInPlace';
@@ -17,6 +15,8 @@ import { formatMoment } from '@/lib/formatDate';
 import { gate } from '@/lib/gate';
 
 import { describeRoutines, isWaitingForHevy } from './describeWrite';
+import { accepting, LostAnswerError, undoing, useHevyWrite } from './useHevyWrite';
+import { WriteFailure } from './WriteFailure';
 
 type Schemas = components['schemas'];
 
@@ -83,11 +83,13 @@ type WritesProps = {
   onTry: () => void;
 };
 
-/** Trying again accepts the same proposal again, which writes only what Hevy does not hold. */
+/** Trying again sends the operation that made the change, which writes only what Hevy lacks. */
 function Writes({ change, program, readAt, onTry }: WritesProps) {
   const routines = describeRoutines(change, program);
   const owed = routines.some((routine) => routine.owed);
-  const { accept, isPending, error, tried } = useAccept(change.proposal_id ?? '');
+  const { proposal_id, undoes } = change;
+  const operation = undoes === null ? accepting(proposal_id ?? '') : undoing(undoes);
+  const { write, isPending, error, tried } = useHevyWrite(operation);
   // What a try has done is known only from a read that came after it.
   const settledAt = error instanceof LostAnswerError ? error.at : tried;
   if (settledAt !== null && readAt < settledAt) return <Body>{t('change.loading')}</Body>;
@@ -112,13 +114,13 @@ function Writes({ change, program, readAt, onTry }: WritesProps) {
         ))}
       </Cards>
       {owed && isSignedOutOfHevy && <ContinueWithHevy />}
-      {owed && change.proposal_id && (
+      {owed && (
         <>
           <Button
             disabled={isPending}
             onPress={() => {
               onTry();
-              accept(null);
+              write(null);
             }}
           >
             {t('change.tryAgain')}
@@ -133,8 +135,7 @@ function Writes({ change, program, readAt, onTry }: WritesProps) {
               </Body>
             )}
           </View>
-          {error instanceof LostAnswerError && <ErrorNote>{t('change.lost')}</ErrorNote>}
-          {error && !(error instanceof LostAnswerError) && <AcceptFailure error={error} />}
+          {error && <WriteFailure error={error} lost={t('change.lost')} />}
         </>
       )}
     </>

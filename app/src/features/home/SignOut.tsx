@@ -1,8 +1,9 @@
 import { useState } from 'react';
 
 import { errText } from '@/api/errors';
+import { OneStepButton } from '@/components/OneStepButton';
 import { TwoSteps } from '@/components/TwoSteps';
-import { Button, ErrorNote } from '@/components/ui';
+import { ErrorNote } from '@/components/ui';
 import { t } from '@/i18n/t';
 
 import { NotCheckedError, useSignOut, useSignOutEverywhere } from './useSignOut';
@@ -14,9 +15,13 @@ export function SignOut() {
   const busy = here.isPending || everywhere.isPending;
   return (
     <>
-      <Button disabled={busy} onPress={() => here.mutate()}>
+      <OneStepButton
+        disabled={busy}
+        onPress={() => here.mutate()}
+        ignored={t('home.signOutIgnored')}
+      >
         {t('home.signOut')}
-      </Button>
+      </OneStepButton>
       <TwoSteps
         label={t('home.signOutEverywhere')}
         actions={[
