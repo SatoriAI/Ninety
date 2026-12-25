@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useEffect, useRef, type ComponentRef } from 'react';
 import { StyleSheet, View, type GestureResponderEvent } from 'react-native';
 
 import { spacing } from './tokens';
@@ -34,15 +34,15 @@ type TwoStepsProps<Name extends string> = {
 export function TwoSteps<Name extends string>(props: TwoStepsProps<Name>) {
   const { label, actions, armed, onArm, busy } = props;
   const group = useRef<ComponentRef<typeof View>>(null);
-  const [opened] = useState(armed);
-  const hasMoved = useRef(false);
+  const shown = useRef(armed);
   const asked = actions.find(({ name }) => name === armed);
   useEffect(() => {
+    if (shown.current === armed) return;
+    shown.current = armed;
     // The pressed button is gone, and the focus with it. It goes to the group and not to a button,
     // because a key that is still held down would press that.
-    if (hasMoved.current || armed !== opened) group.current?.focus();
-    hasMoved.current ||= armed !== opened;
-  }, [armed, opened]);
+    group.current?.focus();
+  }, [armed]);
   return (
     <View
       ref={group}

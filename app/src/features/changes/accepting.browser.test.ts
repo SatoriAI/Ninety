@@ -299,13 +299,12 @@ test('a try is announced once, however often the change is read again', async ({
     for (const region of watched)
       changes.observe(region, { childList: true, characterData: true, subtree: true });
   });
-  let reads = 0;
-  page.on('request', (request) => {
-    if (request.url().endsWith(`/changes/${change_id}`)) reads += 1;
-  });
-  for (const read of [1, 2, 3]) {
+  for (let read = 0; read < 3; read += 1) {
+    const answered = page.waitForResponse(`**/changes/${change_id}`);
     await page.clock.runFor(16_000);
-    await expect.poll(() => reads).toBe(read);
+    await (await answered).finished();
+    // The app sets the time of its next read only after it has taken this one in.
+    await page.waitForTimeout(200);
   }
   await expect(page.getByText(/^Tried again/)).toBeVisible();
   expect(await page.evaluate(() => document.body.dataset.announced)).toBeUndefined();
