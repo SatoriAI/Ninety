@@ -311,3 +311,13 @@ Atrapa Hevy w testach przeglądarkowych raportuje tylko tytuły rutyn oraz cię�
 - **PR #53** (044, ustawienia, usunięcie konta, strona prywatności; head 815d5d2, `app` 12 min 33 s): `Review 1/3` u reviewer. 684 linie źródeł. Strona nadal szkic; operator, kontakt, region, kopie zapasowe - **Dawid**. Pytania do Dawida: czy strona ma mówić o logach serwera (trzymają ID konta; jak długo host trzyma logi?); „czyszczone raz dziennie” wymaga zaplanowanej usługi sprzątania na wdrożeniu.
 - **PR #54** (043 B1, tabele żądań i grantów, sesja asystenta, migracja 0012; head d0575ea): krytyczne `Review 1/3` (a1d0160). 469 linii źródeł, 82 testy. Po rundzie: stały porządek zakresów, `store_request` sam odrzuca nieznany zakres. B2 (trasy) gotowe lokalnie.
 Zlecenia: 109, Fable 37.
+
+### 25.12: PR #54, krytyczne `Review 1/3: CHANGES REQUESTED` (d0575ea)
+
+Dwa blokujące, oba przyjęte, poprawki zlecone autorowi (ab9bf69):
+1. Decyzja nakładająca się na „wyloguj wszędzie” zostawiała działające zatwierdzenie (trzy przeploty A/B/C). Decyzja: `decide_request` dostaje sesję decydującą; decyzja i wylogowanie biorą blokadę konta jako pierwszą instrukcję; decyzja dowodzi pod nią, że sesja istnieje.
+2. `store_request` nie był bramą dla adresów (`\@`, userinfo, białe znaki, fragment), a `redirect_address` przekodowywał zapisany adres. Decyzja: adres tylko ASCII, bez białych znaków, backslasha, userinfo, fragmentu; `redirect_to` = zapisany adres bajt w bajt + parametry odpowiedzi.
+Sugestie wzięte w tej samej rundzie: zakresy (nieznane odrzucane w funkcji, stały porządek, bez duplikatów), granice `state`/`client_id`/challenge/`resource`, kształt weryfikatora PKCE, nazwa bez białych znaków na brzegach, flush, złożony klucz obcy sesja-grant w jednym koncie.
+Trzymało się (79 mutacji, 72): kod jednorazowy przy 10 równoległych wymianach, rozdzielenie tokenów MCP i REST w obie strony, nic z sekretów w logach, migracja w górę/w dół.
+Do briefów B2 / OAuth / `/mcp`: listy recenzenta w komentarzu PR #54 (token endpoint zatwierdza transakcję przy odmowie; limit na nieuwierzytelnionym endpoincie; `/mcp` tylko `find_access`; zapis przez narzędzie sprawdza dostęp ponownie w transakcji).
+Zlecenia: 110, Fable 38.
