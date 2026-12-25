@@ -2,8 +2,8 @@
 
 The contract is written ahead of the server. Every operation the app serves must equal the
 contract's, and an operation the app does not serve yet must be named in
-`server/not_implemented_yet.txt`. That list is exactly the contract minus the app, so it can
-only shrink: an entry the app serves fails, and so does an entry the contract does not have."""
+`server/not_implemented_yet.txt`. That list is exactly the contract minus the app: an entry the
+app serves fails, and so does an entry the contract does not have."""
 
 import difflib
 import sys
