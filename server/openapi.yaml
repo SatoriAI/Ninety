@@ -1104,6 +1104,10 @@ paths:
         handle travels in bodies and never in a path. Reading it changes nothing and can be
         repeated until the request is decided or expires.
 
+        A request has no owner until it is approved: the handle is the secret, and any signed-in
+        user who holds it can read and decide the request. Once it is decided or expired it is
+        gone for everybody.
+
         Open to a user's session only.
 
         Hevy: no call.
@@ -1362,6 +1366,12 @@ components:
         redirect_host:
           type: string
           description: The host the browser is sent to with the answer. Always shown.
+        redirect_uri:
+          type: string
+          maxLength: 512
+          description: The whole address the browser is sent to with the answer, as the assistant
+            registered it. Plain text that Ninety did not write; shown as text, never as a link. `redirect_host`
+            is its host, for the line a person reads first.
         loopback:
           type: boolean
           description: True when the answer goes to a program on the user's own device. Nothing can
@@ -1376,7 +1386,7 @@ components:
           format: date-time
           description: After this the request cannot be decided. 10 minutes after the assistant asked.
       type: object
-      required: [client_name, client_host, redirect_host, loopback, scopes, expires_at]
+      required: [client_name, client_host, redirect_host, redirect_uri, loopback, scopes, expires_at]
       description: What an assistant asks for, as much as a consent screen shows. Consent is asked
         every time, also for an assistant that was approved before.
     AssistantRequestHandle:

@@ -50,7 +50,8 @@ OPERATIONS = {
 }
 
 
-# An operation the app does not serve yet answers nothing, so only its own task can hold it.
+# An operation the app does not serve yet answers nothing. The task that serves it removes its
+# line from the list, and that alone brings it under the test below.
 SERVED_WITH_A_BODY = [
     name
     for name, (*_, one) in OPERATIONS.items()

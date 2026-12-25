@@ -70,7 +70,7 @@ server/tests/
 
 ## API contract
 
-- `server/openapi.yaml` is written first and is the source of truth. `contract-check` compares the running app's schema with it and never overwrites it. A change to the contract is its own pull request. Implementing an operation removes its ID from `server/not_implemented_yet.txt`; that list only shrinks. `docs/API.md` explains how the operations fit together.
+- `server/openapi.yaml` is written first and is the source of truth. `contract-check` compares the running app's schema with it and never overwrites it. A change to the contract is its own pull request. A contract pull request that adds an operation adds its ID to `server/not_implemented_yet.txt`; implementing the operation removes it, and nothing else changes that list. `docs/API.md` explains how the operations fit together.
 - Paths carry the full `/api/v1/...` prefix.
 - Weights are decimal strings on the wire, always with their unit beside them.
 - Closed sets (program, change status, failure reason) are slugs. A client prints an unknown slug as it came.

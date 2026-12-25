@@ -756,6 +756,10 @@ export interface paths {
          *     handle travels in bodies and never in a path. Reading it changes nothing and can be
          *     repeated until the request is decided or expires.
          *
+         *     A request has no owner until it is approved: the handle is the secret, and any signed-in
+         *     user who holds it can read and decide the request. Once it is decided or expired it is
+         *     gone for everybody.
+         *
          *     Open to a user's session only.
          *
          *     Hevy: no call.
@@ -935,6 +939,8 @@ export interface components {
             client_host: string;
             /** @description The host the browser is sent to with the answer. Always shown. */
             redirect_host: string;
+            /** @description The whole address the browser is sent to with the answer, as the assistant registered it. Plain text that Ninety did not write; shown as text, never as a link. `redirect_host` is its host, for the line a person reads first. */
+            redirect_uri: string;
             /** @description True when the answer goes to a program on the user's own device. Nothing can prove which program receives it, so a consent screen warns. */
             loopback: boolean;
             /** @description What an approval would allow. */
