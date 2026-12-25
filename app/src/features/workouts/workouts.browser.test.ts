@@ -405,18 +405,26 @@ for (const [what, change] of [
     await change(page);
     await comeBack(page);
     await expect(looked).toHaveCount(0);
+    await page.waitForTimeout(300);
+    await expect(looked).toHaveCount(0);
     // A proposal holds the lift now, so the workout cannot be counted any more.
     if (change !== nothing) await button(page, 'workout.showActions').tap();
     await act(page, 'dryRun.act');
     await expect(looked).toBeVisible();
     await page.getByRole('link', { name: t('workout.listLink') }).tap();
     // While it is being read again, nobody knows whether the look still holds.
-    const release = await holdBack(page, '/api/v1/settings');
+    const releases = [
+      await holdBack(page, '/api/v1/settings'),
+      await holdBack(page, '/api/v1/program'),
+      await holdBack(page, `/api/v1/workouts/${id}`),
+    ];
     await page.getByRole('link', { name: /^From Hevy, Squat, / }).tap();
     await expect(button(page, 'dryRun.act')).toBeEnabled();
-    await expect(looked).toHaveCount(0);
-    release();
-    await expect(looked).toHaveCount(0);
+    await page.waitForTimeout(300);
+    expect(await looked.count()).toBe(0);
+    for (const release of releases) release();
+    await page.waitForTimeout(300);
+    expect(await looked.count()).toBe(0);
   });
 }
 

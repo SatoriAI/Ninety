@@ -169,6 +169,7 @@ for (const { what, first, keep, confirm, sends, open, done } of ACTIONS) {
       test.setTimeout(90_000);
       const atWidth = async (width: number) => {
         const page = await openScreen(width, 844);
+        await page.clock.install();
         await signIn(page, `${what}-${width}-${hand}-moving`.replaceAll(' ', '-'));
         await open(page);
         const { sent, allow } = await countSent(page, sends);
@@ -207,11 +208,16 @@ for (const { what, first, keep, confirm, sends, open, done } of ACTIONS) {
         }
         allow();
         await page.reload();
+        await expect(button(page, first)).toBeEnabled();
+        // The wait is one second, and looking at it can take this machine longer.
+        await stopClock(page);
         await button(page, first).tap();
         await expect(page.getByText(t('twoSteps.wait'))).toBeVisible();
         await expect(button(page, confirm)).toHaveAccessibleDescription(t('twoSteps.wait'));
         await expect(button(page, confirm)).toBeDisabled();
+        await page.clock.runFor(1_000);
         await expect(page.getByText(t('twoSteps.ready'))).toBeVisible();
+        await page.clock.resume();
         await button(page, confirm).scrollIntoViewIfNeeded();
         const at = await centre(button(page, confirm));
         await HANDS[hand](page, at.x, at.y);
