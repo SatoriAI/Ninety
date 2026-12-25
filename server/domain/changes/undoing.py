@@ -12,6 +12,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from server.domain.changes.accepting import cannot_reach_hevy, owe_routines
+from server.domain.changes.allowing import the_user_wrote_first
 from server.domain.changes.finishing import Clock, finish_change
 from server.domain.changes.following import follow, tracks_of
 from server.domain.changes.listing import undoable_change
@@ -31,6 +32,7 @@ from server.domain.workouts.models import Workout
 class NotUndone(Enum):
     NOT_FOUND = "not_found"
     MCP_WRITES_OFF = "mcp_writes_off"
+    FOR_THE_USER = "assistant_not_allowed"
     NOT_UNDOABLE = "change_not_undoable"
     HEVY_NOT_CONNECTED = "hevy_not_connected"
     HEVY_UNAVAILABLE = "hevy_unavailable"
@@ -76,6 +78,9 @@ def look_up(
         return NotUndone.NOT_FOUND
     if applied_by == "assistant" and not read_switches(session, account_id).mcp_writes:
         return NotUndone.MCP_WRITES_OFF
+    if applied_by == "assistant" and not the_user_wrote_first(session, account_id):
+        # An undo writes the plan from before, and would create the routine for it.
+        return NotUndone.FOR_THE_USER
     if made := session.scalar(select(Change).where(Change.undoes == change_id)):
         return made
     return change if undoable_change(session, account_id) == change_id else NotUndone.NOT_UNDOABLE

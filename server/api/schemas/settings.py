@@ -22,9 +22,10 @@ class Settings(BaseModel):
         bool,
         Field(
             description="When true an assistant may accept any proposal that exists, whatever its "
-            "origin, except the first change of the account, and undo the last change. When false "
-            "it may do neither. Either way it can read, prepare proposals, and reject or replace "
-            "its own and no other. False for a new account."
+            "origin, except the first change of the account, and undo the last change, both once "
+            "a change the user accepted has written to Hevy. When false it may do neither. Either "
+            "way it can read, prepare proposals, and reject or replace its own and no other. False "
+            "for a new account."
         ),
     ]
     paused: Annotated[

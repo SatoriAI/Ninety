@@ -150,7 +150,8 @@ class Proposal(BaseModel):
             "tracks; an assistant's holds none and becomes `stale` as soon as a workout or the "
             "user proposes for one of its tracks, or the assistant proposes for it again. An "
             "assistant may reject a proposal of origin `assistant` and no other; with "
-            "`mcp_writes` on it may accept a proposal of any origin, unless `first_change` is true."
+            "`mcp_writes` on it may accept a proposal of any origin, unless `first_change` is true "
+            "or the user's own first write to Hevy has yet to come."
         ),
     ]
     created_at: datetime

@@ -13,7 +13,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from server.domain.accounts.hevy_access import NotConnected
-from server.domain.changes.allowing import ninety_may_accept
+from server.domain.changes.allowing import ninety_may_accept, the_user_wrote_first
 from server.domain.changes.finishing import finish_change
 from server.domain.changes.following import follow
 from server.domain.changes.models import Actor, Change, ChangeRoutine
@@ -86,8 +86,10 @@ def look_up(
         return NotAccepted.NOT_FOUND
     if applied_by == "assistant" and not read_switches(session, account_id).mcp_writes:
         return NotAccepted.MCP_WRITES_OFF
-    if applied_by == "assistant" and proposal.first_change:
-        # Nothing takes it back. Also not to finish it: what is left of it creates routines.
+    if applied_by == "assistant" and (
+        # Also not to finish it: what is left of it creates routines.
+        proposal.first_change or not the_user_wrote_first(session, account_id)
+    ):
         return NotAccepted.FOR_THE_USER
     if proposal.status == "rejected":
         return NotAccepted.REJECTED

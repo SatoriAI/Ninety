@@ -24,7 +24,7 @@ from server.domain.accounts.hevy_access import NotConnected
 from server.domain.accounts.locking import AccountGone, lock_account
 from server.domain.accounts.models import Account, SessionKind
 from server.domain.base import Base
-from server.domain.changes.accepting import NotAccepted, accept
+from server.domain.changes.accepting import NotAccepted, accept, apply
 from server.domain.changes.finishing import finish_routine
 from server.domain.changes.listing import newest_changes
 from server.domain.changes.models import Actor, Change, ChangeRoutine
@@ -918,23 +918,55 @@ def test_only_the_user_finishes_a_first_change_that_failed(world: World) -> None
     assert world.ended(proposal) == dict.fromkeys(LIFTS, WRITTEN)
 
 
-def test_after_a_first_change_that_wrote_nothing_the_next_one_still_takes_the_copy_first(
-    world: World,
-) -> None:
-    """Here `first_change` and the copy that automatic mode asks for say different things."""
-    let_assistants(world, True)
+def without_exercises(world: World) -> int:
+    """The user's first change, of which nothing reached Hevy: it has no exercise for the lifts."""
     templates, world.hevy.templates = world.hevy.templates, []
     first = world.propose(DEMO)
     assert world.accept(first) is None
-    assert world.ended(first) == dict.fromkeys(LIFTS, ("failed", "not_written_by_ninety"))
     world.hevy.templates = templates
-    second = world.propose(Skip(SQUAT))
-    assert not world.proposal(second).first_change
+    assert world.ended(first) == dict.fromkeys(LIFTS, ("failed", "not_written_by_ninety"))
+    assert (world.writes.calls, world.counted(HevyBefore)) == ([], 0)
+    return first
+
+
+def test_until_the_user_has_written_to_hevy_an_assistant_accepts_nothing(world: World) -> None:
+    let_assistants(world, True)
+    without_exercises(world)
+    skipped = world.propose(Skip(SQUAT), "assistant")
+    # There is a program, so this is not the first change. It would be the first write.
+    assert not world.proposal(skipped).first_change
+    before, folders = world.stored(), list(world.hevy.folders)
+    world.hevy.before = lambda: pytest.fail("Hevy must not be asked")
+    assert world.accept(skipped, "assistant") is NotAccepted.FOR_THE_USER
+    with world.sessions.begin() as session:
+        # What moves the program asks again.
+        refused = apply(session, world.account, skipped, "assistant", world.now)
+    assert refused is NotAccepted.FOR_THE_USER
+    assert (world.stored(), world.writes.calls, world.hevy.folders) == (before, [], folders)
     assert world.counted(HevyBefore) == 0
+    world.hevy.before = lambda: None
     copied: list[int] = []
     world.writes.meanwhile = lambda _: copied.append(world.counted(HevyBefore))
-    assert world.accept(second, "assistant") is None
+    assert world.accept(skipped) is None
     assert (world.writes.calls, copied) == (["folder", "create", "update"], [1, 1, 1])
+    assert world.accept(world.propose(Skip(BENCH), "assistant"), "assistant") is None
+
+
+def test_a_change_the_user_accepts_while_an_assistant_waits_for_hevy_is_the_users(
+    world: World,
+) -> None:
+    world.with_program()
+    let_assistants(world, True)
+    proposal = world.propose(Skip(SQUAT))
+
+    def the_user_is_first() -> None:
+        world.hevy.before = lambda: None
+        assert world.accept(proposal) is None
+
+    world.hevy.before = the_user_is_first
+    assert world.accept(proposal, "assistant") is None
+    assert world.change(proposal).applied_by == "user"
+    assert (world.writes.calls, world.counted(Change)) == (["update"], 2)
 
 
 def test_a_proposal_of_somebody_else_is_not_there(

@@ -149,6 +149,7 @@ def test_each_reason_not_to_accept_has_its_own_code(
 WHY_NOT_UNDONE = {
     NotUndone.NOT_FOUND: (404, "not_found"),
     NotUndone.MCP_WRITES_OFF: (403, "mcp_writes_off"),
+    NotUndone.FOR_THE_USER: (403, "assistant_not_allowed"),
     NotUndone.NOT_UNDOABLE: (409, "change_not_undoable"),
     NotUndone.HEVY_NOT_CONNECTED: (403, "hevy_not_connected"),
     NotUndone.HEVY_UNAVAILABLE: (503, "hevy_unavailable"),

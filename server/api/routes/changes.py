@@ -118,16 +118,18 @@ def undo_last_change(
     undone answers with the undo that was made and tries the routines that undo still owes,
     whatever has been accepted since for other routines.
 
-    An assistant may undo the last change when `mcp_writes` is on, and not when it is off.
+    An assistant may undo the last change when `mcp_writes` is on, and not when it is off, nor
+    before the user's own first write to Hevy: the undo would be that write.
 
     A 503 can have judged workouts that waited, and they keep their verdicts. The program and
     its changes are unchanged.
 
     Hevy: writes routines, only ones Ninety created.
-    Errors: 401 `unauthorized`, 403 `mcp_writes_off`, 403 `hevy_not_connected`, 404
-    `not_found`, 409 `change_not_undoable` (the change was never undone and `can_undo` is
-    false), 429 `rate_limited`, 503 `hevy_unavailable` (also when Hevy refuses or answers in
-    a form Ninety cannot read, and while a workout that waits is not judged)."""
+    Errors: 401 `unauthorized`, 403 `mcp_writes_off`, 403 `assistant_not_allowed` (an
+    assistant, before the user's first write to Hevy), 403 `hevy_not_connected`, 404 `not_found`,
+    409 `change_not_undoable` (the change was never undone and `can_undo` is false), 429
+    `rate_limited`, 503 `hevy_unavailable` (also when Hevy refuses or answers in a form Ninety
+    cannot read, and while a workout that waits is not judged)."""
     number = read_id(change_id)
     if number is None:
         raise HTTPException(404)

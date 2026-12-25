@@ -29,7 +29,7 @@ from server.domain.changes.retrying import finish_what_waits
 from server.domain.changes.undoing import NotUndone, undo
 from server.domain.hevy_routines.describing import exercises_of
 from server.domain.hevy_routines.gate import WriteRefused
-from server.domain.hevy_routines.models import HevyRoutine
+from server.domain.hevy_routines.models import HevyBefore, HevyRoutine
 from server.domain.proposals.calculating import (
     Asked,
     CountAnyway,
@@ -66,6 +66,7 @@ from server.tests.test_accepting import (
     Steps,
     World,
     recorded,
+    without_exercises,
 )
 from server.tests.test_hevy_routines import USERS_ROUTINE, Died
 from server.tests.test_workouts_and_changes import done_as_planned, trained
@@ -552,6 +553,32 @@ def test_an_assistant_does_not_undo_the_first_change_either(world: UndoWorld) ->
     first = world.change(world.first_proposal()).id
     assert world.undo(first, "assistant") is NotUndone.NOT_UNDOABLE
     assert (world.stored(), world.writes.calls) == (stored, [])
+
+
+def test_an_undo_by_an_assistant_is_never_the_first_write_to_hevy(
+    sessions: sessionmaker[Session],
+) -> None:
+    """Of the program and of the change that is undone nothing reached Hevy, for want of an
+    exercise. The undo writes the plan from before the change, and would create the routine."""
+    world = UndoWorld(sessions)
+    with sessions.begin() as session:
+        replace_switches(session, world.account, Switches(mcp_writes=True))
+    without_exercises(world)
+    templates, world.hevy.templates = world.hevy.templates, []
+    change = world.made(Skip(SQUAT))
+    world.hevy.templates = templates
+    stored = world.stored()
+    world.hevy.before = lambda: pytest.fail("Hevy must not be asked")
+    assert world.undo(change, "assistant") is NotUndone.FOR_THE_USER
+    assert (world.stored(), world.writes.calls) == (stored, [])
+    assert world.counted(HevyBefore) == 0
+    world.hevy.before = lambda: None
+    made = world.undone(change)
+    assert (world.writes.calls, world.ends(made)) == (
+        ["folder", "create", "update"],
+        {SQUAT: WRITTEN},
+    )
+    assert world.counted(HevyBefore) == 1
 
 
 def test_a_change_of_somebody_else_is_not_there(

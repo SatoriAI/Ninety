@@ -89,7 +89,10 @@ def not_written(code: str) -> CodedError:
     """Why an operation that writes to Hevy did nothing, for the reasons that both of them have."""
     status, sentence = {
         "mcp_writes_off": (403, "Writes by an assistant are switched off in the settings."),
-        "assistant_not_allowed": (403, "Only the user can accept the first change, in the app."),
+        "assistant_not_allowed": (
+            403,
+            "Only the user can do this, in the app.",
+        ),
         "hevy_not_connected": (403, "Hevy no longer lets Ninety in. Sign in again."),
         "hevy_unavailable": (503, "Hevy cannot be reached. Nothing was changed. Try again later."),
     }[code]
@@ -199,8 +202,9 @@ def accept_proposal(
     pending: the same ID, the same origin, a new effect.
 
     An assistant may accept any proposal that exists, whatever its origin, when `mcp_writes`
-    is on, and none when it is off. One it never accepts: where `first_change` is true, only the
-    user accepts, in the app. That holds as well for sending the acceptance again.
+    is on, and none when it is off. It accepts nothing before the user's own first write to
+    Hevy, that is, until a change the user accepted has taken the copy of the routines the user
+    had. And it never accepts where `first_change` is true, also not to send it again.
 
     A 503 can have judged workouts that waited, and they keep their verdicts. The program is
     unchanged, and so is the proposal, unless it is an assistant's and one of those workouts
@@ -209,10 +213,10 @@ def accept_proposal(
     Hevy: writes routines, only ones Ninety created. Creates the folder and the routines
     when the program is new, and again when one it owns is gone.
     Errors: 401 `unauthorized`, 403 `mcp_writes_off`, 403 `assistant_not_allowed` (an
-    assistant, for the first change), 403 `hevy_not_connected`, 404 `not_found`, 409
-    `proposal_stale`, 409 `proposal_rejected`, 429 `rate_limited`, 503 `hevy_unavailable` (also
-    when Hevy refuses or answers in a form Ninety cannot read, and while a workout that waits
-    is not judged)."""
+    assistant, for the first change or before the user's first write to Hevy), 403
+    `hevy_not_connected`, 404 `not_found`, 409 `proposal_stale`, 409 `proposal_rejected`, 429
+    `rate_limited`, 503 `hevy_unavailable` (also when Hevy refuses or answers in a form Ninety
+    cannot read, and while a workout that waits is not judged)."""
     number = read_id(proposal_id)
     if number is None:
         raise HTTPException(404)
