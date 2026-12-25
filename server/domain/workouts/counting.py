@@ -13,8 +13,9 @@ from server.domain.programs.previewing import Refused
 from server.domain.proposals.calculating import CountAnyway, Missing
 from server.domain.proposals.models import Proposal
 from server.domain.proposals.proposing import Conflict, mark_stale, propose
+from server.domain.workouts.judging import NEVER_UNDONE, undone_changes
 from server.domain.workouts.models import Workout
-from server.domain.workouts.viewing import counts_for, read_standing, tracks_of
+from server.domain.workouts.viewing import counts_for, proposals_of, read_standing, tracks_of
 
 
 class NotCounted(Enum):
@@ -45,14 +46,18 @@ def propose_count(
         return NotCounted.NOT_FOUND
     if track not in tracks_of(workout, standing.program):
         return Refused({"track": ["is not a track this workout can be counted for"]})
-    # Its own proposal can hold another track than the one asked for.
-    if track in standing.held_tracks or workout.status == "proposed":
-        return Conflict.PENDING
-    if not counts_for(workout, track, standing.program):
+    if holder := standing.held_tracks.get(track):
+        return Conflict(holder)
+    if workout.status == "proposed":
+        # Its own proposal can hold another track than the one asked for.
+        return Conflict(proposals_of(session, [workout.id])[workout.id])
+    undone = undone_changes(session, account_id, [workout.id]).get(workout.id, NEVER_UNDONE)
+    if not counts_for(workout, track, standing.program, undone):
         return NotCounted.CLOSED
     # For the type checker: one that counts has a start.
     assert workout.started_at is not None
-    asked = CountAnyway(workout.id, track, outcome, workout.started_at)
+    state = undone.opened_in(standing.program.state, {track})
+    asked = CountAnyway(workout.id, track, outcome, workout.started_at, state)
     answer = propose(session, account_id, asked_by, asked, now)
     # An assistant's proposal holds nothing, so the workout stays countable by the user. Its reason
     # stays either way, for when this proposal decides nothing.

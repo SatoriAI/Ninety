@@ -197,7 +197,7 @@ def preview_program(_: RateLimit, asked: schemas.PreviewRequest) -> schemas.Prog
     written anywhere.
 
     Hevy: no call.
-    Errors: 422 `invalid_request`, 429 `rate_limited`."""
+    Errors: 413 `content_too_large`, 422 `invalid_request`, 429 `rate_limited`."""
     planned = preview(
         asked.program,
         read_preferences(asked.preferences),

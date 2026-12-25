@@ -22,13 +22,16 @@ def follow_decision(
     )
 
 
-def let_go(session: Session, workout_id: int, now: datetime) -> None:
+def let_go(session: Session, workout_id: int, now: datetime, *, by_hand: bool) -> None:
     """Its proposal became stale, which decided nothing. One that was being counted by hand still
-    has the reason it was held for, and is held again. Any other is judged again.
+    has the reason it was held for, and is held again; without one it was `undone`, and is again.
+    Any other is judged again.
 
     An assistant's proposal to count one never had hold of it, so that one is not `proposed`."""
     waited = update(Workout).where(Workout.id == workout_id, Workout.status == "proposed")
     session.execute(waited.where(Workout.held.is_not(None)).values(status="held"))
+    if by_hand:
+        session.execute(waited.values(status="undone"))
     _judge_again(session, waited, now)
 
 

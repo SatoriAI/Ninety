@@ -1,6 +1,6 @@
 from contextlib import suppress
+from dataclasses import dataclass
 from datetime import datetime, timedelta
-from enum import Enum
 
 from ninety_engine.codec import to_json
 from sqlalchemy import ColumnElement, func, or_, select, update
@@ -18,9 +18,11 @@ from server.domain.proposals.models import Proposal, ProposalOrigin, ProposalTra
 PROPOSAL_LIFETIME = timedelta(days=30)
 
 
-class Conflict(Enum):
-    # A track it touches waits for the user to decide on another proposal.
-    PENDING = "pending"
+@dataclass(frozen=True)
+class Conflict:
+    """A track it touches waits for the user to decide on this other proposal first."""
+
+    proposal_id: int
 
 
 def propose(
@@ -44,8 +46,8 @@ def propose(
         )
     ).all()
     # An assistant's holds nothing and gives way, to the assistant's own next one as well.
-    if any(rival.origin != "assistant" for rival in rivals):
-        return Conflict.PENDING
+    if holding := [rival.id for rival in rivals if rival.origin != "assistant"]:
+        return Conflict(min(holding))
     for rival in rivals:
         rival.status = "stale"
     proposal = Proposal(

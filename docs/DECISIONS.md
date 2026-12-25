@@ -2,6 +2,20 @@
 
 One dated entry per decision: the decision, why, and what was rejected. Newest first.
 
+## 2026-12-25: The contract gives the clients the facts they had to infer
+
+Fields, enum values and sentences are added to `server/openapi.yaml`; nothing is removed or renamed, and no operation is added.
+
+- **What accepting means is said by the server.** `Proposal.first_change` (the change that cannot be undone), `Proposal.demo`, and `RoutineChange.replaces`, which is true when a routine in Hevy is written over. While a proposal waits, `replaces` is what Ninety knows of its own routines; in a change it is what the write found. `before` stays the plan that was last written, and can be null for a routine that is there.
+- **`Verdict.name` and `RoutineChange.replaces` are always sent and not in `required`.** Requiring them would stop the app from compiling before its own fixtures have them. The app task that uses them can make them required.
+- **409 `proposal_pending` names the proposal** in `ErrorBody.proposal_id`, the oldest when several hold tracks. The field is absent from every other error.
+- **Two reasons a routine was not written get a name.** `taken_over` was `hevy_unavailable`, and `not_written_by_ninety` was `hevy_refused`. Rows from before migration 0011 keep the reason they have.
+- **Automatic mode never accepts a workout that had a proposal rejected or its change undone.** After either, `recalculate` prepares a proposal that waits. Rejected: accepting it because the user asked for it again, which would make a change from a click that promised a calculation. Every rejected proposal of the workout counts, an assistant's too: nothing stored says who rejected it, and where a case is open the server does not accept.
+- **A count by hand that was undone can be made again.** The exception for the undone workout (`docs/RULES-531.md` 8.7) covers it. Without it the undo of a mistaken count could not be put right, because the undo opens the lift after the workout.
+- **What any operation can answer is listed**: 413, 429 and 503. `content_too_large` joins `ErrorCode`; the server sent it already.
+
+Tasks affected: the app screens that accept, show proposals, changes and failed routines, the MCP tools that do the same, and `delete_account`, whose description gains 429.
+
 ## 2026-12-24: The contract says what was decided after it was frozen
 
 Descriptions in `server/openapi.yaml` change, and one field may now be null. No operation, field, enum value or error code is added or removed.
