@@ -70,7 +70,15 @@ const SAID = {
     'mcp_writes.stops',
   ],
   paused: ['paused.does', 'paused.later', 'paused.goesOn'],
-  delete: ['delete.everything', 'delete.routines', 'delete.writing', 'delete.access', 'delete.new'],
+  delete: [
+    'delete.what',
+    'delete.routines',
+    'delete.writing',
+    'delete.access',
+    'delete.new',
+    'delete.log',
+    'delete.privacyLink',
+  ],
 } as const;
 
 test('every sentence about a switch and about deleting stands above its button', async ({
@@ -92,6 +100,13 @@ test('every sentence about a switch and about deleting stands above its button',
       expect(await top(sentence)).toBeLessThan(act);
     }
   }
+});
+
+test('the way from deleting to what the log keeps is one link', async ({ page }) => {
+  await open(page, 'asks-about-the-log');
+  await page.getByRole('link', { name: t('delete.privacyLink') }).tap();
+  await expect(page).toHaveURL('/privacy');
+  await expect(page.getByText(t('privacy.stored.logs'))).toBeVisible();
 });
 
 for (const name of ['automatic', 'mcp_writes'] as const) {

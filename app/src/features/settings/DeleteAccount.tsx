@@ -4,7 +4,7 @@ import { View } from 'react-native';
 import { errText } from '@/api/errors';
 import { LostAnswerError } from '@/api/lostAnswer';
 import { TwoSteps } from '@/components/TwoSteps';
-import { Body, BulletList, ErrorNote } from '@/components/ui';
+import { Body, BulletList, ErrorNote, TextLink } from '@/components/ui';
 import { t } from '@/i18n/t';
 
 import { useDeleteAccount } from './useDeleteAccount';
@@ -17,13 +17,15 @@ export function DeleteAccount() {
     <>
       <BulletList
         items={[
-          t('delete.everything'),
+          t('delete.what'),
           t('delete.routines'),
           t('delete.writing'),
           t('delete.access'),
           t('delete.new'),
+          t('delete.log'),
         ]}
       />
+      <TextLink href="/privacy">{t('delete.privacyLink')}</TextLink>
       <TwoSteps
         label={t('delete.delete')}
         actions={[

@@ -73,23 +73,26 @@ export const en = {
   'changes.none': 'There are no changes yet.',
   'delete.access':
     "Deleting your account does not tell Hevy to end Ninety's access. Ninety deletes its tokens, and you can remove Ninety in Hevy's own settings.",
-  'delete.confirm': 'Delete everything for good',
+  'delete.confirm': 'Delete my account for good',
   'delete.delete': 'Delete account',
   'delete.deleting':
     'Deleting your account. A change that Ninety is writing into Hevy right now may be left unfinished.',
-  'delete.everything':
-    'Everything Ninety stores about you is deleted at once: your program, the proposals, the changes, the records of your workouts and every sign-in. It cannot be brought back.',
   'delete.heading': 'Delete account',
   'delete.keep': 'Keep my account',
+  'delete.log':
+    'The log of the server keeps the number of your account. The privacy page says what that is.',
   'delete.lost':
     'There was no answer, and your account was still there when Ninety asked again. It may still be deleted in a moment. Sending it again is safe.',
   'delete.lostUnread':
     'There was no answer, and nobody could check whether your account is still there. Sending it again is safe.',
   'delete.new': 'If you sign in again later, you get a new, empty account.',
+  'delete.privacyLink': 'Read the privacy page',
   'delete.refused': 'Your account was not deleted. {reason}',
   'delete.routines':
     'The routines and the folder that Ninety made stay in Hevy, and they are yours.',
   'delete.step': 'Second step: delete your account',
+  'delete.what':
+    'Your account is deleted at once: your program, your settings, the changes, the proposals, the records of your workouts, the copy of your routines, the tokens for your Hevy account and every sign-in. It cannot be brought back.',
   'delete.writing':
     'A change that Ninety is writing into Hevy right now may be left unfinished, with some routines written and others not. What is already in Hevy stays there.',
   'effect.after': '{name}, after',
@@ -129,8 +132,7 @@ export const en = {
   'hevyWrite.written': 'in Hevy',
   'home.changesLink': 'All changes',
   'home.connected': 'Hevy is connected.',
-  'home.deletion':
-    'Without a new connection, your Ninety account and everything stored about you will be deleted on {date}.',
+  'home.deletion': 'Without a new connection, your Ninety account will be deleted on {date}.',
   'home.demo': 'This is a demo program, made from sample numbers.',
   'home.heading': 'You are signed in',
   'home.held': '{lift}: a proposal waits for your decision',
@@ -326,7 +328,7 @@ export const en = {
   'settings.notChanged': 'Nothing was changed. {reason}',
   'settings.saving': 'Saving',
   'signIn.continue': 'Continue with Hevy',
-  'signIn.deleted': 'Your Ninety account was deleted, with everything Ninety stored about you.',
+  'signIn.deleted': 'Your account was deleted.',
   'signIn.heading': 'Sign in to Ninety',
   'signIn.intro':
     'You sign in with your Hevy account. Hevy will ask you to allow Ninety to use it.',
@@ -447,7 +449,7 @@ export const en = {
   'privacy.retention.copy':
     'The copy of your routines and folders in Hevy: {copyDays} days. Their IDs stay.',
   'privacy.retention.lostAccess':
-    'If Ninety loses access to your Hevy account, it keeps your data for {lostAccessDays} more days. Then it deletes your account and everything in it by itself, unless you sign in again before that.',
+    'If Ninety loses access to your Hevy account, it keeps your data for {lostAccessDays} more days. Then it deletes your account by itself, unless you sign in again before that.',
   'privacy.retention.sessions':
     'A sign-in to Ninety: {sessionDays} days, or until you sign out. After that you sign in again.',
   'privacy.retention.signIns':
@@ -455,7 +457,7 @@ export const en = {
   'privacy.retention.daily':
     'Ninety clears old data once a day, so something can be there up to a day longer than this list says.',
   'privacy.retention.deletion':
-    'You can delete everything yourself with one action in the settings: "Delete account". It deletes your Hevy tokens and everything else Ninety stores about you at once, and it cannot be undone.',
+    'You can delete your account yourself with one action in the settings: "Delete account". Either way, this is deleted at once: your program, your settings, the changes, the proposals, the records of your workouts, the copy of your routines and folders with their IDs, the notifications from Hevy, your Hevy user ID, your Hevy tokens and every sign-in. It cannot be undone. The lines in the log of the server stay, with the number of your account.',
   'privacy.retention.hevyListing':
     "Deleting your account does not end Ninety's access on Hevy's side, and Hevy may still list Ninety among your connected apps. You can remove it there.",
   'privacy.retention.routines':

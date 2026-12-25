@@ -22,3 +22,10 @@ test.each(Object.entries(RETENTION))('%s is said once, as the table has it', (na
 test('nothing on the page is left to fill in', () => {
   expect(keys.filter((key) => /[{}]/.test(say(key)))).toEqual([]);
 });
+
+test('nothing says that a deletion removes everything, because the log keeps a number', () => {
+  const about = (Object.keys(en) as MessageKey[]).filter(
+    (key) => /delet/i.test(en[key]) && /everything/i.test(en[key]),
+  );
+  expect(about).toEqual([]);
+});
