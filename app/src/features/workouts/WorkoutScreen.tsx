@@ -1,26 +1,35 @@
-import { useIsMutating, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams } from 'expo-router';
 import { View } from 'react-native';
 
-import { keys, proposalQuery, workoutQuery } from '@/api/queries';
+import {
+  changeQuery,
+  keys,
+  programQuery,
+  proposalQuery,
+  settingsQuery,
+  workoutQuery,
+} from '@/api/queries';
 import type { components } from '@/api/schema';
 import { useLastError } from '@/api/useLastingMutation';
 import { FocusedHeading } from '@/components/FocusedHeading';
 import { OneRecord } from '@/components/OneRecord';
-import { Body, BulletList, Callout, Screen, SectionHeading, TextLink } from '@/components/ui';
+import { Body, BulletList, Callout, Screen, TextLink } from '@/components/ui';
 import { ChangeLink } from '@/features/changes/ChangeLink';
 import { useHevyWrite } from '@/features/changes/useHevyWrite';
 import { describeVerdict } from '@/features/proposals/describeEffect';
 import { ProposalLink } from '@/features/proposals/ProposalLink';
 import { LOCALE, t } from '@/i18n/t';
 import { formatMoment } from '@/lib/formatDate';
+import { isAnswered } from '@/lib/isAnswered';
+import { useOnce } from '@/lib/useOnce';
 import { useShowWhenNew } from '@/lib/useShowWhenNew';
 
-import { CountByHand } from './CountByHand';
 import { describeState, nameWorkout } from './describeWorkout';
 import { JudgingFailure } from './JudgingFailure';
-import { Recalculate } from './Recalculate';
+import { PausedNote } from './PausedNote';
 import { recalculating } from './workoutActions';
+import { WorkoutActions } from './WorkoutActions';
 
 type Workout = components['schemas']['Workout'];
 
@@ -43,10 +52,24 @@ export function WorkoutScreen() {
 }
 
 function WorkoutView({ workout }: { workout: Workout }) {
-  const { id, source, verdicts, proposal_id, can_count, can_recalculate } = workout;
+  const { id, source, verdicts, proposal_id } = workout;
   const state = describeState(workout);
-  const busy = useIsMutating({ mutationKey: keys.judging(id) }) > 0;
   const line = useShowWhenNew(state);
+  const settings = useQuery(settingsQuery());
+  const reads = [useQuery(workoutQuery(id)), useQuery(programQuery()), settings];
+  const proposal = useQuery({
+    ...proposalQuery(proposal_id ?? ''),
+    enabled: proposal_id !== null,
+  });
+  const change_id = proposal.data?.change_id ?? null;
+  const change = useQuery({ ...changeQuery(change_id ?? ''), enabled: change_id !== null });
+  // Whatever decides where an action stands is read first. After that nothing is put above one.
+  const isReady = useOnce(
+    reads.every(isAnswered) &&
+      (proposal_id === null || isAnswered(proposal)) &&
+      (change_id === null || isAnswered(change)),
+  );
+  const isUncertain = reads.some((read) => read.isFetching || read.isError || read.isPaused);
   return (
     <>
       <FocusedHeading>{t('workout.heading')}</FocusedHeading>
@@ -54,62 +77,48 @@ function WorkoutView({ workout }: { workout: Workout }) {
       <View ref={line} role="status" tabIndex={-1}>
         <Callout>{state}</Callout>
       </View>
-      <LastActions id={id} />
-      {proposal_id && <Outcome proposalId={proposal_id} />}
       {verdicts.length > 0 && <BulletList items={verdicts.map(describeVerdict)} />}
       <Body>{t(source === 'demo' ? 'workout.noSetsDemo' : 'workout.noSets')}</Body>
-      {can_recalculate && (
+      {isReady ? (
         <>
-          <SectionHeading>{t('recalculate.heading')}</SectionHeading>
-          <Recalculate workout={workout} busy={busy} />
+          <PausedNote isPaused={settings.data?.paused ?? false} />
+          <WorkoutActions
+            workout={workout}
+            readAt={isUncertain ? null : Math.max(...reads.map((read) => read.dataUpdatedAt))}
+          />
         </>
+      ) : (
+        <Body>{t('workout.actionsLoading')}</Body>
       )}
-      {can_count && (
-        <>
-          <SectionHeading>{t('count.heading')}</SectionHeading>
-          <CountByHand workout={workout} busy={busy} />
-        </>
+      <LastActions id={id} />
+      {proposal.data && proposal_id !== null && <ProposalLink proposal={proposal.data} />}
+      {proposal_id !== null && !proposal.data && (
+        <TextLink href={{ pathname: '/proposals/[id]', params: { id: proposal_id } }}>
+          {t('workout.proposalLink')}
+        </TextLink>
       )}
+      {change_id !== null && <ChangeLink id={change_id} label="workout.change" />}
     </>
   );
 }
 
-/** Stands apart from the actions, because an answer can take those away. */
+/** What came of the last request, below the actions so that it moves none of them. */
 function LastActions({ id }: { id: string }) {
-  const recalculation = useHevyWrite(recalculating(id));
+  const { madeAt, error } = useHevyWrite(recalculating(id));
   const notCounted = useLastError(keys.counting(id));
   return (
     <>
       <View role="status">
-        {recalculation.madeAt !== null && (
+        {madeAt !== null && (
           <Body>
             {t('workout.judgedAgain', {
-              when: formatMoment(new Date(recalculation.madeAt).toISOString(), LOCALE),
+              when: formatMoment(new Date(madeAt).toISOString(), LOCALE),
             })}
           </Body>
         )}
       </View>
-      {recalculation.error && (
-        <JudgingFailure error={recalculation.error} lost={t('workout.lost')} />
-      )}
+      {error && <JudgingFailure error={error} lost={t('workout.lost')} />}
       {notCounted && <JudgingFailure error={notCounted} lost={t('workout.lost')} />}
-    </>
-  );
-}
-
-/** The proposal a workout led to and, once that is applied, the change. */
-function Outcome({ proposalId }: { proposalId: string }) {
-  const { data: proposal } = useQuery(proposalQuery(proposalId));
-  if (!proposal)
-    return (
-      <TextLink href={{ pathname: '/proposals/[id]', params: { id: proposalId } }}>
-        {t('workout.proposalLink')}
-      </TextLink>
-    );
-  return (
-    <>
-      <ProposalLink proposal={proposal} />
-      {proposal.change_id && <ChangeLink id={proposal.change_id} label="workout.change" />}
     </>
   );
 }

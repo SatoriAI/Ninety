@@ -111,11 +111,13 @@ export const en = {
     'A change that Ninety is writing into Hevy right now may be left unfinished, with some routines written and others not. What is already in Hevy stays there.',
   'dryRun.act': 'Only show what would happen',
   'dryRun.does':
-    'You can look first. Ninety reads the workout and says what judging it now would do. Nothing is stored, proposed or written.',
-  'dryRun.holds': 'If it were judged now, it would move no lift: {reason}. Nothing was stored.',
+    'Ninety reads the workout and says what judging it would do. Nothing is stored, proposed or written.',
+  'dryRun.heading': 'Look first',
+  'dryRun.holds':
+    'Looked at on {when}: judged then, it would have moved no lift, because {reason}. Nothing was stored.',
   'dryRun.moves':
-    'If it were judged now, it would lead to the proposal below. Nothing was stored, and there is nothing to accept.',
-  'dryRun.pending': 'Reading the workout from Hevy.',
+    'Looked at on {when}: judged then, it would have led to the proposal below. Nothing was stored, and there is nothing to accept.',
+  'dryRun.pending': 'Reading it from Hevy.',
   'effect.after': '{name}, after',
   'effect.before': '{name}, before',
   'effect.lifts': 'Your lifts',
@@ -186,16 +188,17 @@ export const en = {
     'That press came right after another one, so it did nothing. Press again to sign out.',
   'home.staySignedIn': 'Stay signed in',
   'home.workoutsLink': 'All workouts',
-  'judging.asks':
-    'If it moves the lift, you get a proposal to decide on. Nothing is written into Hevy before you accept it.',
-  'judging.automatic':
-    'Automatic mode is on. If this moves the lift, Ninety can accept it at once and write the next session into Hevy. You do not see it before.',
-  'judging.modeChanged':
-    'Automatic mode was turned on in the meantime, so nothing was sent. Read again what this does now.',
+  'judging.failed': 'That did not work. See below.',
+  'judging.ignored': 'That was too quick. Press again.',
+  'judging.means':
+    'If this moves the lift while automatic mode is on, Ninety can accept it at once and write the next session into Hevy, before you see it. While it is off, you get a proposal to decide on, and nothing is written before you accept it.',
+  'judging.modeChanged': 'Automatic mode was turned on in the meantime, so nothing was sent.',
+  'judging.off': 'Automatic mode is off.',
+  'judging.on': 'Automatic mode is on.',
   'judging.turnedDown':
     'Its proposal was rejected or its change was undone before. A new proposal waits for your decision, in automatic mode too.',
-  'judging.unknown':
-    'Ninety cannot tell right now whether automatic mode is on. If it is, and this moves the lift, Ninety can accept it at once and write the next session into Hevy. You do not see it before.',
+  'judging.turnedOn': 'Automatic mode is on now.',
+  'judging.unknown': 'Automatic mode: not known now.',
   'list.tryAgain': 'Try again',
   'mcp_writes.confirm': 'Let assistants write without asking me',
   'mcp_writes.does':
@@ -336,10 +339,12 @@ export const en = {
   'recalculate.act': 'Recalculate now',
   'recalculate.confirm': 'Recalculate and write if it counts',
   'recalculate.does':
-    'Ninety reads this workout from Hevy again and judges it like one that you have just finished.',
+    'Ninety reads this workout from Hevy again and judges it against your program as it stands now.',
   'recalculate.heading': 'Judge it again',
   'recalculate.keep': 'Leave it as it is',
-  'recalculate.pending': 'Judging the workout again. This can take a minute.',
+  'recalculate.pending': 'Judging the workout again.',
+  'recalculate.same': 'Answered. Nothing has changed.',
+  'recalculate.stale': 'A workout that started before the last change of its lift stays held.',
   'recalculate.step': 'Second step: recalculate this workout',
   'record.tryAgain': 'Try again',
   'result.amrap': 'AMRAP set {position}: {weight}, {reps} reps, {planned} planned',
@@ -393,7 +398,7 @@ export const en = {
   'simulate.lift': 'Lift',
   'simulate.lost':
     'There was no answer, so the workout may be recorded or not. Look in the list before you simulate another one.',
-  'simulate.pending': 'Simulating the workout. This can take a minute.',
+  'simulate.pending': 'Simulating the workout.',
   'simulate.real':
     'Ninety judges it like a real one. The proposal that comes of it is real, and accepting it writes into Hevy.',
   'simulate.result': 'How it goes',
@@ -432,21 +437,24 @@ export const en = {
   'verdict.moved': '{lift}: week {outcome}',
   'verdict.skipped': '{lift}: this week is skipped, without a workout',
   weight: '{amount} {unit}',
+  'workout.actionsLoading': 'Loading what you can do with it',
   'workout.change': 'The change: {change}',
+  'workout.differs': 'This workout has changed, and so may what you can do with it.',
   'workout.heading': 'Workout',
   'workout.held': 'It moved no lift: {reason}.',
   'workout.homeLink': 'Go to the home page',
-  'workout.judgedAgain': 'Judged again, {when}. You see above what came of it.',
+  'workout.judgedAgain': 'Judged again, {when}.',
   'workout.listLink': 'All workouts',
   'workout.loading': 'Loading the workout',
   'workout.lost': 'There was no answer. The workout was read again, and you see how it stands now.',
-  'workout.noSets': 'Ninety keeps none of the sets you logged. They are in Hevy.',
+  'workout.noSets': 'Ninety keeps none of the sets you logged.',
   'workout.noSetsDemo': 'Nobody trained this workout. Ninety keeps none of its sets.',
   'workout.noStart': 'not read from Hevy yet',
   'workout.notFound': 'Workout not found',
   'workout.notFoundHint':
     'There is no such workout in your account. Ninety may have cleared its record.',
   'workout.proposalLink': 'Open its proposal',
+  'workout.showActions': 'Show what I can do now',
   'workoutSource.demo': 'Simulated',
   'workoutSource.hevy': 'From Hevy',
   'workoutStatus.counted': 'It moved the lift, and the change was made.',
@@ -464,7 +472,8 @@ export const en = {
   'workouts.list': 'What became of them',
   'workouts.loading': 'Loading the workouts',
   'workouts.more': 'Show older workouts',
-  'workouts.none': 'Ninety has not recorded a workout yet.',
+  'workouts.none': 'There is no record of a workout.',
+  'workouts.paused': 'While Ninety is paused, no workout is judged.',
   'write.created': 'Written into Hevy as a new routine.',
   'write.differed':
     'The routine in Hevy was no longer as Ninety had written it. That version was replaced.',

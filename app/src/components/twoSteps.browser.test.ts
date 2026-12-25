@@ -156,20 +156,28 @@ for (const { what, label, question, first, keep, confirm, sends, open, done } of
     return sent;
   };
 
-  for (const [gesture, press] of GESTURES) {
-    test(`${what}: ${gesture} on the first step sends nothing`, async ({ page }) => {
-      const sent = await start(page, gesture);
-      await press(page, button(page, first));
-      // Longer than any request takes to leave.
-      await page.waitForTimeout(500);
-      expect(sent).toEqual([]);
-      // Whatever step the gesture ended at, a person can still go on on purpose.
-      if (await button(page, first).isVisible()) await button(page, first).tap();
-      await button(page, confirm).tap();
-      await done(page);
-      expect(sent).toHaveLength(1);
-    });
-  }
+  test(`${what}: no gesture on the first step sends, and one on purpose does`, async ({ page }) => {
+    test.setTimeout(60_000);
+    const sent = await start(page, 'gestures');
+    for (const [gesture, press] of GESTURES) {
+      await test.step(gesture, async () => {
+        // Opened anew, so that every gesture finds the first step.
+        await page.reload();
+        await expect(button(page, first)).toBeEnabled();
+        await button(page, first).scrollIntoViewIfNeeded();
+        await press(page, button(page, first));
+        // Longer than any request takes to leave.
+        await page.waitForTimeout(500);
+        expect(sent).toEqual([]);
+        // Whatever step the gesture ended at, a person can still go on on purpose.
+        if (await button(page, first).isVisible()) await button(page, first).tap();
+        await expect(button(page, confirm)).toBeEnabled();
+      });
+    }
+    await button(page, confirm).tap();
+    await done(page);
+    expect(sent).toHaveLength(1);
+  });
 
   test(`${what}: the button that acts stands where no button was`, async ({ page }) => {
     await start(page, 'is measured');

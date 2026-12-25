@@ -14,9 +14,11 @@ type Answer = { at: number; /** The ID of what was made. */ made?: string };
 /** An operation that writes into Hevy or prepares it, on one record. */
 export type HevyWrite = {
   key: readonly string[];
+  /** What must not be on its way at the same time, when that is more than this. */
+  apartFrom?: readonly string[];
   send: (client: QueryClient) => Promise<string | undefined>;
-  /** Reads the record it is about, so that the screen shows how it stands. */
-  readAgain: (client: QueryClient) => Promise<unknown>;
+  /** Reads the record it is about, so that the screen shows how it stands. None without an ID. */
+  readAgain?: (client: QueryClient) => Promise<unknown>;
 };
 
 /** Nothing was undone, because a newer change was made. The change was read again since. */
@@ -76,10 +78,11 @@ export async function readChangeInto(client: QueryClient, id: string) {
  * Sends a write into Hevy. The request belongs to the record and not to the screen, so leaving drops
  * nothing and coming back finds it. It is never sent again unless somebody asks.
  */
-export function useHevyWrite({ key, send, readAgain }: HevyWrite) {
+export function useHevyWrite({ key, apartFrom, send, readAgain }: HevyWrite) {
   const client = useQueryClient();
   const request = useLastingMutation({
     mutationKey: key,
+    apartFrom,
     /** Without a check it finishes what stands already. */
     mutationFn: async (check: Check | null): Promise<Answer> => {
       if (check && !(await check())) return { at: Date.now() };
@@ -87,6 +90,7 @@ export function useHevyWrite({ key, send, readAgain }: HevyWrite) {
         return { made: await send(client), at: Date.now() };
       } catch (error) {
         if (error instanceof NotTheLastError || isRefusal(error)) throw error;
+        if (!readAgain) throw new LostAnswerError(error, false);
         const wasRead = await readAgain(client).then(
           () => true,
           () => false,
@@ -108,6 +112,7 @@ export function useHevyWrite({ key, send, readAgain }: HevyWrite) {
       request.send(check, ({ made }) => made !== undefined && onMade?.(made)),
     isPending,
     error,
+    isAnswered: answer !== null,
     /** When something was last made, once the API has answered. */
     madeAt: answer?.made === undefined ? null : answer.at,
     /** When a change was last tried again, once the API has answered. */

@@ -5,14 +5,16 @@ import { StyleSheet, View } from 'react-native';
 
 import { programQuery } from '@/api/queries';
 import type { components } from '@/api/schema';
+import { OneStepButton } from '@/components/OneStepButton';
 import { spacing } from '@/components/tokens';
-import { Body, BulletList, Button } from '@/components/ui';
+import { BulletList } from '@/components/ui';
 import { useHevyWrite } from '@/features/changes/useHevyWrite';
 import { Choice } from '@/features/preview/fields';
 import { slugName } from '@/i18n/slugName';
 import { t } from '@/i18n/t';
 import { focusInPlace } from '@/lib/focusInPlace';
 
+import type { AboutWorkout } from './aboutWorkout';
 import { liftsToCount } from './describeWorkout';
 import { counting } from './workoutActions';
 
@@ -20,14 +22,8 @@ type Schemas = components['schemas'];
 
 const OUTCOMES: Schemas['CountRequest']['outcome'][] = ['complete', 'complete_missed'];
 
-type CountByHandProps = {
-  workout: Schemas['Workout'];
-  /** Whether anything about the workout is being asked. */
-  busy: boolean;
-};
-
 /** Counts a workout that moved nothing, as a proposal that always waits for the person. */
-export function CountByHand({ workout, busy }: CountByHandProps) {
+export function CountByHand({ workout, busy }: AboutWorkout) {
   const router = useRouter();
   const group = useRef<ComponentRef<typeof View>>(null);
   const lifts = liftsToCount(workout, useQuery(programQuery()).data);
@@ -36,7 +32,9 @@ export function CountByHand({ workout, busy }: CountByHandProps) {
   const [outcome, setOutcome] = useState<Schemas['CountRequest']['outcome']>('complete');
   const [isMissing, setIsMissing] = useState(false);
   const track = only ?? chosen;
-  const { write, isPending } = useHevyWrite(counting(workout.id, { track: track ?? '', outcome }));
+  const { write, isPending, error } = useHevyWrite(
+    counting(workout.id, { track: track ?? '', outcome }),
+  );
 
   function submit() {
     if (track === undefined) return setIsMissing(true);
@@ -76,10 +74,14 @@ export function CountByHand({ workout, busy }: CountByHandProps) {
         onChange={setOutcome}
         locked={busy}
       />
-      <Button disabled={busy} onPress={submit}>
+      <OneStepButton
+        disabled={busy}
+        onPress={submit}
+        ignored={t('judging.ignored')}
+        says={isPending ? t('count.pending') : error ? t('judging.failed') : null}
+      >
         {t('count.act')}
-      </Button>
-      <View role="status">{isPending && <Body>{t('count.pending')}</Body>}</View>
+      </OneStepButton>
     </View>
   );
 }

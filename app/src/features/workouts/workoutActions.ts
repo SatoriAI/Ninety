@@ -1,7 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 
 import { api } from '@/api/client';
-import { keys, readSettings, readWorkout, workoutsQuery } from '@/api/queries';
+import { keys, readSettings, readWorkout } from '@/api/queries';
 import type { components } from '@/api/schema';
 import { unwrap } from '@/api/unwrap';
 import type { HevyWrite } from '@/features/changes/useHevyWrite';
@@ -29,11 +29,13 @@ export async function isStillAsked(client: QueryClient): Promise<true> {
 export function recalculating(id: string): HevyWrite {
   return {
     key: keys.recalculating(id),
+    apartFrom: keys.judging(id),
     send: async (client) => {
       const body = { workout_id: id };
       const { workouts } = await unwrap(api.POST('/api/v1/recalculations', { body }));
       for (const workout of workouts) client.setQueryData(keys.workout(workout.id), workout);
-      return id;
+      // Hevy can refuse it, and then nothing was judged.
+      return workouts.some(({ status }) => status !== 'failed') ? id : undefined;
     },
     readAgain: (client) => readWorkoutInto(client, id),
   };
@@ -43,6 +45,7 @@ export function recalculating(id: string): HevyWrite {
 export function counting(id: string, body: Schemas['CountRequest']): HevyWrite {
   return {
     key: keys.counting(id),
+    apartFrom: keys.judging(id),
     send: async (client) => {
       const params = { path: { workout_id: id } };
       const count = api.POST('/api/v1/workouts/{workout_id}/count', { params, body });
@@ -63,8 +66,6 @@ export function simulating(body: Schemas['SimulationRequest']): HevyWrite {
       client.setQueryData(keys.workout(workout.id), workout);
       return workout.id;
     },
-    // Nobody knows its ID, so the list is where it can be found.
-    readAgain: (client) => client.fetchInfiniteQuery(workoutsQuery()),
   };
 }
 

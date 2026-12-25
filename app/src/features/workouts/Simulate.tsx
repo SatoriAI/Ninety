@@ -1,9 +1,8 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { View } from 'react-native';
 
 import type { components } from '@/api/schema';
-import { Body, BulletList } from '@/components/ui';
+import { BulletList } from '@/components/ui';
 import { useHevyWrite } from '@/features/changes/useHevyWrite';
 import { Choice } from '@/features/preview/fields';
 import { slugName } from '@/i18n/slugName';
@@ -43,11 +42,11 @@ export function Simulate({ tracks }: { tracks: Schemas['Program']['tracks'] }) {
       <JudgingAction
         name="simulate"
         busy={isPending}
+        says={isPending ? t('simulate.pending') : error ? t('judging.failed') : null}
         onAct={(check) =>
           write(check, (id) => router.push({ pathname: '/workouts/[id]', params: { id } }))
         }
       />
-      <View role="status">{isPending && <Body>{t('simulate.pending')}</Body>}</View>
       {/* Sending it again would make another one, so it is never said to be safe. */}
       {error && <JudgingFailure error={error} lost={t('simulate.lost')} wasRead />}
     </>

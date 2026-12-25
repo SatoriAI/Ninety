@@ -1,14 +1,17 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useRef, useState, type ComponentRef } from 'react';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { OneStepButton } from '@/components/OneStepButton';
+import { StatusLine } from '@/components/StatusLine';
 import { spacing } from '@/components/tokens';
 import { TwoSteps } from '@/components/TwoSteps';
-import { Body, Button } from '@/components/ui';
+import { Body } from '@/components/ui';
 import { t } from '@/i18n/t';
-import { focusInPlace } from '@/lib/focusInPlace';
+import { focusInPlace, rescueFocus } from '@/lib/focusInPlace';
+import { useOnce } from '@/lib/useOnce';
 
-import { useAutomatic } from './useAutomatic';
+import { useAutomatic, type Automatic } from './useAutomatic';
 import { isStillAsked } from './workoutActions';
 
 type JudgingActionProps = {
@@ -16,64 +19,86 @@ type JudgingActionProps = {
   /** Whether the proposal waits for the person whatever the settings say. */
   waits?: boolean;
   busy: boolean;
+  /** How the request goes, in one line. */
+  says: string | null;
   /** What has to hold right before it is sent. */
   onAct: (check: () => Promise<boolean>) => void;
 };
 
 /**
  * Has a workout judged. In automatic mode what comes of it can be written into Hevy at once, which
- * is said first and takes two steps.
+ * is said first and takes two steps. Drawn once the settings were read: from then on they change
+ * one line of text and one step into two, and nothing here changes its place or its height.
  */
-export function JudgingAction({ name, waits = false, busy, onAct }: JudgingActionProps) {
+export function JudgingAction({ name, waits = false, busy, says, onAct }: JudgingActionProps) {
   const client = useQueryClient();
   const group = useRef<ComponentRef<typeof View>>(null);
   const [armed, setArmed] = useState<'act' | null>(null);
   const automatic = useAutomatic();
-  // The button would move under the hand when the sentence above it changes.
-  if (!waits && automatic === 'loading') return <Body>{t('settings.loading')}</Body>;
-  if (waits || automatic === 'off')
-    return (
-      <View
-        ref={group}
-        role="group"
-        aria-label={t(`${name}.act`)}
-        tabIndex={-1}
-        style={styles.group}
-      >
-        <Body>{t(waits ? 'judging.turnedDown' : 'judging.asks')}</Body>
-        <Button
+  const [opened] = useState(automatic);
+  // Never back to one step: that would take away a second step that is asked already.
+  const takesTwo = useOnce(!waits && automatic !== 'off');
+  useEffect(() => {
+    if (takesTwo) rescueFocus(group.current);
+  }, [takesTwo]);
+  return (
+    <View
+      ref={group}
+      role="group"
+      aria-label={t(`${name}.heading`)}
+      tabIndex={-1}
+      style={styles.group}
+    >
+      {waits ? (
+        <Body>{t('judging.turnedDown')}</Body>
+      ) : (
+        <>
+          <Body>{t('judging.means')}</Body>
+          <Body>{t(modeLine(automatic, opened))}</Body>
+        </>
+      )}
+      {takesTwo ? (
+        <>
+          <TwoSteps
+            label={t(`${name}.act`)}
+            actions={[
+              {
+                name: 'act',
+                first: t(`${name}.act`),
+                keep: t(`${name}.keep`),
+                confirm: t(`${name}.confirm`),
+                question: t(`${name}.step`),
+                onConfirm: () => onAct(() => Promise.resolve(true)),
+              },
+            ]}
+            armed={armed}
+            onArm={setArmed}
+            busy={busy}
+          />
+          <StatusLine>{says ?? undefined}</StatusLine>
+        </>
+      ) : (
+        <OneStepButton
           disabled={busy}
           onPress={() => {
             // It is disabled while it waits, which would drop the focus.
             focusInPlace(group.current);
             onAct(waits ? () => Promise.resolve(true) : () => isStillAsked(client));
           }}
+          ignored={t('judging.ignored')}
+          says={says}
         >
           {t(`${name}.act`)}
-        </Button>
-      </View>
-    );
-  return (
-    <>
-      <Body>{t(automatic === 'on' ? 'judging.automatic' : 'judging.unknown')}</Body>
-      <TwoSteps
-        label={t(`${name}.act`)}
-        actions={[
-          {
-            name: 'act',
-            first: t(`${name}.act`),
-            keep: t(`${name}.keep`),
-            confirm: t(`${name}.confirm`),
-            question: t(`${name}.step`),
-            onConfirm: () => onAct(() => Promise.resolve(true)),
-          },
-        ]}
-        armed={armed}
-        onArm={setArmed}
-        busy={busy}
-      />
-    </>
+        </OneStepButton>
+      )}
+    </View>
   );
+}
+
+/** Each fits one line of the smallest screen, so that a change moves nothing. */
+function modeLine(now: Automatic, opened: Automatic) {
+  if (now === 'on' && opened === 'off') return 'judging.turnedOn';
+  return `judging.${now}` as const;
 }
 
 const styles = StyleSheet.create({

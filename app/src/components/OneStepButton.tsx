@@ -4,6 +4,7 @@ import { View, type GestureResponderEvent } from 'react-native';
 import { isFromPointer } from '@/lib/isFromPointer';
 import { beganRightAfterAnother } from '@/lib/recentPresses';
 
+import { StatusLine } from './StatusLine';
 import { Body, Button } from './ui';
 
 type OneStepButtonProps = {
@@ -12,6 +13,8 @@ type OneStepButtonProps = {
   onPress: () => void;
   /** What is said when a press was ignored. */
   ignored: string;
+  /** What else is said under it. When it is given, null too, the line keeps its place. */
+  says?: string | null;
 };
 
 /**
@@ -19,7 +22,8 @@ type OneStepButtonProps = {
  * press made elsewhere does nothing here, and the button says so. It is never kept waiting by a
  * press of its own.
  */
-export function OneStepButton({ children, disabled, onPress, ignored }: OneStepButtonProps) {
+export function OneStepButton(props: OneStepButtonProps) {
+  const { children, disabled, onPress, ignored, says } = props;
   const self = useRef<ComponentRef<typeof View>>(null);
   const [wasIgnored, setWasIgnored] = useState(false);
 
@@ -36,7 +40,11 @@ export function OneStepButton({ children, disabled, onPress, ignored }: OneStepB
           {children}
         </Button>
       </View>
-      <View role="status">{wasIgnored && <Body>{ignored}</Body>}</View>
+      {says === undefined ? (
+        <View role="status">{wasIgnored && <Body>{ignored}</Body>}</View>
+      ) : (
+        <StatusLine>{wasIgnored ? ignored : (says ?? undefined)}</StatusLine>
+      )}
     </>
   );
 }
