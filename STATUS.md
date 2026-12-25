@@ -383,3 +383,5 @@ Zastępuje sekcję o modelach w `BRIEF.md` (lista zadań dla Fable i próg jedne
 **Nie wznawiać agentów uruchomionych na Fable** (wznowienie zachowuje ich model): a2ed9b8 (OAuth, `/mcp`), ab9bf69 (granty), a08ed0a, a1d0160, afe85b4 (krytyczni recenzenci). Zamiast nich nowe agenty z pełnym kontekstem w zleceniu. Na Opusie i do wznawiania: a934971 (aplikacja), ab0b09b (serwer), a736a87 (zmiany), ad3a26f (kontrakt), a5071ea, a02d2b2 (recenzenci).
 Zadanie 049 A: a2ed9b8 zatrzymany w trakcie, niezatwierdzona praca została w jego worktree; kopia w scratchpadzie `wip-049a/`. Przejmuje ją nowy implementer w tym samym worktree.
 Zlecenia: 127, Fable 47 (licznik zamknięty).
+
+- **PR #58** (4d88b97): poprawki po rundzie 1, CI zielone, `app` 14 min 31 s; `Review 2/3` zlecone recenzentowi a5071ea (Opus). Niestabilny test usuwania konta: prawdziwy błąd układu na ekranie ustawień plus dwa błędy testu, naprawione tutaj. Do następnego pushu: nagłówek „Look first” → „Only look”. Teksty „no assistant can connect yet” (ustawienia, prywatność) trzeba zmienić razem z ekranem zgody.
