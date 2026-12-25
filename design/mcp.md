@@ -325,3 +325,26 @@ After 4 and before 5 the flow can be exercised on the deployment by approving th
 8. **Tool names: the contract's operation IDs, or the names in `docs/ARCHITECTURE.md`?** Recommendation: the operation IDs, one vocabulary for the API, the app and the tools.
 9. **The stdio fallback with a key from the app?** Recommendation: do not build it. If it is ever built, its key is an assistant session without a grant, which works at the REST API and not at `/mcp`.
 10. **`dry_run` for assistants?** It reads Hevy on demand. Recommendation: with the write phase, on the `hevy_calls` lane.
+
+## Addendum, 25 December 2026: decisions by the orchestrator and what was checked since
+
+**Day-one assistants: Claude and ChatGPT** (the project brief names both). Checked by web search on 2026-12-25, from the vendors' documentation pages as the search summarised them; the pages themselves were not opened from this machine, so the implementer of the OAuth endpoints confirms each fact from the first real authorization request before the host list is fixed:
+
+- Claude's connectors can identify themselves by a Client ID Metadata Document, by dynamic client registration, or by a client the user enters. Hosted surfaces use the redirect URI `https://claude.ai/api/mcp/auth_callback`; Claude Code uses a loopback redirect.
+- ChatGPT supports Client ID Metadata Documents, dynamic client registration and predefined clients, with PKCE, and sends `resource`. With an authorization server that identifies its issuer (RFC 9207, `iss` in the response and advertised in the metadata) it uses a stable redirect URI, `https://chatgpt.com/connector_platform_oauth_redirect`; without it, a redirect URI per callback ID. If the metadata advertises `iss` and the response lacks it or it differs, ChatGPT rejects the response.
+
+So the design's choice stands: Client ID Metadata Documents only, a list of allowed client hosts (the hosts of those two clients' `client_id` URLs, taken from the first real requests), `iss` always sent and advertised, no dynamic registration, no client table.
+
+**Tools.** The project's committed scope names five: `get_program`, `preview_next_session`, `explain_weight`, `list_changes`, `propose_training_max`. They are built under those names:
+
+| Tool | What it is |
+| --- | --- |
+| `get_program` | `read_program` |
+| `preview_next_session` | The part of `read_program`'s answer that is the next session: a selection of fields the API already returns, no arithmetic |
+| `explain_weight` | For a lift and a set of the next session (or a named session), the explanation the API already returns with that weight: a selection, no arithmetic |
+| `list_changes` | `list_changes` |
+| `propose_training_max` | `propose_training_max` with an assistant's session: prepares a proposal and writes nothing |
+
+The other reads of section 3 (`read_proposal`, `list_proposals`, `list_workouts`, `read_workout`, `read_change`, `read_settings`) are added under the contract's operation names. `propose_training_max` is in the first phase because the scope commits to it; it needs the scope `ninety:propose`, which is therefore granted from the start, and it never writes to Hevy: accepting stays with the user in the app unless `mcp_writes` is on, and an assistant accepts nothing until the user's own first write to Hevy (task 042).
+
+**Other answers taken as recommended:** the consent screen is in the web app; a list of allowed client hosts at launch; loopback clients allowed for listed hosts with the warning; a 30-day token without refresh in the first phase; an assistant shares the account's five places with the app; no stdio fallback.
