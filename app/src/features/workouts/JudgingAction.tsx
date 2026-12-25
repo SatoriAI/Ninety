@@ -29,7 +29,9 @@ export function JudgingAction({ name, waits = false, busy, onAct }: JudgingActio
   const group = useRef<ComponentRef<typeof View>>(null);
   const [armed, setArmed] = useState<'act' | null>(null);
   const automatic = useAutomatic();
-  if (waits || automatic === false)
+  // The button would move under the hand when the sentence above it changes.
+  if (!waits && automatic === 'loading') return <Body>{t('settings.loading')}</Body>;
+  if (waits || automatic === 'off')
     return (
       <View
         ref={group}
@@ -53,7 +55,7 @@ export function JudgingAction({ name, waits = false, busy, onAct }: JudgingActio
     );
   return (
     <>
-      <Body>{t(automatic ? 'judging.automatic' : 'judging.unknown')}</Body>
+      <Body>{t(automatic === 'on' ? 'judging.automatic' : 'judging.unknown')}</Body>
       <TwoSteps
         label={t(`${name}.act`)}
         actions={[

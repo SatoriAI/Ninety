@@ -316,6 +316,42 @@ test('while the settings cannot be read, recalculating says the cautious thing',
   await expect(button(page, 'recalculate.confirm')).toBeVisible();
 });
 
+test('the button comes only when the settings are known, so that it does not move', async ({
+  page,
+}) => {
+  await begin(page, 'waits-for-settings');
+  const { id } = await train(page, { lift: 'Squat', logged: 'one_set' });
+  const { promise: held, resolve: release } = Promise.withResolvers<void>();
+  await page.route('/api/v1/settings', async (route) => {
+    await held;
+    await route.continue();
+  });
+  await open(page, `/workouts/${id}`);
+  await expect(page.getByText(t('settings.loading'))).toBeVisible();
+  await expect(button(page, 'recalculate.act')).toHaveCount(0);
+  release();
+  await expect(button(page, 'recalculate.act')).toBeEnabled();
+});
+
+test('the home page says what became of the workout when an acceptance ends there', async ({
+  page,
+}) => {
+  await begin(page, 'accepts-and-goes-home');
+  const { proposal_id } = await simulate(page, 'squat', 'as_planned');
+  const { promise: held, resolve: release } = Promise.withResolvers<void>();
+  await count(page, '**/accept', async (route) => {
+    await held;
+    await route.continue();
+  });
+  await open(page, `/proposals/${proposal_id}`);
+  await button(page, 'accept.accept').tap();
+  await button(page, 'accept.confirm').tap();
+  await page.getByRole('link', { name: t('proposal.homeLink') }).tap();
+  await expect(page.getByText(/^Simulated, Squat, .*waits for your decision/)).toBeVisible();
+  release();
+  await expect(page.getByText(/^Simulated, Squat, .*the change was made/)).toBeVisible();
+});
+
 test('looking at what would happen changes nothing', async ({ page }) => {
   await begin(page, 'only-looks');
   const { id, proposal_id } = await train(page, { lift: 'Squat', logged: 'missed_reps' });
