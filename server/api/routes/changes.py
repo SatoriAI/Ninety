@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query
 
 from server.api.deps import (
     AccountRowsDep,
@@ -12,9 +12,8 @@ from server.api.deps import (
     SessionFactoryDep,
 )
 from server.api.errors import CodedError
-from server.api.routes.programs import refuse
+from server.api.routes.programs import UnstoredRoute, refuse
 from server.api.routes.proposals import described_effect, not_written, read_id
-from server.api.routes.settings import forbid_storing
 from server.api.schemas import changes as schemas
 from server.api.schemas.program import HevyWrite, RoutineFailure
 from server.domain.accounts.locking import lock_account
@@ -23,7 +22,7 @@ from server.domain.changes.models import Change, ChangeRoutine
 from server.domain.changes.replacing import replaced_by
 from server.domain.changes.undoing import NotUndone, undo
 
-router = APIRouter(tags=["changes"], dependencies=[Depends(forbid_storing)])
+router = APIRouter(tags=["changes"], route_class=UnstoredRoute)
 
 
 def described_write(entry: ChangeRoutine) -> schemas.RoutineWrite:

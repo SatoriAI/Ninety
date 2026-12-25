@@ -31,9 +31,9 @@ class ClientDocument:
     redirect_uris: tuple[str, ...]
 
 
-async def open_stream(host: str, port: int) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
+async def open_stream(host: str) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
     # The default context checks the certificate and that it is the host's.
-    return await asyncio.open_connection(host, port, ssl=ssl.create_default_context())
+    return await asyncio.open_connection(host, 443, ssl=ssl.create_default_context())
 
 
 class Received:
@@ -48,21 +48,17 @@ class Received:
 
 async def fetch(client_id: str, host: str) -> bytes:
     """The body of a 200 answer. A redirect is not followed: it is another status, and refused."""
-    # The gate's parser has read the address: `https`, the host, perhaps a port, and the rest.
-    rest = client_id.removeprefix("https://")
-    authority = rest.split("/")[0].split("?")[0]
-    target = rest.removeprefix(authority)
-    port = int(authority.removeprefix(host).removeprefix(":") or 443)
-    # The gate let through visible ASCII only, so nothing here can end a line.
+    # The endpoint has held the address to `https`, this host without a port, and a path. The
+    # gate let through visible ASCII only, so nothing here can end a line.
     request = (
-        f"GET {target if target.startswith('/') else '/' + target} HTTP/1.1\r\n"
-        f"Host: {authority}\r\nAccept: application/json\r\nUser-Agent: Ninety\r\n"
+        f"GET {client_id.removeprefix(f'https://{host}')} HTTP/1.1\r\n"
+        f"Host: {host}\r\nAccept: application/json\r\nUser-Agent: Ninety\r\n"
         "Connection: close\r\n\r\n"
     )
     answer = bytearray()
     try:
         async with asyncio.timeout(TIMEOUT_SECONDS):
-            reader, writer = await open_stream(host, port)
+            reader, writer = await open_stream(host)
             try:
                 writer.write(request.encode("ascii"))
                 await writer.drain()

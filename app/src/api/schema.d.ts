@@ -929,7 +929,7 @@ export interface components {
         AssistantDecision: {
             /** @description The handle from the fragment of `/connect`. */
             request: string;
-            /** @description True to connect the assistant with the scopes `look_up_assistant_request` showed; false to refuse. */
+            /** @description True to connect the assistant with the scopes `look_up_assistant_request` showed; false to refuse. A string or a number in its place is refused. */
             approve: boolean;
         };
         AssistantPage: {

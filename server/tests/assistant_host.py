@@ -24,7 +24,7 @@ class Assistant:
     def __init__(self) -> None:
         self.answers: dict[str, tuple[int, dict[str, str], bytes]] = {}
         self.asked: list[tuple[str, dict[str, str]]] = []
-        self.connected: list[tuple[str, int]] = []
+        self.connected: list[str] = []
         self.seconds_before_answering = 0.0
         self.bytes_read = 0
         self.publish()
@@ -82,8 +82,8 @@ def assistant(monkeypatch: pytest.MonkeyPatch) -> Iterator[Assistant]:
 
     server = Quiet(("127.0.0.1", 0), Endpoint)
 
-    async def open_stream(host: str, port: int) -> tuple[Any, asyncio.StreamWriter]:
-        played.connected.append((host, port))
+    async def open_stream(host: str) -> tuple[Any, asyncio.StreamWriter]:
+        played.connected.append(host)
         reader, writer = await asyncio.open_connection("127.0.0.1", server.server_port)
         return Counted(reader, played), writer
 

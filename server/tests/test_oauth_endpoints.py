@@ -1,5 +1,6 @@
 """The OAuth endpoints an assistant connects through: metadata, authorization and token."""
 
+import asyncio
 import json
 import logging
 import ssl
@@ -8,6 +9,7 @@ from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit
 from uuid import uuid4
 
@@ -238,6 +240,7 @@ def test_an_assistant_connects_and_its_token_works_at_the_mcp_resource_only(
     assert (answer["state"], answer["iss"]) == (STATE, settings.issuer)
     response = exchange(client, answer["code"], resource=settings.mcp_resource)
     assert (response.status_code, response.headers["cache-control"]) == (200, "no-store")
+    assert response.headers["pragma"] == "no-cache"
     issued = response.json()
     assert issued.keys() == {"access_token", "token_type", "expires_in", "scope"}
     assert (issued["token_type"], issued["scope"]) == ("Bearer", "ninety:read ninety:propose")
@@ -250,9 +253,14 @@ def test_an_assistant_connects_and_its_token_works_at_the_mcp_resource_only(
         assert access is not None and access.scopes == ("ninety:read", "ninety:propose")
     bearer = {"authorization": f"Bearer {issued['access_token']}"}
     assert client.get("/api/v1/session", headers=bearer).status_code == 401
-    assert assistant.asked == [("/oauth/client.json", assistant.asked[0][1])]
-    assert assistant.asked[0][1]["accept"] == "application/json"
-    assert assistant.connected == [(HOST, 443)]
+    sent = {
+        "host": HOST,
+        "accept": "application/json",
+        "user-agent": "Ninety",
+        "connection": "close",
+    }
+    assert assistant.asked == [("/oauth/client.json", sent)]
+    assert assistant.connected == [HOST]
 
 
 def test_a_refusal_by_the_user_reaches_the_assistant_with_its_state_and_the_issuer(
@@ -332,6 +340,33 @@ def test_a_state_that_cannot_be_stored_is_refused_and_not_sent_back(
     }
 
 
+@pytest.mark.parametrize("state", ["s" * 513, "s" * 4000, "null\x00inside", "line\nfeed"])
+@pytest.mark.parametrize(
+    "wrong",
+    [{"response_type": "token"}, {"code_challenge_method": "plain"}, {"scope": "made:up"}],
+)
+def test_no_refusal_sends_back_a_state_that_would_not_be_stored(
+    client: TestClient, database: Engine, assistant: Assistant, state: str, wrong: dict[str, str]
+) -> None:
+    refused = authorize(client, ("resource", "one"), ("resource", "two"), state=state, **wrong)
+    assert redirected(client, refused, database) == {"error": "invalid_request"}
+    assert redirected(client, authorize(client, state=state, **wrong), database) == {
+        "error": "invalid_request"
+    }
+
+
+@pytest.mark.parametrize("path", [METADATA_PATH, AUTHORIZE_PATH, TOKEN_PATH])
+@pytest.mark.parametrize("method", ["GET", "POST", "OPTIONS"])
+def test_a_slash_more_is_no_such_path_and_never_a_redirect_to_the_host_that_was_named(
+    client: TestClient, assistant: Assistant, path: str, method: str
+) -> None:
+    asked = urlsplit(str(authorize(client).request.url)).query
+    headers = {"host": "elsewhere.test"}
+    answer = client.request(method, f"{path}/?{asked}", headers=headers)
+    assert (answer.status_code, answer.json()["codes"]) == (404, ["not_found"])
+    assert "location" not in answer.headers
+
+
 def test_a_parameter_sent_twice_is_refused_and_one_without_a_value_counts_as_not_sent(
     client: TestClient, database: Engine, assistant: Assistant
 ) -> None:
@@ -353,6 +388,17 @@ def test_a_parameter_sent_twice_is_refused_and_one_without_a_value_counts_as_not
         "https://elsewhere.test/oauth/client.json",
         f"https://{HOST}.elsewhere.test/oauth/client.json",
         f"https://sub.{HOST}/oauth/client.json",
+        f"https://{HOST}",
+        f"https://{HOST}/",
+        f"https://{HOST}?v=2",
+        f"https://{HOST}/?v=2",
+        f"https://{HOST}/oauth/../oauth/client.json",
+        f"https://{HOST}/oauth/./client.json",
+        f"https://{HOST}/oauth/client.json/..",
+        f"https://{HOST}/oauth/%2E%2e/oauth/client.json",
+        f"https://{HOST}/oauth/.%2e/oauth/client.json",
+        f"https://{HOST}:8443/oauth/client.json",
+        f"https://{HOST}:443/oauth/client.json",
     ],
 )
 def test_a_client_that_is_not_on_a_listed_host_gets_a_page_and_its_host_is_never_asked(
@@ -488,7 +534,7 @@ def test_a_host_that_does_not_answer_in_time_is_not_waited_for(
 def test_a_host_that_cannot_be_reached_gets_a_page(
     client: TestClient, database: Engine, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    async def refuse(host: str, port: int) -> None:
+    async def refuse(host: str) -> None:
         raise ConnectionRefusedError
 
     monkeypatch.setattr(client_documents, "open_stream", refuse)
@@ -525,15 +571,14 @@ def test_a_refused_document_is_not_kept_and_only_the_newest_usable_ones_are(
     }
 
 
-def test_the_document_is_asked_for_at_the_port_and_with_the_query_of_the_client_id(
+def test_the_document_is_asked_for_with_the_path_and_the_query_of_the_client_id(
     client: TestClient, assistant: Assistant
 ) -> None:
-    for client_id in (f"https://{HOST}:8443/client.json?v=2", f"https://{HOST}?v=2"):
+    for client_id in (f"https://{HOST}/client.json?v=2", f"https://{HOST}/a..b/.c/client.json"):
         assistant.publish(client_id)
         handle_of(client, authorize(client, client_id=client_id))
-    assert [path for path, _ in assistant.asked] == ["/client.json?v=2", "/?v=2"]
-    assert [headers["host"] for _, headers in assistant.asked] == [f"{HOST}:8443", HOST]
-    assert assistant.connected == [(HOST, 8443), (HOST, 443)]
+    assert [path for path, _ in assistant.asked] == ["/client.json?v=2", "/a..b/.c/client.json"]
+    assert assistant.connected == [HOST, HOST]
 
 
 @pytest.mark.parametrize(
@@ -644,7 +689,7 @@ def test_a_host_whose_certificate_is_not_trusted_is_not_read(
     class Endpoint(BaseHTTPRequestHandler):
         def do_GET(self) -> None:
             asked.append(self.path)
-            client_id = f"https://localhost:{server.server_port}{self.path}"
+            client_id = f"https://localhost{self.path}"
             document = {"client_id": client_id, "client_name": "Local", "redirect_uris": [REDIRECT]}
             self.send_response(200)
             self.end_headers()
@@ -663,12 +708,21 @@ def test_a_host_whose_certificate_is_not_trusted_is_not_read(
     server.socket = context.wrap_socket(server.socket, server_side=True)
     thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01})
     thread.start()
+    connect = asyncio.open_connection
+    reached: list[tuple[str, int]] = []
+
+    async def to_this_machine(host: str, port: int, **how: Any) -> Any:
+        """Port 443 of the host is this server's port; how it is connected to stays the fetch's."""
+        reached.append((host, port))
+        return await connect("127.0.0.1", server.server_port, server_hostname=host, **how)
+
     try:
         monkeypatch.setenv("MCP_CLIENT_HOSTS", "localhost")
+        monkeypatch.setattr(asyncio, "open_connection", to_this_machine)
         local = TestClient(create_app(), raise_server_exceptions=False, follow_redirects=False)
-        client_id = f"https://localhost:{server.server_port}/client.json"
+        client_id = "https://localhost/client.json"
         assert is_page(authorize(local, client_id=client_id), NO_DOCUMENT, database)
-        assert asked == []
+        assert (asked, reached) == ([], [("localhost", 443)])
     finally:
         server.shutdown()
         thread.join()
@@ -692,8 +746,9 @@ def test_a_code_is_exchanged_once(
     assert exchange(client, code).status_code == 200
     again = exchange(client, code)
     assert (again.status_code, again.json()["error"]) == (400, "invalid_grant")
-    assert (again.headers["cache-control"], again.json().keys()) == (
+    assert (again.headers["cache-control"], again.headers["pragma"], again.json().keys()) == (
         "no-store",
+        "no-cache",
         {"error", "error_description"},
     )
 

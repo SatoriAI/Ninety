@@ -81,6 +81,7 @@ def create_app() -> FastAPI:
     app.include_router(changes.router)
     app.include_router(webhooks.router)
     app.include_router(oauth.router)
+    app.include_router(oauth.slashed)
     if isinstance(app.state.hevy, HevyOAuthStub):
         app.include_router(hevy_stub.router)
     if settings.web_app_directory is not None:

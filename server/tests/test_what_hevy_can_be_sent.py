@@ -144,12 +144,29 @@ def problems_of_the_transport(tree: ast.AST) -> list[str]:
 
 
 def problems_of_the_fetch(tree: ast.AST, source: str) -> list[str]:
-    """It opens one connection, writes one request that begins with GET, and names no Hevy."""
+    """It opens one connection, to the host it was given, and writes one request that begins with
+    GET and has the four headers it has today. It names no Hevy and knows nothing else of Ninety."""
     attributes = [node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute)]
-    texts = [node.value for node in ast.walk(tree) if isinstance(node, ast.Constant)]
-    lines = [text for text in texts if isinstance(text, str) and REQUEST_LINE.match(text)]
-    found = [f"{name} {attributes.count(name)} times" for name in ("write", "open_connection")]
+    writes = ["write" if name == "writelines" else name for name in attributes]
+    constants = [node.value for node in ast.walk(tree) if isinstance(node, ast.Constant)]
+    texts = [text for text in constants if isinstance(text, str)]
+    lines = [text for text in texts if REQUEST_LINE.match(text)]
+    found = [f"{name} {writes.count(name)} times" for name in ("write", "open_connection")]
     found = [what for what in found if not what.endswith(" 1 times")]
+    headers = re.findall(r"\r\n([A-Za-z-]+):", "".join(texts))
+    if headers != ["Host", "Accept", "User-Agent", "Connection"]:
+        found.append(f"sends the headers {headers}")
+    connections = [
+        ast.unparse(node.args[0]) if node.args else "nothing"
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and ast.unparse(node.func).endswith("open_connection")
+    ]
+    found += [f"connects to {where}" for where in connections if where != "host"]
+    found += [
+        f"imports {name}"
+        for name, _ in imported(tree, CLIENT_DOCUMENTS)
+        if name.startswith("server")
+    ]
     if [line[:4] for line in lines] != ["GET "]:
         found.append(f"requests {[line.split()[0] for line in lines]}")
     if "hevy" in source.lower():
@@ -354,6 +371,13 @@ SEND = 'send("PUT", HOST, "/v1/routines/1", {}, max_answer_bytes=1)'
         (CLIENT_DOCUMENTS, 'REQUEST = f"POST {1} HTTP/1.1"'),
         (CLIENT_DOCUMENTS, 'REQUEST = "DELETE /v1/routines/1 HTTP/1.1"'),
         (CLIENT_DOCUMENTS, 'HOST = "api.hevyapp.com"'),
+        (CLIENT_DOCUMENTS, "from server.domain.accounts.sealing import TokenSealer"),
+        (CLIENT_DOCUMENTS, "from server.domain.accounts import models"),
+        (CLIENT_DOCUMENTS, "from server.config.settings import Settings"),
+        (CLIENT_DOCUMENTS, "from . import deps"),
+        (CLIENT_DOCUMENTS, 'MORE = "\\r\\nCookie: c"'),
+        (CLIENT_DOCUMENTS, 'MORE = f"{1}\\r\\nAuthorization: Bearer {2}"'),
+        (CLIENT_DOCUMENTS, "async def more(writer):\n    writer.writelines([b'x'])"),
         ("server/api/routes/oauth.py", "import asyncio\nasyncio.open_connection('h', 443)"),
         ("server/worker/api.py", "from server.hevy.transport import send"),
     ],
@@ -371,3 +395,21 @@ def test_a_new_way_of_writing_is_noticed(path: str, change: str) -> None:
 )
 def test_what_does_not_reach_the_network_is_allowed(harmless: str) -> None:
     assert problems(NEW, harmless) == []
+
+
+@pytest.mark.parametrize(
+    ("there", "instead"),
+    [
+        ("open_connection(host, 443", 'open_connection("elsewhere.test", 443'),
+        ("open_connection(host, 443", "open_connection(other, 443"),
+        ("Accept: application/json", "Cookie: c"),
+        ("User-Agent: Ninety\\r\\n", "User-Agent: Ninety\\r\\nX-More: 1\\r\\n"),
+        ("GET ", "POST "),
+    ],
+)
+def test_the_fetch_of_a_client_document_changed_in_place_is_noticed(
+    there: str, instead: str
+) -> None:
+    source = (SERVER.parent / CLIENT_DOCUMENTS).read_text()
+    assert there in source
+    assert problems(CLIENT_DOCUMENTS, source.replace(there, instead)) != []

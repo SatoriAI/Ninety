@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 from typing import Annotated
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Query, Response
+from fastapi import APIRouter, Query
 from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy import select
 
@@ -18,7 +18,7 @@ from server.api.deps import (
 )
 from server.api.errors import error_response
 from server.api.rate_limit import RateLimit
-from server.api.routes.programs import BoundedRoute
+from server.api.routes.programs import UnstoredRoute
 from server.api.schemas import session as schemas
 from server.domain.accounts import signing_in
 from server.domain.accounts.connections import deletion_time
@@ -29,7 +29,7 @@ from server.domain.programs.models import Program
 CALLBACK_PATH = "/api/v1/auth/hevy/callback"
 RETURN_PATH = "/sign-in/return"
 
-router = APIRouter(tags=["session"], route_class=BoundedRoute)
+router = APIRouter(tags=["session"], route_class=UnstoredRoute)
 
 
 def described(
@@ -105,13 +105,13 @@ def complete_hevy_authorization(
     return RedirectResponse(
         f"{settings.public_url}{RETURN_PATH}#{urlencode(result)}",
         status_code=303,
-        headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
+        headers={"Referrer-Policy": "no-referrer"},
     )
 
 
 @router.post("/api/v1/session", status_code=201, response_model=schemas.NewSession)
 def create_session(
-    _: RateLimit, asked: schemas.SessionRequest, session: SessionDep, response: Response
+    _: RateLimit, asked: schemas.SessionRequest, session: SessionDep
 ) -> schemas.NewSession | JSONResponse:
     """Finish signing in: exchange the code the browser came back with for a session.
 
@@ -129,7 +129,6 @@ def create_session(
         return error_response(
             409, "This sign-in can no longer be finished. Start again.", "sign_in_expired"
         )
-    response.headers["Cache-Control"] = "no-store"
     return schemas.NewSession(
         token=issued.token.get_secret_value(),
         session=described(

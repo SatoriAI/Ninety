@@ -5,7 +5,7 @@ REST contract. None of them knows a user: consent is given in the app, through t
 import logging
 import re
 from collections.abc import Callable, Coroutine, Iterable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Annotated, Any
 from urllib.parse import urlencode
@@ -26,7 +26,13 @@ from server.domain.accounts.assistant_addresses import (
     read_address,
 )
 from server.domain.accounts.assistant_grants import Refused, redeem_code
-from server.domain.accounts.assistant_requests import GRANTED, Asked, store_request, with_answer
+from server.domain.accounts.assistant_requests import (
+    GRANTED,
+    STATE,
+    Asked,
+    store_request,
+    with_answer,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +45,8 @@ CONSENT_PATH = "/connect"
 # endpoint is where a browser is sent and never what a script reads, so it stays closed.
 READ_BY_SCRIPTS = (METADATA_PATH, TOKEN_PATH)
 NOT_KEPT = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
+# The second is what OAuth 2.0 asks for beside the first, for a cache that knows only HTTP/1.0.
+TOKEN_NOT_KEPT = {"Cache-Control": "no-store", "Pragma": "no-cache"}
 AUTHORIZATION_PARAMETERS = (
     "response_type",
     "client_id",
@@ -50,6 +58,7 @@ AUTHORIZATION_PARAMETERS = (
     "resource",
 )
 EXCHANGED = ("code", "code_verifier", "client_id", "redirect_uri")
+EVERY_METHOD = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
 # The port of an address, which follows its host and nothing else.
 PORT = re.compile(r"\A(https?://[^/?]*?):[0-9]+(?=[/?]|\Z)")
 
@@ -59,7 +68,6 @@ NOT_ITS_ADDRESS = "The address this assistant asked to be answered at is not one
 # What the gate refuses of a request whose client and redirect address are known, in OAuth's
 # words. Whatever else it refuses is the client itself, and is answered with a page.
 NOT_STORED = {
-    "state": ("invalid_request", "The state is longer than 512 characters or not ASCII."),
     "code_challenge": ("invalid_request", "A code_challenge of S256 is required."),
     "scopes": ("invalid_scope", "None of the scopes asked for exists."),
     "resource": ("invalid_target", "The resource is not one this server issues tokens for."),
@@ -81,7 +89,7 @@ def token_error(
     status: int, error: str, description: str, headers: dict[str, str] | None = None
 ) -> JSONResponse:
     body = {"error": error, "error_description": description}
-    return JSONResponse(body, status, {"Cache-Control": "no-store", **(headers or {})})
+    return JSONResponse(body, status, {**TOKEN_NOT_KEPT, **(headers or {})})
 
 
 class OAuthRoute(BoundedRoute):
@@ -115,6 +123,9 @@ class OAuthRoute(BoundedRoute):
 
 
 router = APIRouter(route_class=OAuthRoute, include_in_schema=False)
+# With a slash more the framework would redirect to the same path on whatever `Host` was sent,
+# query and all, before anything is checked. These answer what any unknown machine path does.
+slashed = APIRouter(include_in_schema=False)
 
 
 def said_once(sent: QueryParams, known: Iterable[str]) -> tuple[dict[str, str], set[str]]:
@@ -147,6 +158,15 @@ def at_the_client(asked: Asked, issuer: str, error: str, description: str) -> An
     return Answered(Response(status_code=303, headers={"Location": address, **NOT_KEPT}))
 
 
+def names_a_document(client_id: str, host: str) -> bool:
+    """Whether the address is the listed host on its default port, with a path of its own that
+    every reader takes for the same one: a dot segment is resolved by a browser and sent as it
+    is by the fetch, and the root of a host is whatever else is published there."""
+    path = client_id.removeprefix(f"https://{host}").partition("?")[0]
+    segments = {segment.lower().replace("%2e", ".") for segment in path.split("/")}
+    return path.startswith("/") and path != "/" and not segments & {".", ".."}
+
+
 def without_port(address: str) -> str:
     return PORT.sub(r"\1", address, count=1)
 
@@ -170,6 +190,8 @@ async def read_authorization_request(request: Request, settings: SettingsDep) ->
         if client_id is None or "client_id" in repeated:
             raise NotStorable("client_id")
         host = read_address(client_id, "client_id").host
+        if not names_a_document(client_id, host):
+            raise NotStorable("client_id")
     except NotStorable:
         raise with_a_page("a host that cannot be read", "the client ID", NOT_A_CLIENT) from None
     if host not in settings.mcp_client_hosts:
@@ -188,6 +210,12 @@ async def read_authorization_request(request: Request, settings: SettingsDep) ->
             raise NotStorable("redirect_uri")
     except NotStorable:
         raise with_a_page(host, "the redirect address", NOT_ITS_ADDRESS) from None
+    # A state the gate would refuse is refused first and sent back with no answer, this one
+    # included: what is not stored as it came is not put into an address either.
+    state = sent.get("state")
+    unstorable = state is not None and STATE.fullmatch(state) is None
+    if unstorable:
+        state = None
     # Without a `scope` the narrowest. One that does not exist, or is granted to nobody yet, is
     # dropped beside one that is; when none is left the gate refuses.
     scopes = tuple(
@@ -197,11 +225,18 @@ async def read_authorization_request(request: Request, settings: SettingsDep) ->
         client_id=client_id,
         client_name=document.client_name,
         redirect_uri=redirect_uri,
-        state=sent.get("state"),
+        state=state,
         code_challenge=sent.get("code_challenge", ""),
         scopes=scopes,
         resource=sent.get("resource", settings.mcp_resource),
     )
+    if unstorable:
+        raise at_the_client(
+            asked,
+            settings.issuer,
+            "invalid_request",
+            "The state is over 512 characters or not ASCII.",
+        )
     if repeated:
         raise at_the_client(
             asked, settings.issuer, "invalid_request", "A parameter was sent more than once."
@@ -248,9 +283,7 @@ def authorize(
         field = str(refused)
         if field not in NOT_STORED:
             raise with_a_page(host, f"its {field} cannot be stored", NOT_A_CLIENT) from None
-        # A state that was refused is not sent back either.
-        answered = replace(asked, state=None) if field == "state" else asked
-        raise at_the_client(answered, settings.issuer, *NOT_STORED[field]) from None
+        raise at_the_client(asked, settings.issuer, *NOT_STORED[field]) from None
     logger.warning("An assistant of %s asked to be connected", host)
     # In the fragment, which no server sees and no referrer carries.
     fragment = urlencode({"request": handle.get_secret_value()})
@@ -322,4 +355,11 @@ def issue_token(
         "expires_in": int((access.expires_at - now).total_seconds()),
         "scope": " ".join(access.scopes),
     }
-    return JSONResponse(granted, headers={"Cache-Control": "no-store"})
+    return JSONResponse(granted, headers=TOKEN_NOT_KEPT)
+
+
+@slashed.api_route(f"{METADATA_PATH}/", methods=EVERY_METHOD)
+@slashed.api_route(f"{AUTHORIZE_PATH}/", methods=EVERY_METHOD)
+@slashed.api_route(f"{TOKEN_PATH}/", methods=EVERY_METHOD)
+async def answer_no_such_path() -> None:
+    raise HTTPException(404)
