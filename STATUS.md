@@ -1,6 +1,6 @@
 # STATUS
 
-Ostatnia aktualizacja: 24.12.2026 (sesja 1 trwa). Scalone PR-y: #1-#5, #7-#20 (21, w tym #21 i #22). Otwarte: #40. Scalone 40 PR-ów (#1-#5, #7-#39, #41, #42). Następna migracja: 0005. Na `Ninety-API` ustawione też `PUBLIC_URL` i `BEHIND_PROXY=true`.
+Ostatnia aktualizacja: 24.12.2026 (sesja 1 trwa). Scalone PR-y: #1-#5, #7-#20 (21, w tym #21 i #22). Otwarte: #40, #43. Scalone 40 PR-ów (#1-#5, #7-#39, #41, #42). Następna migracja: 0005. Na `Ninety-API` ustawione też `PUBLIC_URL` i `BEHIND_PROXY=true`.
 
 ## Stan względem bramki
 
@@ -223,3 +223,7 @@ Do zmiany kontraktu: 422 na `track`, gdy trening nie liczy się dla tego boju.
 - Cofnięcie otwiera na nowo boje, których rutynę zapisuje z powrotem (przy cofnięciu i przy zapisie). Wyjątek: trening, którego zmianę cofnięto, przy `recalculate` na żądanie użytkownika jest oceniany z `opened_at` sprzed cofniętej zmiany, dopóki bój stoi tam, gdzie stał przed nią (cykl, tydzień, TM). **Do zatwierdzenia przez Dawida razem z resztą 8.7.**
 - Dla rutyny, której przed zmianą nie było (`held_before` null), cofnięcie zapisuje plan silnika dla programu sprzed zmiany; rutyna zostaje (Ninety nie usuwa).
 - PR #42 (część 1: kształt rutyny, `may_have_written`, migracja 0009; head dae6f92, CI zielone): krytyczne review po zwolnieniu miejsca. Staging: czy Hevy dopisuje pola zestawu pominięte w żądaniu (wtedy każda rutyna wyglądałaby na zmienioną); zaokrąglanie ułamkowych powtórzeń/metrów/sekund.
+
+### 25.12, PR #43 (`undo_last_change`, head 6e0506d, CI zielone) w krytycznym review, runda 1 (a1d0160)
+
+Ok. 460 linii źródeł, 855 testów, migracja 0010 (`program_routines.written_routine`). Odstępstwo autora do oceny w review: gdy Hevy nie trzymało planu sprzed zmiany (wcześniejsza zmiana nigdy nie zapisana), cofnięcie zapisuje plan silnika sprzed zmiany, nawet jeśli cofana zmiana nigdy nie czytała rutyny. Ograniczenia: po cofnięciu ręcznego zaliczenia trening nie da się zaliczyć ręcznie ponownie (`can_count` w kontrakcie wymaga otwarcia boju przed treningiem) - do zmiany kontraktu; `dry_run` mówi `stale` tam, gdzie `recalculate` zaliczy - **decyzja CTO: `dry_run` ma mówić to samo co `recalculate`** (poprawka w rundzie albo osobno). Zlecenia: 81, Fable 25.
