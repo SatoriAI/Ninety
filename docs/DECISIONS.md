@@ -2,6 +2,10 @@
 
 One dated entry per decision: the decision, why, and what was rejected. Newest first.
 
+## 2026-12-25: The first write to a user's Hevy account is the user's own act
+
+An assistant accepts and undoes nothing until a change the user accepted has taken the copy of what the user had in Hevy, whatever `mcp_writes` says, and it never accepts or finishes the change that makes the first program (`Proposal.first_change`); both answer 403 `assistant_not_allowed`, and automatic mode asks for the same copy. With that first write Ninety creates its folder and routines, which nothing takes back; asking only for `first_change` was rejected, because the user's first change can end before it has reached Hevy, and the next one would then be the first write.
+
 ## 2026-12-25: The contract gives the clients the facts they had to infer
 
 Fields, enum values and sentences are added to `server/openapi.yaml`; nothing is removed or renamed, and no operation is added.

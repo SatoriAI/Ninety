@@ -150,7 +150,8 @@ class Proposal(BaseModel):
             "tracks; an assistant's holds none and becomes `stale` as soon as a workout or the "
             "user proposes for one of its tracks, or the assistant proposes for it again. An "
             "assistant may reject a proposal of origin `assistant` and no other; with "
-            "`mcp_writes` on it may accept a proposal of any origin."
+            "`mcp_writes` on it may accept a proposal of any origin, unless `first_change` is true "
+            "or the user's own first write to Hevy has yet to come."
         ),
     ]
     created_at: datetime
@@ -169,7 +170,8 @@ class Proposal(BaseModel):
             description="True when accepting this is the first change of the account. Ninety "
             "copies the routines the user has in Hevy before that change writes "
             "there, and it cannot be undone. It stays true once the proposal is "
-            "applied."
+            "applied. Only the user accepts it, in the app: never an assistant, "
+            "and never automatic mode."
         ),
     ]
     demo: Annotated[
