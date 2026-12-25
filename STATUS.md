@@ -296,3 +296,9 @@ Cofnięcie działa od końca do końca, żadna reguła niezłamana. Blokujące: 
 Do serwera (tekst): zdanie 503 przy cofnięciu/przyjęciu „Nothing was changed” → „Your program was not changed” (czekający trening mógł zostać oceniony).
 Do ekranu ustawień (następne zadanie aplikacji): `PUT /settings` zastępuje wszystkie trzy przełączniki - czytać tuż przed wysłaniem; tryb automatyczny nigdy nie przyjmuje tego, o co poprosił użytkownik lub asystent; usunięcie konta przez `TwoSteps`.
 Atrapa Hevy w testach przeglądarkowych raportuje tylko tytuły rutyn oraz ciężary i powtórzenia - przywracanie ćwiczeń i notatek przy cofnięciu sprawdzają testy serwera, nie przeglądarkowe.
+
+### 25.12 południe
+
+- **PR #50 scalony**; `docs/ARCHITECTURE.md` uzupełnione przez CTO o przyjęte ograniczenie.
+- **PR #51** (kontrakt MCP): runda 1 `CHANGES REQUESTED` (critical-reviewer), dwie uwagi po jednym zdaniu. Decyzje CTO: `redirect_uri` = adres, pod który przeglądarka zostanie wysłana, z portem; dwa nieaktualne zdania poprawiane już w tym PR-ze. Listy wiążące dla części B, endpointów OAuth i ekranu zgody dopisane do `design/mcp.md`. Przyjęte ryzyko: atak linkiem z cudzym uchwytem, jak w zwykłym OAuth.
+- **PR #48** (cofnięcie w aplikacji): runda 2 w toku.

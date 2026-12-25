@@ -348,3 +348,15 @@ So the design's choice stands: Client ID Metadata Documents only, a list of allo
 The other reads of section 3 (`read_proposal`, `list_proposals`, `list_workouts`, `read_workout`, `read_change`, `read_settings`) are added under the contract's operation names. `propose_training_max` is in the first phase because the scope commits to it; it needs the scope `ninety:propose`, which is therefore granted from the start, and it never writes to Hevy: accepting stays with the user in the app unless `mcp_writes` is on, and an assistant accepts nothing until the user's own first write to Hevy (task 042).
 
 **Other answers taken as recommended:** the consent screen is in the web app; a list of allowed client hosts at launch; loopback clients allowed for listed hosts with the warning; a 30-day token without refresh in the first phase; an assistant shares the account's five places with the app; no stdio fallback.
+
+## Addendum, 25 December 2026 (after the review of the contract, PR #51)
+
+Binding for the tasks that follow.
+
+**Storage and domain (part B):** the decision is atomic (two decisions racing on one handle: one wins, the other gets 404); a stored request is immutable, so what the lookup showed is exactly what an approval grants; unknown, expired and decided handles are indistinguishable (one 404); `Cache-Control: no-store` on all four operations (`redirect_to` holds the code); handles, codes, `state` and `redirect_to` are never logged; `delete_all_sessions` also ends approvals whose code was not exchanged; another account's assistant is 404 on `delete_assistant`; the 403 for a session of kind `assistant` is reached in a test.
+
+**OAuth endpoints:** refuse, never truncate, a client name over 60 characters or a redirect address over 512, and control or direction characters in the name; hosts in one form (lower case, ASCII); `redirect_uri` stored and shown is the address the browser will be sent to, port included (for a loopback client the port the request named); `iss` on every authorization response, errors included, and advertised; before client and redirect address are both valid, an error page and no redirect; the handle travels to `/connect` in the fragment only.
+
+**The consent screen in the app:** the name beside both hosts, never alone; the redirect address as text, never a link; it says that approving connects the assistant that asked, whoever began it there; the handle is dropped from the address bar and history once read; `redirect_to` is followed unchanged, after checking that it begins with the `redirect_uri` the lookup showed.
+
+**The link attack, accepted as in plain OAuth:** a signed-in victim sent a `/connect` link with an attacker's handle sees a real assistant and its real redirect address; approving sends the victim's browser there with the attacker's `state`. Whether the attacker's assistant then reads the victim's data depends on that client binding `state` to the browser that began. What stands against it: the list of client hosts, consent every time, the ten minutes, and the words on the screen.
