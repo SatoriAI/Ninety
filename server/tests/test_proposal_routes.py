@@ -471,6 +471,14 @@ def test_a_held_lift_cannot_be_proposed_for(user: Caller, kind: SessionKind) -> 
     assert asker.propose(f"{SQUAT}/skip")["origin"] == kind
 
 
+def test_of_several_proposals_that_hold_lifts_the_oldest_is_named(user: Caller) -> None:
+    user.with_program()
+    older, newer = (user.propose(f"{lift}/skip") for lift in (SQUAT, BENCH))
+    for path, body in ((f"{PROGRAM}/preferences", preferences()), (PROGRAM, DEMO)):
+        assert user.post(path, body).json()["proposal_id"] == older["id"]
+    assert user.post(f"{BENCH}/skip").json()["proposal_id"] == newer["id"]
+
+
 @pytest.mark.parametrize(
     ("changes", "fields"),
     [
@@ -593,6 +601,20 @@ def test_what_a_rejected_first_program_would_have_done_stays_so(user: Caller) ->
     user.post(f"{PROPOSALS}/{proposal['id']}/reject")
     user.with_program()
     assert user.read(f"{PROPOSALS}/{proposal['id']}")["effect"] == proposal["effect"]
+
+
+def test_a_proposal_that_came_to_nothing_still_says_that_it_would_have_replaced_a_routine(
+    user: Caller,
+) -> None:
+    user.with_program()
+    assistant = user.assistant()
+    displaced = assistant.propose(f"{SQUAT}/skip")
+    rejected = user.propose(f"{SQUAT}/skip")
+    user.post(f"{PROPOSALS}/{rejected['id']}/reject")
+    for proposal, status in ((displaced, "stale"), (rejected, "rejected")):
+        read = user.read(f"{PROPOSALS}/{proposal['id']}")
+        assert (read["status"], read["effect"]) == (status, proposal["effect"])
+        assert [one["replaces"] for one in read["effect"]["routines"]] == [True]
 
 
 def test_a_proposal_from_a_workout_names_the_workout(user: Caller, database: Engine) -> None:

@@ -25,14 +25,15 @@ def ninety_may_accept(session: Session, proposal: Proposal) -> bool:
 
 
 def was_turned_down(session: Session, proposal: Proposal) -> bool:
-    """Whether the user has said no to this workout before: rejected a proposal for it, or undid
-    what it changed. However often it is judged again since, that is not taken back for them."""
+    """Whether a proposal for this workout was rejected before, or what it changed was undone.
+    However often it is judged again since, that is not taken back for the user.
+
+    An assistant's proposal counts too: nothing says whether the user or the assistant rejected it,
+    and where that is open the server does not accept."""
     rejected = select(Proposal.id).where(
         Proposal.account_id == proposal.account_id,
         Proposal.workout_id == proposal.workout_id,
         Proposal.status == "rejected",
-        # An assistant rejects its own, and whoever does, the workout stays as it was.
-        Proposal.origin != "assistant",
     )
     undone = select(Change.id).where(
         Change.account_id == proposal.account_id,

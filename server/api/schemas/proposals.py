@@ -105,10 +105,11 @@ class RoutineChange(BaseModel):
         bool,
         Field(
             description="True when the write goes over a routine that is in Hevy, with whatever "
-            "the user changed in it there; false when it creates one. Until Hevy was "
-            "read for the write it is what Ninety knows: a routine that the user "
-            "deleted in Hevy is found out by the write, which creates it again. In a "
-            "change it is what the write found. Always sent."
+            "the user changed in it there; false when it creates one. While a "
+            "proposal waits it says what Ninety knows, and not what Hevy holds at "
+            "that moment: a routine that the user deleted in Hevy is found out by the"
+            " write, which creates it again. In a change it is what the write found. "
+            "Always sent."
         ),
     ]
 

@@ -47,7 +47,7 @@ Hevy announces a workout, or the user asks with `recalculate`, or a demo account
 
 | The workout | Record | What follows |
 | --- | --- | --- |
-| moves a track | `proposed` | A proposal. The user accepts or rejects it; in automatic mode the server accepts it, unless the user has rejected a proposal for this workout or its change was undone. |
+| moves a track | `proposed` | A proposal. The user accepts or rejects it; in automatic mode the server accepts it, unless a proposal for this workout was rejected before, whoever made it, or its change was undone. |
 | moves nothing | `held`, with the reason | Nothing. Where `can_count` is true, `propose_count_anyway` prepares counting it by hand. |
 | could not be read | `failed` | `recalculate` tries it again. |
 

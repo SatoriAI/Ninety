@@ -1734,8 +1734,9 @@ components:
             form Ninety cannot read. `not_written_by_ninety`: Ninety itself declined to write it, because Hevy
             has no single built-in exercise for one of the lifts, or because a routine or folder in Hevy is in a
             state Ninety will not touch, as when it cannot tell which one is its own. `taken_over` is said of a
-            change and never here. `hevy_unavailable`: Hevy did not answer for 24 hours. The change that owes
-            the routine is finished by sending its operation again, as `RoutineWrite` says.'
+            change and never here. `hevy_unavailable`: Hevy did not answer for 24 hours, or every try in that
+            time was one that Ninety itself refused to send. The change that owes the routine is finished by
+            sending its operation again, as `RoutineWrite` says.'
         written_at:
           anyOf:
           - type: string
@@ -1955,9 +1956,9 @@ components:
         replaces:
           type: boolean
           description: 'True when the write goes over a routine that is in Hevy, with whatever the user changed in it
-            there; false when it creates one. Until Hevy was read for the write it is what Ninety knows: a
-            routine that the user deleted in Hevy is found out by the write, which creates it again. In a change
-            it is what the write found. Always sent.'
+            there; false when it creates one. While a proposal waits it says what Ninety knows, and not what
+            Hevy holds at that moment: a routine that the user deleted in Hevy is found out by the write, which
+            creates it again. In a change it is what the write found. Always sent.'
       type: object
       required: [session, name, before, after]
       description: |-
@@ -2010,8 +2011,8 @@ components:
             has no single built-in exercise for one of the lifts, or because a routine or folder in Hevy is in a
             state Ninety will not touch, as when it cannot tell which one is its own. `taken_over`: a newer
             change owes this routine now, and this one will never write it. `hevy_unavailable`: Hevy did not
-            answer for 24 hours. The change that owes the routine is finished by sending its operation again, as
-            `RoutineWrite` says.'
+            answer for 24 hours, or every try in that time was one that Ninety itself refused to send. The
+            change that owes the routine is finished by sending its operation again, as `RoutineWrite` says.'
         written_at:
           anyOf:
           - type: string

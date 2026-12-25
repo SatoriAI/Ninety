@@ -20,6 +20,7 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
 from server.api.routes.programs import MAX_BODY_BYTES
+from server.domain.accounts.models import SessionKind
 from server.domain.accounts.removing import remove_account
 from server.domain.base import Base
 from server.domain.changes import automatic
@@ -1162,9 +1163,10 @@ def test_a_workout_the_user_asks_for_again_is_accepted_although_it_was_judged_be
     workout = deliver(account, bench("w", 1, "62.5x5"))
     hevy.workouts[:] = [bench("w", 1)]
     switched_on(user, account)
-    # An assistant's proposal that came to nothing is no answer of the user.
-    proposal = count(user.assistant(), workout).json()
-    assert user.post(f"/api/v1/proposals/{proposal['id']}/reject").status_code == 200
+    # What was rejected for another workout says nothing about this one.
+    other = deliver(account, hevy_workout("x", day(1), "80x5", "squat", "user-1-squat"))
+    rejected = count(user, other, "squat").json()
+    assert user.post(f"/api/v1/proposals/{rejected['id']}/reject").status_code == 200
     [read] = recalculated(user, workout)
     assert read["status"] == "counted"
     assert last_change(user) == ("workout", "ninety", str(workout.id))
@@ -1188,6 +1190,25 @@ def test_a_workout_the_user_has_rejected_is_never_accepted_by_ninety(
     assert last_change(user) == before
     accept_over_http(user, read["proposal_id"])
     assert last_change(user) == ("workout", "user", str(workout.id))
+
+
+@pytest.mark.parametrize("by", ["user", "assistant"])
+def test_a_rejected_count_by_an_assistant_keeps_ninety_from_accepting_the_workout(
+    user: Caller, account: HevyAccount, hevy: Reads, by: SessionKind
+) -> None:
+    """Whoever rejected it, because nothing says who did."""
+    workout = deliver(account, bench("w", 1, "62.5x5"))
+    switched_on(user, account)
+    before = last_change(user)
+    assistant = user.assistant()
+    proposal = count(assistant, workout).json()
+    rejects = user if by == "user" else assistant
+    assert rejects.post(f"/api/v1/proposals/{proposal['id']}/reject").status_code == 200
+    hevy.workouts[:] = [bench("w", 1)]
+    [read] = recalculated(user, workout)
+    assert read["status"] == "proposed"
+    assert user.read(f"/api/v1/proposals/{read['proposal_id']}")["status"] == "pending"
+    assert last_change(user) == before
 
 
 def test_an_error_of_ours_while_accepting_leaves_the_answer_and_the_proposal(

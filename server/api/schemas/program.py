@@ -71,9 +71,10 @@ class ProgramRoutine(RoutinePlan):
             "Hevy has no single built-in exercise for one of the lifts, or because a "
             "routine or folder in Hevy is in a state Ninety will not touch, as when "
             "it cannot tell which one is its own. `taken_over` is said of a change "
-            "and never here. `hevy_unavailable`: Hevy did not answer for 24 hours. "
-            "The change that owes the routine is finished by sending its operation "
-            "again, as `RoutineWrite` says."
+            "and never here. `hevy_unavailable`: Hevy did not answer for 24 hours, or"
+            " every try in that time was one that Ninety itself refused to send. The "
+            "change that owes the routine is finished by sending its operation again,"
+            " as `RoutineWrite` says."
         ),
     ]
     written_at: Annotated[datetime | None, Field(description="When Hevy last took a plan for it.")]

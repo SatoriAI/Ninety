@@ -98,7 +98,8 @@ class RoutineWrite(BaseModel):
             "routine or folder in Hevy is in a state Ninety will not touch, as when "
             "it cannot tell which one is its own. `taken_over`: a newer change owes "
             "this routine now, and this one will never write it. `hevy_unavailable`: "
-            "Hevy did not answer for 24 hours. The change that owes the routine is "
+            "Hevy did not answer for 24 hours, or every try in that time was one that"
+            " Ninety itself refused to send. The change that owes the routine is "
             "finished by sending its operation again, as `RoutineWrite` says."
         ),
     ]
