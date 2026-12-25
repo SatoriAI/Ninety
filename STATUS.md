@@ -1,6 +1,6 @@
 # STATUS
 
-Ostatnia aktualizacja: 24.12.2026 (sesja 1 trwa). Scalone PR-y: #1-#5, #7-#20 (21, w tym #21 i #22). Otwarte: brak. Scalone 54 PR-y (#1-#5, #7-#55). Następna migracja: 0005. Na `Ninety-API` ustawione też `PUBLIC_URL` i `BEHIND_PROXY=true`.
+Ostatnia aktualizacja: 24.12.2026 (sesja 1 trwa). Scalone PR-y: #1-#5, #7-#20 (21, w tym #21 i #22). Otwarte: brak. Scalone 55 PR-ów (#1-#5, #7-#55, #57). Otwarte: #56, #58. Następna migracja: 0005. Na `Ninety-API` ustawione też `PUBLIC_URL` i `BEHIND_PROXY=true`.
 
 ## Stan względem bramki
 
@@ -77,7 +77,7 @@ Uzupełniona 23.12 z odpowiedzi Dawida: testu technicznego nie było; Hevy Pro j
 | 045 | Serwer, trzy drobiazgi: zdanie 503, limit treści przy logowaniu, `replaces` i `Verdict.name` wymagane | C | Opus | **scalone** 25.12, PR #52, `Review 1/3: APPROVED` (reviewer), CI zielone na 225850e. Dwa zdania 503 pod jednym kodem. Zdanie pierwsze trzyma tylko test przeglądarkowy aplikacji |
 | 046 | MCP, PR 3 projektu: endpointy OAuth (metadane serwera autoryzacji, `/oauth/authorize`, `/oauth/token`, dokument klienta, `MCP_CLIENT_HOSTS`) | B | **Fable** (autoryzacja MCP) | w toku (`briefs/046-oauth-endpoints.md`) |
 | 047 | Aplikacja: lista treningów, jeden trening, „recalculate now”, policz ręcznie, symulacja w demo | D | Opus | w toku (`briefs/047-app-workouts.md`) |
-| 048 | Serwer: `no-store` także na błędach tras asystentów, `approve` tylko boolean, testy czterech mutantów, test tabeli retencji aplikacji względem stałych serwera | C | Opus | w toku (`briefs/048-assistant-routes-follow-ups.md`) |
+| 048 | Serwer: `no-store` także na błędach (wszystkie routery z danymi konta), `approve` tylko boolean, testy czterech mutantów, test tabeli retencji aplikacji względem stałych serwera | C | Opus | **scalone** 25.12, PR #57, `Review 1/3: APPROVED` (reviewer; 438 żądań porównanych z `main`, 242 zyskały nagłówek, nic innego się nie zmieniło), CI zielone na ba3cc44. Wpis w `docs/DECISIONS.md` dopisałem sam |
 | 022 | `set_training_max`, `change_unit` w silniku | A | Opus | **scalone** 24.12, PR #24, `Review 1/3: APPROVED` (critical-reviewer), CI zielone na 5048427. Silnik kompletny dla 5/3/1. Dla serwera (`accept_proposal`): przesunąć `opened_at` przy zapisie; ocenić oczekujące treningi przed zastosowaniem zmiany; test na oba. Do decyzji Dawida: ostrzeżenie przy zmianie jednostki (tam i z powrotem zawsze zabiera 0,5 kg albo 1-2 lb). Porządki: README silnika (round trip nigdy nie jest tożsamością), linia >80 pod D11 (b), jedna funkcja na powtórzone kontrole |
 | 023 | Stan programu, ustawienia i propozycje w bazie (migracja 0004), dziesięć operacji bez zapisu do Hevy | C | Opus | **scalone** 24.12: (a) PR #25, (b) PR #28 (`Review 2/3: APPROVED`, reviewer, CI zielone na 7e79c70). Seria żądań: zadanie 027, warunek wdrożenia |
 | 016 | Tekst strony prywatności wg kontraktu + własny port testów przeglądarkowych | D/G | Opus | **scalone** 23.12, PR #17, `Review 2/3: APPROVED`, CI zielone na 28d97a6. Do sprawdzenia przez Dawida w aplikacji Hevy: ekran połączonych aplikacji. Sugestie na później: "can never change your settings" a preferencje przez propozycję; czas życia tokenu asystenta |
@@ -365,3 +365,5 @@ Reguła 2 się trzyma (brak drogi do zapisu w Hevy bez ostrzeżenia), ale pięć
 Następne zadania aplikacji: „Look for new workouts” (przeliczenie bez treningu; do 10 treningów, przy trybie automatycznym kilka zapisów → to samo ostrzeżenie i dwa kroki; zdanie, że tylko treningi od utworzenia programu); ekran zgody dla asystentów.
 **Maszyna zrestartowała się w trakcie review**; recenzent uruchomił ponownie `dockerd` i kontener `ninety-db-1` (wolumen nietknięty).
 Zlecenia: 123, Fable 44.
+
+**Niestabilny test przeglądarkowy (nie z PR #57):** `deleting the account by touch, at every width` w `twoStepsMoving.browser.test.ts` - przy dwóch workerach ok. połowa powtórzeń pada, także na `main`; przy jednym przechodzi. Do naprawy przez autora aplikacji razem z dzieleniem kont w testach gestów (po PR #58).
