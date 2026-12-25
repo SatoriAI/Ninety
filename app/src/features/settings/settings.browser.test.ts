@@ -121,6 +121,33 @@ test('a switch that is already as it was asked to be sends nothing', async ({ pa
   expect(sent).toEqual([]);
 });
 
+test('an older read that is answered late does not show the switch as it was', async ({ page }) => {
+  await open(page, 'is-read-too-late');
+  const { promise: held, resolve: release } = Promise.withResolvers<void>();
+  const { promise: isLate, resolve: late } = Promise.withResolvers<void>();
+  // Coming back to the tab while the change is being saved reads the settings again.
+  await answerPut(page, async (route) => {
+    const before = page.waitForRequest(
+      (request) => request.url().endsWith(SETTINGS) && request.method() === 'GET',
+    );
+    await page.route(SETTINGS, async (read) => {
+      const answer = await read.fetch();
+      late();
+      await held;
+      await read.fulfill({ response: answer }).catch(() => {});
+    });
+    await page.evaluate(() => void window.dispatchEvent(new Event('visibilitychange')));
+    await before;
+    await isLate;
+    await route.continue();
+  });
+  await button(page, 'paused.turnOn').tap();
+  await expect(group(page, 'paused')).toContainText(t('paused.on'));
+  release();
+  await page.waitForTimeout(500);
+  await expect(group(page, 'paused')).toContainText(t('paused.on'));
+});
+
 test('a refusal says that nothing was changed, and shows how it stands', async ({ page }) => {
   await open(page, 'is-refused-a-switch');
   const detail = 'Too many requests. Try again in a minute.';

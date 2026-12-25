@@ -26,7 +26,7 @@ export function useChangeSetting() {
       if (now[name] === on) return;
       try {
         const body = { ...now, [name]: on };
-        client.setQueryData(keys.settings, await unwrap(api.PUT('/api/v1/settings', { body })));
+        await show(client, await unwrap(api.PUT('/api/v1/settings', { body })));
       } catch (error) {
         const wasRead = await readInto(client).then(
           () => true,
@@ -39,9 +39,13 @@ export function useChangeSetting() {
 }
 
 async function readInto(client: QueryClient): Promise<Settings> {
-  // One that is on its way was asked before, and would put an older answer over a newer one.
-  await client.cancelQueries({ queryKey: keys.settings });
   const settings = await readSettings();
-  client.setQueryData(keys.settings, settings);
+  await show(client, settings);
   return settings;
+}
+
+/** A read that is on its way was asked before, and would put an older answer over this one. */
+async function show(client: QueryClient, settings: Settings): Promise<void> {
+  await client.cancelQueries({ queryKey: keys.settings });
+  client.setQueryData(keys.settings, settings);
 }
