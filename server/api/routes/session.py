@@ -82,8 +82,9 @@ def complete_hevy_authorization(
     with `#code=` in the fragment: a single-use code for `create_session`, bound to this
     sign-in, that expires within minutes. When signing in did not work it redirects with
     `#error=` and one `SignInError` slug instead. Every case it handles is a redirect; the
-    error body of the `default` response is met only by a request that is not Hevy's. A
-    session token is never put in an address.
+    error body of the `default` response is met only by a request that is not Hevy's, and
+    with 429 `rate_limited` when too many arrive at once. A session token is never put in an
+    address.
 
     Hevy's tokens are encrypted from the moment they are stored, here, with the unfinished
     sign-in, and belong to no account yet. `create_session` attaches them to the account.
@@ -143,7 +144,7 @@ def read_session(
     """Read the current session.
 
     Hevy: no call.
-    Errors: 401 `unauthorized`."""
+    Errors: 401 `unauthorized`, 429 `rate_limited`."""
     return described(session, current, rows.one(HevyConnection))
 
 
@@ -152,7 +153,7 @@ def delete_session(current: CurrentSession, session: SessionDep) -> None:
     """Sign out: end this session. Other sessions, the program and the Hevy connection stay.
 
     Hevy: no call.
-    Errors: 401 `unauthorized`."""
+    Errors: 401 `unauthorized`, 429 `rate_limited`."""
     # Open to an assistant too: it gives up only its own token.
     end_session(session, current.id)
 
@@ -164,5 +165,5 @@ def delete_all_sessions(current: UserSession, session: SessionDep) -> None:
     program and the Hevy connection stay.
 
     Hevy: no call.
-    Errors: 401 `unauthorized`, 403 `assistant_not_allowed`."""
+    Errors: 401 `unauthorized`, 403 `assistant_not_allowed`, 429 `rate_limited`."""
     end_all_sessions(session, current.account_id)

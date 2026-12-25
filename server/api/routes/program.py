@@ -60,14 +60,15 @@ def proposed(
             raise no_program()
         case Missing.TRACK:
             raise HTTPException(404)
-        case Conflict.PENDING:
+        case Conflict(holder):
             raise CodedError(
                 409,
                 "Another proposal for this lift waits for a decision. Accept or reject it first.",
                 "proposal_pending",
+                proposal_id=holder,
             )
         case proposal:
-            return described_proposal(proposal)
+            return described_proposal(session, proposal)
 
 
 @router.get("/api/v1/program")
@@ -76,7 +77,7 @@ def read_program(current: CurrentSession, session: SessionDep) -> schemas.Progra
     weight and its explanation, and whether Hevy holds that plan.
 
     Hevy: no call.
-    Errors: 401 `unauthorized`, 404 `no_program`."""
+    Errors: 401 `unauthorized`, 404 `no_program`, 429 `rate_limited`."""
     mark_stale(session, current.account_id, datetime.now(UTC))
     program = read_current_program(session, current.account_id)
     if program is None:
@@ -137,7 +138,8 @@ def propose_program(
     routines. It touches every track.
 
     Hevy: no call.
-    Errors: 401 `unauthorized`, 409 `proposal_pending`, 422 `invalid_request`."""
+    Errors: 401 `unauthorized`, 409 `proposal_pending`, 413 `content_too_large`, 422
+    `invalid_request`, 429 `rate_limited`."""
     prefs, training_maxes = read_preferences(asked.preferences), read_training_maxes(asked)
     return proposed(session, current, calculating.NewProgram(asked.program, prefs, training_maxes))
 
@@ -154,8 +156,8 @@ def propose_preferences(
     alters no routine is still a proposal, with no routine in its effect.
 
     Hevy: no call.
-    Errors: 401 `unauthorized`, 404 `no_program`, 409 `proposal_pending`,
-    422 `invalid_request`."""
+    Errors: 401 `unauthorized`, 404 `no_program`, 409 `proposal_pending`, 413
+    `content_too_large`, 422 `invalid_request`, 429 `rate_limited`."""
     return proposed(session, current, calculating.NewPreferences(read_preferences(asked)))
 
 
@@ -172,8 +174,8 @@ def propose_training_max(
     max. The track keeps its position and only its routine is planned again.
 
     Hevy: no call.
-    Errors: 401 `unauthorized`, 404 `no_program`, 404 `not_found` (no such track),
-    409 `proposal_pending`, 422 `invalid_request`."""
+    Errors: 401 `unauthorized`, 404 `no_program`, 404 `not_found` (no such track), 409
+    `proposal_pending`, 413 `content_too_large`, 422 `invalid_request`, 429 `rate_limited`."""
     entered = read_entered(asked)
     return proposed(session, current, calculating.NewTrainingMax(TrackSlug(track), entered))
 
@@ -185,6 +187,6 @@ def propose_skip(
     """Prepare moving one track to its next week without a workout, recorded as skipped.
 
     Hevy: no call.
-    Errors: 401 `unauthorized`, 404 `no_program`, 404 `not_found` (no such track),
-    409 `proposal_pending`."""
+    Errors: 401 `unauthorized`, 404 `no_program`, 404 `not_found` (no such track), 409
+    `proposal_pending`, 429 `rate_limited`."""
     return proposed(session, current, calculating.Skip(TrackSlug(track)))

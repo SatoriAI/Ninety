@@ -20,6 +20,7 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
 from server.api.routes.programs import MAX_BODY_BYTES
+from server.domain.accounts.models import SessionKind
 from server.domain.base import Base
 from server.domain.changes import automatic
 from server.domain.hevy_routines.connected import HevyAccount
@@ -177,6 +178,7 @@ def test_a_workout_is_read_as_the_contract_has_it(user: Caller, account: HevyAcc
         "verdicts": [
             {
                 "track": "bench_press",
+                "name": "Bench press",
                 "outcome": None,
                 "held": "partial",
                 "explanation": "2 of 3 main sets logged: bench press stays in week 1",
@@ -309,8 +311,11 @@ def test_what_can_be_done_with_a_workout_follows_its_state(
         (False, False),
         (False, False),
     ]
-    assert refusal(count(user, waits)) == refusal(count(user, partial)) == PENDING
     [proposal] = proposals_of(account, waiting)
+    for one in (waits, partial):
+        refused = count(user, one)
+        assert refusal(refused) == PENDING
+        assert refused.json()["proposal_id"] == str(proposal.id)
     assert user.read(path(waiting))["proposal_id"] == str(proposal.id)
     assert accept(account, proposal, day(4))
     assert user.read(path(waiting))["proposal_id"] == str(proposal.id)
@@ -329,7 +334,6 @@ def test_what_can_be_done_with_a_workout_follows_its_state(
         ({"status": "failed", "held": None}, (False, True)),
         ({"status": "rejected", "held": None}, (False, True)),
         ({"status": "undone", "held": None}, (False, True)),
-        ({"status": "proposed"}, (False, False)),
         ({"held": "paused"}, (False, True)),
         ({"held": "no_program"}, (False, True)),
         ({"held": "missed_reps"}, (False, True)),
@@ -347,8 +351,7 @@ def test_every_other_state_of_a_workout(
         session.execute(update(Workout).values(**change))
     assert can(user, workout) == answer
     if not answer[0]:
-        waits = change.get("status") == "proposed"
-        assert refusal(count(user, workout)) == (PENDING if waits else CLOSED)
+        assert refusal(count(user, workout)) == CLOSED
     if not answer[1]:
         assert refusal(user.post(RECALCULATIONS, {"workout_id": str(workout.id)})) == CLOSED
 
@@ -527,12 +530,15 @@ def test_a_workout_from_elsewhere_counts_for_any_free_lift_and_only_once(
     workout = deliver(account, bench("w", 1, routine=None))
     skipped = proposed(account, Skip(BENCH), now=datetime.now(UTC))
     assert refusal(count(user, workout, "bench_press")) == PENDING
-    assert count(user, workout, "squat").status_code == 201
+    own = count(user, workout, "squat")
+    assert own.status_code == 201
     assert not can(user, workout)[0]
     turn_down(account, skipped, day(2))
     # Now for a lift that nothing holds, but its own proposal still waits.
     assert not can(user, workout)[0]
-    assert refusal(count(user, workout, "bench_press")) == PENDING
+    refused = count(user, workout, "bench_press")
+    assert refusal(refused) == PENDING
+    assert refused.json()["proposal_id"] == own.json()["id"]
 
 
 @pytest.mark.parametrize(
@@ -1151,15 +1157,57 @@ def test_recalculating_accepts_what_it_judges_in_automatic_mode(
 
 
 def test_a_workout_the_user_asks_for_again_is_accepted_although_it_was_judged_before(
-    user: Caller, account: HevyAccount
+    user: Caller, account: HevyAccount, hevy: Reads
+) -> None:
+    workout = deliver(account, bench("w", 1, "62.5x5"))
+    hevy.workouts[:] = [bench("w", 1)]
+    switched_on(user, account)
+    # What was rejected for another workout says nothing about this one.
+    other = deliver(account, hevy_workout("x", day(1), "80x5", "squat", "user-1-squat"))
+    rejected = count(user, other, "squat").json()
+    assert user.post(f"/api/v1/proposals/{rejected['id']}/reject").status_code == 200
+    [read] = recalculated(user, workout)
+    assert read["status"] == "counted"
+    assert last_change(user) == ("workout", "ninety", str(workout.id))
+
+
+def test_a_workout_the_user_has_rejected_is_never_accepted_by_ninety(
+    user: Caller, account: HevyAccount, hevy: Reads
 ) -> None:
     workout = deliver(account, bench("w", 1))
     [proposal] = proposals_of(account, workout)
     switched_on(user, account)
+    before = last_change(user)
     assert user.post(f"/api/v1/proposals/{proposal.id}/reject").status_code == 200
+    # Also when it is held in between, and is `rejected` no more.
+    hevy.workouts[:] = [bench("w", 1, "62.5x5")]
+    assert recalculated(user, workout)[0]["held"] == "partial"
+    hevy.workouts[:] = [bench("w", 1)]
     [read] = recalculated(user, workout)
-    assert read["status"] == "counted"
-    assert last_change(user) == ("workout", "ninety", str(workout.id))
+    assert read["status"] == "proposed"
+    assert user.read(f"/api/v1/proposals/{read['proposal_id']}")["status"] == "pending"
+    assert last_change(user) == before
+    accept_over_http(user, read["proposal_id"])
+    assert last_change(user) == ("workout", "user", str(workout.id))
+
+
+@pytest.mark.parametrize("by", ["user", "assistant"])
+def test_a_rejected_count_by_an_assistant_keeps_ninety_from_accepting_the_workout(
+    user: Caller, account: HevyAccount, hevy: Reads, by: SessionKind
+) -> None:
+    """Whoever rejected it, because nothing says who did."""
+    workout = deliver(account, bench("w", 1, "62.5x5"))
+    switched_on(user, account)
+    before = last_change(user)
+    assistant = user.assistant()
+    proposal = count(assistant, workout).json()
+    rejects = user if by == "user" else assistant
+    assert rejects.post(f"/api/v1/proposals/{proposal['id']}/reject").status_code == 200
+    hevy.workouts[:] = [bench("w", 1)]
+    [read] = recalculated(user, workout)
+    assert read["status"] == "proposed"
+    assert user.read(f"/api/v1/proposals/{read['proposal_id']}")["status"] == "pending"
+    assert last_change(user) == before
 
 
 def test_an_error_of_ours_while_accepting_leaves_the_answer_and_the_proposal(
@@ -1220,7 +1268,7 @@ def test_nothing_is_open_while_a_simulated_workout_is_written(
     assert taken == [(0, 0)] * len(taken) and taken
 
 
-def test_a_change_by_ninety_is_undone_by_the_user_and_made_again_only_when_asked_for(
+def test_a_change_by_ninety_that_the_user_has_undone_is_never_made_again_by_ninety(
     user: Caller, account: HevyAccount
 ) -> None:
     switched_on(user, account)
@@ -1245,8 +1293,10 @@ def test_a_change_by_ninety_is_undone_by_the_user_and_made_again_only_when_asked
             .values(hevy_id="user-1-bench_press")
         )
     [again] = recalculated(user, workout)
-    assert again["status"] == "counted"
-    assert last_change(user) == ("workout", "ninety", str(workout.id))
+    assert again["status"] == "proposed"
+    assert last_change(user) == ("undo", "user", str(workout.id))
+    accept_over_http(user, again["proposal_id"])
+    assert last_change(user) == ("workout", "user", str(workout.id))
 
 
 @pytest.mark.parametrize("on", [True, False])

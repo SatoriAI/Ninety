@@ -15,5 +15,5 @@ def delete_account(caller: UserCaller, sessions: SessionFactoryDep) -> None:
     undone. The same removal runs by itself 30 days after Hevy access is lost.
 
     Hevy: no call. The routines already written stay in the user's Hevy account.
-    Errors: 401 `unauthorized`, 403 `assistant_not_allowed`."""
+    Errors: 401 `unauthorized`, 403 `assistant_not_allowed`, 429 `rate_limited`."""
     delete_everything(sessions, caller.account_id)

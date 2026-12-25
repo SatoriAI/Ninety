@@ -14,6 +14,7 @@ from server.domain.accounts.hevy_access import NotConnected
 from server.domain.accounts.locking import lock_account
 from server.domain.hevy_routines.connected import HevyAccount
 from server.domain.hevy_routines.copying import folder_was_there_before, routine_was_there_before
+from server.domain.hevy_routines.declining import Declined
 from server.domain.hevy_routines.gate import WriteGate
 from server.domain.hevy_routines.models import HevyFolder, HevyRoutine
 from server.hevy.api import PATH_ID
@@ -82,9 +83,9 @@ def lost_routine(account: HevyAccount, title: str, code: str, now: datetime) -> 
         return None
     if len(carriers) > 1 or carriers[0].title != title:
         # A copy the user made, or a name the user gave. Which one is ours cannot be told.
-        raise HevyError("What the lost creation of a routine left is ambiguous")
+        raise Declined("What the lost creation of a routine left is ambiguous")
     if PATH_ID.fullmatch(carriers[0].id) is None:
-        raise HevyError("The ID of the lost routine cannot be asked for")
+        raise Declined("The ID of the lost routine cannot be asked for")
     return carriers[0].id
 
 
@@ -101,7 +102,7 @@ def lost_folder(account: HevyAccount, began: datetime, now: datetime) -> str | N
     if not namesakes:
         return None
     if len(namesakes) > 1 or namesakes[0].created_at < began:
-        raise HevyError("What the lost creation of the folder left is ambiguous")
+        raise Declined("What the lost creation of the folder left is ambiguous")
     return namesakes[0].id
 
 
@@ -148,13 +149,13 @@ def record(account: HevyAccount, row: Row, hevy_id: str) -> None:
         before = was_there_before(session, account.account_id, hevy_id)
     if before:
         read(account, row)  # Raises for an account that was removed, about which nobody knows.
-        raise HevyError("Hevy says it created something that the user had before")
+        raise Declined("Hevy says it created something that the user had before")
     model = type(row)
     if change(account, row, model.hevy_id.is_(None), hevy_id=hevy_id, attempted_at=None):
         return
     # Somebody else found it first, or the account was removed.
     if read(account, row).hevy_id != hevy_id:
-        raise HevyError("Another one was recorded meanwhile")
+        raise Declined("Another one was recorded meanwhile")
 
 
 def forget(account: HevyAccount, row: Row) -> None:

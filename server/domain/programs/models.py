@@ -18,9 +18,17 @@ from server.domain.base import Base
 
 type HevyWrite = Literal["written", "pending", "failed"]
 type RoutineFailure = Literal[
-    "hevy_routine_limit", "hevy_not_connected", "hevy_refused", "hevy_unavailable"
+    "hevy_routine_limit",
+    "hevy_not_connected",
+    "hevy_refused",
+    "hevy_unavailable",
+    "taken_over",
+    "not_written_by_ninety",
 ]
-KNOWN_FAILURES = "'hevy_routine_limit', 'hevy_not_connected', 'hevy_refused', 'hevy_unavailable'"
+KNOWN_FAILURES = (
+    "'hevy_routine_limit', 'hevy_not_connected', 'hevy_refused', 'hevy_unavailable',"
+    " 'taken_over', 'not_written_by_ninety'"
+)
 
 
 class Program(OwnedByAccount, Base):

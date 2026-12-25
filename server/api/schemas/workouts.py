@@ -54,18 +54,19 @@ class Workout(BaseModel):
     status: Annotated[
         WorkoutStatus,
         Field(
-            description="`queued`: waiting to be judged. `held`: it moved no track. `proposed`: a "
-            "proposal of origin `workout` or `user` for it waits. `counted`: its "
-            "proposal was applied. `rejected`, `undone`: its proposal was rejected, its"
-            " change undone. `failed`: it could not be read from Hevy. A proposal that "
-            "becomes `stale`, as `Proposal.status` says, decided nothing: a workout "
-            "that was being counted by hand is `held` again with the reason it had, and"
-            " a workout that had moved a track is `queued` and judged again without "
-            "being asked for. A workout held as `awaiting_decision` is judged again the"
-            " same way once the proposal it waited for is accepted, is rejected or "
-            "becomes `stale`. An assistant's proposal to count a workout does not "
-            "change the status: the workout stays `held`, and countable by the user, "
-            "until that proposal is accepted."
+            description="`queued`: waiting to be judged. `held`: it moved no track. `proposed`: a"
+            " proposal of origin `workout` or `user` for it waits. `counted`: its "
+            "proposal was applied. `rejected`, `undone`: its proposal was rejected, "
+            "its change undone. `failed`: it could not be read from Hevy. A proposal "
+            "that becomes `stale`, as `Proposal.status` says, decided nothing: a "
+            "workout that was being counted by hand is `held` again with the reason "
+            "it had, or `undone` again, and a workout that had moved a track is "
+            "`queued` and judged again without being asked for. A workout held as "
+            "`awaiting_decision` is judged again the same way once the proposal it "
+            "waited for is accepted, is rejected or becomes `stale`. An assistant's "
+            "proposal to count a workout does not change the status: the workout "
+            "stays `held` or `undone`, and countable by the user, until that proposal"
+            " is accepted."
         ),
     ]
     held: Annotated[
@@ -84,14 +85,18 @@ class Workout(BaseModel):
         bool,
         Field(
             description="Whether `propose_count_anyway` would take it: it is held as `partial`, "
-            "`off_plan` or `not_ninety`, and a track it can be counted for is free and "
-            "was opened before the workout started. False for a workout that is `stale`"
-            " and for one held as `awaiting_decision`. Accepting a change opens anew "
-            "every track whose routine the change plans, at the time of acceptance and "
-            "again when the routine is written; a track it does not plan is not opened "
-            "anew. So a workout that waited on a planned track is `stale` after the "
-            "acceptance and cannot be counted, and one that waited on a track the "
-            "change held but did not plan is judged like a new one."
+            "`off_plan` or `not_ninety`, or it is `undone` after it was counted by "
+            "hand, and a track it can be counted for is free and was opened before "
+            "the workout started. After an undo, a track that the undone change moved"
+            " counts as opened when it was before that change, as long as it stands "
+            "where it stood then: the same cycle, week and training max. False for a "
+            "workout that is `stale` and for one held as `awaiting_decision`. "
+            "Accepting a change opens anew every track whose routine the change "
+            "plans, at the time of acceptance and again when the routine is written; "
+            "a track it does not plan is not opened anew. So a workout that waited on"
+            " a planned track is `stale` after the acceptance and cannot be counted, "
+            "and one that waited on a track the change held but did not plan is "
+            "judged like a new one."
         ),
     ]
     can_recalculate: Annotated[
@@ -100,7 +105,7 @@ class Workout(BaseModel):
 
 
 class WorkoutPage(BaseModel):
-    items: Annotated[list[Workout], Field(description="Newest first.")]
+    items: Annotated[list[Workout], Field(description="Newest first, by Ninety's own ID.")]
     next_cursor: Annotated[str | None, Field(description="`null` on the last page.")]
 
 
@@ -137,8 +142,8 @@ class DryRunRequest(BaseModel):
     workout_id: Annotated[
         str | None,
         Field(
-            description="A workout Ninety has recorded. `null` takes the newest workout in Hevy, "
-            "judged or not."
+            description="A workout Ninety has recorded. `null` takes the newest workout in Hevy "
+            "that Ninety can read, judged or not."
         ),
     ]
 

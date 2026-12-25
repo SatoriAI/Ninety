@@ -9,6 +9,11 @@ from ninety_engine.weights import Unit, Weight
 # By slug, in the order they are listed.
 PROGRAMS: dict[str, ProgramDefinition] = {FIVE_THREE_ONE.slug: FIVE_THREE_ONE}
 
+# By slug. A verdict is stored with the slug alone, and a slug means one lift in every program.
+TRACK_NAMES: dict[str, str] = {
+    track.slug: track.name for program in PROGRAMS.values() for track in program.tracks
+}
+
 # A round number in each unit, not one converted from the other.
 SAMPLE_TRAINING_MAXES: dict[str, dict[Unit, dict[str, str]]] = {
     FIVE_THREE_ONE.slug: {

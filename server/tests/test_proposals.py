@@ -59,6 +59,7 @@ KG = default_prefs(FIVE_THREE_ONE, Unit.KG)
 LB = default_prefs(FIVE_THREE_ONE, Unit.LB)
 LIFTS = [track.slug for track in FIVE_THREE_ONE.tracks]
 SQUAT, BENCH = TrackSlug("squat"), TrackSlug("bench_press")
+PRESS = TrackSlug("overhead_press")
 LATER = NOW + timedelta(hours=1)
 DEMO = NewProgram("531", KG, None)
 
@@ -432,7 +433,7 @@ def test_a_users_proposal_holds_its_track_against_everybody(session: Session, ac
     askers: tuple[SessionKind, ...] = ("user", "assistant")
     for by in askers:
         for asked in (Skip(SQUAT), everything, DEMO):
-            assert propose(session, account, by, asked, NOW) is Conflict.PENDING
+            assert propose(session, account, by, asked, NOW) == Conflict(first.id)
     assert status(session, first) == "pending"
     assert status(session, proposed(session, account, Skip(BENCH))) == "pending"
 
@@ -451,15 +452,17 @@ def test_an_assistants_proposal_gives_way_to_the_next_for_its_track(
 @pytest.mark.usefixtures("program")
 def test_a_refused_request_displaces_nothing(session: Session, account: int) -> None:
     waiting = proposed(session, account, Skip(SQUAT), "assistant")
-    proposed(session, account, Skip(BENCH))
+    holder = proposed(session, account, Skip(BENCH))
+    proposed(session, account, Skip(PRESS))
     everything = NewPreferences(replace(KG, warmup=False))
-    assert propose(session, account, "user", everything, NOW) is Conflict.PENDING
+    # Of the two that hold a lift, the older one.
+    assert propose(session, account, "user", everything, NOW) == Conflict(holder.id)
     assert status(session, waiting) == "pending"
 
 
 def test_a_first_program_is_held_like_any_other(session: Session, account: int) -> None:
-    proposed(session, account, DEMO)
-    assert propose(session, account, "user", DEMO, NOW) is Conflict.PENDING
+    first = proposed(session, account, DEMO)
+    assert propose(session, account, "user", DEMO, NOW) == Conflict(first.id)
 
 
 def test_replacing_a_program_touches_the_tracks_of_both() -> None:
@@ -586,7 +589,7 @@ def test_of_two_proposals_made_at_once_the_second_sees_the_first(
             session.commit()
         answer = waiting.result(timeout=10)
     held = first_by == "user"
-    assert answer == (str(Conflict.PENDING) if held else "pending")
+    assert answer == (str(Conflict(first.id)) if held else "pending")
     assert status(session, first) == ("pending" if held else "stale")
 
 

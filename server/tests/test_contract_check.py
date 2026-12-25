@@ -8,7 +8,14 @@ from typing import Any
 
 import pytest
 import yaml
+from fastapi import FastAPI
+from fastapi.dependencies.models import Dependant
+from fastapi.routing import APIRoute
+from fastapi.testclient import TestClient
 
+from server.api.deps import admit_hevy_call, admit_transaction
+from server.api.rate_limit import limit_rate
+from server.api.routes.programs import MAX_BODY_BYTES
 from server.config.settings import REPOSITORY_ROOT
 from server.contract_check import problems
 
@@ -33,6 +40,42 @@ def schema_of(operations: dict[str, dict[str, Any]], **schemas: dict[str, Any]) 
 SERVED = {"/things": {"get": operation("list_things")}}
 TO_COME = {"/things/{id}": {"get": operation("read_thing", "Detail")}}
 DETAIL = {"type": "object", "required": ["id"]}
+
+
+CONTRACT = yaml.safe_load((REPOSITORY_ROOT / "server" / "openapi.yaml").read_text())
+OPERATIONS = {
+    operation["operationId"]: (method, path, operation)
+    for path, item in CONTRACT["paths"].items()
+    for method, operation in item.items()
+}
+
+
+@pytest.mark.parametrize(
+    "name", [name for name, (*_, one) in OPERATIONS.items() if "requestBody" in one]
+)
+def test_the_contract_says_which_operations_refuse_a_long_body(
+    client: TestClient, name: str
+) -> None:
+    method, path, operation = OPERATIONS[name]
+    answer = client.request(method, path, json={"more": "x" * MAX_BODY_BYTES})
+    refused = (answer.status_code, answer.json()["codes"]) == (413, ["content_too_large"])
+    assert refused == ("413 `content_too_large`" in " ".join(operation["description"].split()))
+
+
+def test_the_contract_says_which_operations_have_a_limit_of_requests(app: FastAPI) -> None:
+    def calls(dependant: Dependant) -> set[object]:
+        return {dependant.call}.union(*map(calls, dependant.dependencies))
+
+    limited = {
+        route.name
+        for route in app.routes
+        if isinstance(route, APIRoute)
+        and calls(route.dependant) & {admit_transaction, admit_hevy_call, limit_rate}
+    }
+    served = OPERATIONS.keys() & {route.name for route in app.routes if isinstance(route, APIRoute)}
+    for name in served:
+        said = "429 `rate_limited`" in " ".join(OPERATIONS[name][2]["description"].split())
+        assert said == (name in limited), name
 
 
 def test_an_app_that_serves_the_contract_passes() -> None:

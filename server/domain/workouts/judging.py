@@ -1,7 +1,7 @@
 """Judging one workout, and storing what came of it."""
 
-from collections.abc import Callable, Collection
-from dataclasses import replace
+from collections.abc import Callable, Collection, Mapping
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any, cast
 
@@ -18,7 +18,7 @@ from server.domain.hevy_routines.models import HevyExercise, HevyRoutine
 from server.domain.programs.reading import read_current_program
 from server.domain.proposals.calculating import JudgedWorkout
 from server.domain.proposals.listing import holders
-from server.domain.proposals.models import Proposal
+from server.domain.proposals.models import Proposal, ProposalTrack
 from server.domain.proposals.proposing import mark_stale, propose
 from server.domain.settings.switches import read_switches
 from server.domain.workouts.following import NOT_QUEUED
@@ -117,34 +117,63 @@ def state_to_judge_by(
     for that one, and the undo opened its lift after it. So it is judged by when the lift was opened
     before the change, as long as the lift stands where it stood then (section 8.7 of the rules).
 
-    A workout that is judged was undone if a change names it, or it would be `counted`, and its lift
-    would stand elsewhere. The undos name it too, and change nothing: they came after it, and so did
-    the time at which its lift was opened then.
+    A workout that is judged was undone if a change names it, or it would be `counted`. A dry run
+    can ask about one that is: the lift it counted for stands elsewhere since.
     One that was counted and undone more than once has the first of those times: the later ones
     are of undoing it."""
-    changes = session.scalars(
-        select(Change.state_before)
+    undone = undone_changes(session, account_id, [workout_id]).get(workout_id, NEVER_UNDONE)
+    return undone.opened_in(state, tracks)
+
+
+@dataclass(frozen=True)
+class UndoneChanges:
+    """The changes that a workout made and that were undone, all of them when it is `undone`."""
+
+    # Of the last one.
+    by_hand: bool
+    # By where a track stood that one of them moved: when it was opened then.
+    opened: Mapping[tuple[object, ...], datetime]
+
+    def opened_at(self, track: TrackState) -> datetime:
+        return self.opened.get(where_it_stands(track), track.opened_at)
+
+    def opened_in(self, state: ProgramState, tracks: Collection[TrackSlug]) -> ProgramState:
+        return replace(
+            state,
+            tracks=tuple(
+                replace(track, opened_at=self.opened_at(track)) if track.track in tracks else track
+                for track in state.tracks
+            ),
+        )
+
+
+NEVER_UNDONE = UndoneChanges(by_hand=False, opened={})
+
+
+def undone_changes(
+    session: Session, account_id: int, workout_ids: Collection[int]
+) -> dict[int, UndoneChanges]:
+    """By workout. One that is `counted` has a change that stands, and nothing asks about it."""
+    rows = session.execute(
+        select(Change.workout_id, Change.kind, Change.state_before, ProposalTrack.track)
+        # An undo has no proposal, so this leaves it out.
+        .join(ProposalTrack, ProposalTrack.proposal_id == Change.proposal_id)
         .where(
-            # For the index, and nothing can show it: the workout is of the account anyway.
+            # For the index, and nothing can show it: the workouts are of the account anyway.
             Change.account_id == account_id,
-            Change.workout_id == workout_id,
+            Change.workout_id.in_(workout_ids),
         )
         .order_by(Change.id.desc())
     )
-    # Each is older than the one before it, so the first one is what stays.
-    opened = {
-        where_it_stands(track): track.opened_at
-        for before in changes
-        for track in from_json(ProgramState, before).tracks
-        if track.track in tracks
-    }
-    return replace(
-        state,
-        tracks=tuple(
-            replace(track, opened_at=opened.get(where_it_stands(track), track.opened_at))
-            for track in state.tracks
-        ),
-    )
+    found: dict[int, UndoneChanges] = {}
+    for workout_id, kind, before, slug in rows:
+        assert workout_id is not None  # For the type checker: the query leaves those out.
+        track = from_json(ProgramState, before).track(TrackSlug(slug))
+        # Each is older than the one before it, so the last one is by whom, and the first one when.
+        last = found.get(workout_id, UndoneChanges(kind == "count_anyway", {}))
+        opened = {**last.opened, where_it_stands(track): track.opened_at}
+        found[workout_id] = replace(last, opened=opened)
+    return found
 
 
 def where_it_stands(track: TrackState) -> tuple[object, ...]:

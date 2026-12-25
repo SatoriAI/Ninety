@@ -367,7 +367,7 @@ def test_an_ambiguous_code_ends_the_routine_as_failed_and_picks_nothing(
     retitle(hevy, title, copy)
     before = list(hevy.stored_routines)
     for now in (NOW + MINUTE, LATER):
-        assert write(gate, now=now) == RoutineResult("failed", "hevy_refused")
+        assert write(gate, now=now) == RoutineResult("failed", "not_written_by_ninety")
     assert hevy.stored_routines == before
     assert writes.calls == ["folder", "create"]
 
@@ -380,7 +380,7 @@ def test_a_lost_routine_whose_id_cannot_be_asked_for_is_not_recorded(
     [routine] = ours(hevy)
     hevy.stored_routines.remove(routine)
     hevy.stored_routines.append(routine.model_copy(update={"id": "../workouts/1"}))
-    assert write(gate, now=LATER) == RoutineResult("failed", "hevy_refused")
+    assert write(gate, now=LATER) == RoutineResult("failed", "not_written_by_ninety")
     assert row(gate).hevy_id is None
 
 
@@ -416,7 +416,7 @@ def test_an_ambiguous_folder_is_not_taken_over(
     writes.fail_at[0] = ("before", HevyUnavailable("no answer"))
     write(gate)
     hevy.folders.extend(namesake(50 + n, at) for n, at in enumerate(created))
-    assert write(gate, now=LATER) == RoutineResult("failed", "hevy_refused")
+    assert write(gate, now=LATER) == RoutineResult("failed", "not_written_by_ninety")
     assert writes.calls == ["folder"]
     assert ours(hevy) == []
 
@@ -519,7 +519,7 @@ def test_a_lift_without_exactly_one_exercise_is_not_written_and_named_in_the_log
     hevy.templates = [one for one in hevy.templates if one.title != "Squat (Barbell)"]
     hevy.templates += [template("Squat (Barbell)", 50 + n) for n in range(matches)]
     hevy.templates.append(template("squat (barbell)", 60))
-    assert write(gate, SQUAT) == RoutineResult("failed", "hevy_refused")
+    assert write(gate, SQUAT) == RoutineResult("failed", "not_written_by_ninety")
     assert "exactly one exercise for the lift squat" in caplog.text
     assert writes.calls == []
     # The other lifts are not held up by it.
@@ -705,7 +705,7 @@ def test_an_id_the_user_had_before_is_never_recorded_as_ours(
     gate: WriteGate, hevy: HevyApiStub, writes: ScriptedWrites, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(writes, "create_routine", lambda *_: "users-routine")
-    assert write(gate) == RoutineResult("failed", "hevy_refused")
+    assert write(gate) == RoutineResult("failed", "not_written_by_ninety")
     assert row(gate).hevy_id is None
     assert USERS_ROUTINE in hevy.stored_routines
 
