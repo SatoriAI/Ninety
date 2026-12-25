@@ -43,6 +43,8 @@ export function PrivacyScreen() {
           say('privacy.stored.copy'),
           say('privacy.stored.identifiers'),
           say('privacy.stored.sessions'),
+          say('privacy.stored.addresses'),
+          say('privacy.stored.logs'),
           say('privacy.stored.notifications'),
           say('privacy.stored.pushTokens'),
           say('privacy.stored.browser'),
@@ -76,6 +78,7 @@ export function PrivacyScreen() {
       <Body>{say('privacy.retention.routines')}</Body>
       <Body>{say('privacy.retention.lateWrite')}</Body>
       <Callout>{say('privacy.retention.backupsPlaceholder')}</Callout>
+      <Callout>{say('privacy.retention.logsPlaceholder')}</Callout>
 
       <SectionHeading>{say('privacy.limits.heading')}</SectionHeading>
       <BulletList

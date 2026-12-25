@@ -16,7 +16,13 @@ export function DeleteAccount() {
   return (
     <>
       <BulletList
-        items={[t('delete.everything'), t('delete.routines'), t('delete.access'), t('delete.new')]}
+        items={[
+          t('delete.everything'),
+          t('delete.routines'),
+          t('delete.writing'),
+          t('delete.access'),
+          t('delete.new'),
+        ]}
       />
       <TwoSteps
         label={t('delete.delete')}

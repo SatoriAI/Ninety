@@ -1,4 +1,4 @@
-import { expect, type Page, type Route } from '@playwright/test';
+import { expect, type Locator, type Page, type Route } from '@playwright/test';
 
 import type { components } from '@/api/schema';
 import { t, type MessageKey } from '@/i18n/t';
@@ -26,6 +26,8 @@ const button = (page: Page, key: MessageKey) =>
 const group = (page: Page, name: keyof typeof OFF) =>
   page.getByRole('group', { name: t(`${name}.heading`), exact: true });
 
+const top = async (element: Locator) => (await element.boundingBox())?.y ?? NaN;
+
 async function open(page: Page, user: string) {
   await signIn(page, user);
   await page.getByRole('link', { name: t('home.settingsLink') }).tap();
@@ -46,11 +48,55 @@ async function answerPut(page: Page, answer: (route: Route) => unknown) {
   return sent;
 }
 
+/** What the person agrees to, each sentence of it. */
+const SAID = {
+  automatic: [
+    'automatic.does',
+    'automatic.missed',
+    'automatic.held',
+    'automatic.log',
+    'automatic.asks',
+    'automatic.assistants',
+    'automatic.left',
+    'automatic.starts',
+    'automatic.creates',
+    'automatic.stops',
+  ],
+  mcp_writes: [
+    'mcp_writes.none',
+    'mcp_writes.does',
+    'mcp_writes.first',
+    'mcp_writes.without',
+    'mcp_writes.never',
+    'mcp_writes.stops',
+  ],
+  paused: ['paused.does', 'paused.later', 'paused.goesOn'],
+  delete: ['delete.everything', 'delete.routines', 'delete.writing', 'delete.access', 'delete.new'],
+} as const;
+
+test('every sentence about a switch and about deleting stands above its button', async ({
+  page,
+}) => {
+  await open(page, 'reads-before-deciding');
+  for (const [decides, keys] of [
+    ['automatic.turnOn', SAID.automatic],
+    ['mcp_writes.turnOn', SAID.mcp_writes],
+    ['paused.turnOn', SAID.paused],
+    ['delete.delete', SAID.delete],
+  ] as const) {
+    const act = await top(button(page, decides));
+    for (const key of keys) {
+      const sentence = page.getByText(t(key), { exact: true });
+      await expect(sentence).toBeVisible();
+      expect(await top(sentence)).toBeLessThan(act);
+    }
+  }
+});
+
 for (const name of ['automatic', 'mcp_writes'] as const) {
   test(`${name} takes two steps to turn on and one to turn off`, async ({ page }) => {
     await open(page, `switches-${name}`);
     await expect(group(page, name)).toContainText(t(`${name}.off`));
-    await expect(group(page, name)).toContainText(t(`${name}.does`));
     const sent = await answerPut(page, (route) => route.continue());
     await button(page, `${name}.turnOn`).tap();
     await button(page, `${name}.keep`).tap();
@@ -273,8 +319,6 @@ test('deleting the account signs out, and signing in again makes an empty one', 
   await acceptSkip(page, 'squat');
   await setDirectly(page, { paused: true });
   await typeNumbers(page);
-  for (const key of ['everything', 'routines', 'access', 'new'] as const)
-    await expect(page.getByText(t(`delete.${key}`))).toBeVisible();
   const held = await token(page);
   expect((await ask(page, held)).status()).toBe(200);
   await deleteAccount(page);

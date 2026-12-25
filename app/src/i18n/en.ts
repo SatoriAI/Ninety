@@ -19,19 +19,22 @@ export const en = {
   'actor.ninety': 'Ninety, in automatic mode',
   'actor.user': 'you',
   'automatic.asks':
-    'Ninety still asks you about everything else: a workout counted by hand, a skipped week, a new training max, new plates or other settings of the program, another unit, a new program, and anything an assistant proposes.',
+    'It accepts nothing else. A workout counted by hand, a skipped week, a new training max, new plates or other settings of the program, another unit and a new program still wait for a decision.',
+  'automatic.assistants':
+    'It never accepts what an assistant proposes either. While assistant writes are on, an assistant can accept such proposals itself.',
   'automatic.confirm': 'Write into Hevy without asking me',
   'automatic.creates': 'If a Ninety routine is gone from Hevy, this creates it again.',
   'automatic.does':
     "After a workout that you started from a Ninety routine and that moves a lift, Ninety writes that lift's next session into Hevy within seconds. You do not see it before.",
   'automatic.heading': 'Automatic mode',
+  'automatic.held':
+    'A workout with a main set left out, or lighter than planned, is not accepted. It moves nothing, and the lift stays where it is.',
   'automatic.keep': 'Keep asking me',
   'automatic.left':
     'These are left to you, and Ninety does not accept them later: a proposal that already waited when you turned this on, one that was ready when Hevy could not be reached, and a workout whose proposal was rejected or whose change was undone.',
   'automatic.log':
     'Each of these changes is in the list of changes, accepted by Ninety, with its calculation. You can undo them, the newest first.',
-  'automatic.missed':
-    'A workout with missed reps, or with a mistake in what you logged, is accepted too.',
+  'automatic.missed': 'A workout with missed reps is accepted as you logged it.',
   'automatic.off': 'Automatic mode is off.',
   'automatic.on': 'Automatic mode is on.',
   'automatic.starts':
@@ -73,7 +76,7 @@ export const en = {
   'delete.confirm': 'Delete everything for good',
   'delete.delete': 'Delete account',
   'delete.deleting':
-    'Deleting your account. If Ninety is writing into Hevy right now, that is finished first.',
+    'Deleting your account. A change that Ninety is writing into Hevy right now may be left unfinished.',
   'delete.everything':
     'Everything Ninety stores about you is deleted at once: your program, the proposals, the changes, the records of your workouts and every sign-in. It cannot be brought back.',
   'delete.heading': 'Delete account',
@@ -87,6 +90,8 @@ export const en = {
   'delete.routines':
     'The routines and the folder that Ninety made stay in Hevy, and they are yours.',
   'delete.step': 'Second step: delete your account',
+  'delete.writing':
+    'A change that Ninety is writing into Hevy right now may be left unfinished, with some routines written and others not. What is already in Hevy stays there.',
   'effect.after': '{name}, after',
   'effect.before': '{name}, before',
   'effect.lifts': 'Your lifts',
@@ -415,6 +420,10 @@ export const en = {
     'Your Hevy user ID, and a record of each workout that Hevy tells Ninety about, or that Ninety asks Hevy for when you choose to recalculate: its ID, when it started and what Ninety decided about it, with the reason. The reason can quote weights and reps. This includes workouts that you did not start from a Ninety routine, but those records are kept only for a short time.',
   'privacy.stored.sessions':
     'A record of each sign-in to Ninety. An AI assistant that you connect has a sign-in of its own.',
+  'privacy.stored.addresses':
+    'The address on the internet (IP address) that your requests come from. Ninety uses it to limit how often one client may ask. It is counted by the minute, only in the memory of the server, and is not written to the database.',
+  'privacy.stored.logs':
+    'The log of the server. It names your account by its number in Ninety, also in the line that says that it was deleted. These lines are not removed with your account.',
   'privacy.stored.notifications':
     'The notification Hevy sends when you finish a workout. It holds a workout ID and your user ID. Ninety keeps it for a short time so that a failed delivery can be replayed.',
   'privacy.stored.pushTokens':
@@ -455,6 +464,8 @@ export const en = {
     'If Ninety had already sent a routine to Hevy and got no answer, Hevy can still save it after your account is deleted.',
   'privacy.retention.backupsPlaceholder':
     'PLACEHOLDER: whether database backups are made, and how long removed data stays in them.',
+  'privacy.retention.logsPlaceholder':
+    'PLACEHOLDER: how long the hosting provider keeps the log of the server, and what else it records about a request.',
   'privacy.limits.heading': 'What Ninety never does with your data',
   'privacy.limits.combining': 'Combine it with the data of other users.',
   'privacy.limits.selling': 'Sell it.',

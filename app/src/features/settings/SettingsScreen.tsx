@@ -53,8 +53,10 @@ function Switches() {
             says={[
               t('automatic.does'),
               t('automatic.missed'),
+              t('automatic.held'),
               t('automatic.log'),
               t('automatic.asks'),
+              t('automatic.assistants'),
               t('automatic.left'),
               t('automatic.starts'),
               t('automatic.creates'),
