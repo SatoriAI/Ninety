@@ -1,6 +1,6 @@
 # STATUS
 
-Ostatnia aktualizacja: 24.12.2026 (sesja 1 trwa). Scalone PR-y: #1-#5, #7-#20 (21, w tym #21 i #22). Otwarte: #40, #43. Scalone 40 PR-ów (#1-#5, #7-#39, #41, #42). Następna migracja: 0005. Na `Ninety-API` ustawione też `PUBLIC_URL` i `BEHIND_PROXY=true`.
+Ostatnia aktualizacja: 24.12.2026 (sesja 1 trwa). Scalone PR-y: #1-#5, #7-#20 (21, w tym #21 i #22). Otwarte: #40, #43, #44. Scalone 40 PR-ów (#1-#5, #7-#39, #41, #42). Następna migracja: 0005. Na `Ninety-API` ustawione też `PUBLIC_URL` i `BEHIND_PROXY=true`.
 
 ## Stan względem bramki
 
@@ -227,3 +227,9 @@ Do zmiany kontraktu: 422 na `track`, gdy trening nie liczy się dla tego boju.
 ### 25.12, PR #43 (`undo_last_change`, head 6e0506d, CI zielone) w krytycznym review, runda 1 (a1d0160)
 
 Ok. 460 linii źródeł, 855 testów, migracja 0010 (`program_routines.written_routine`). Odstępstwo autora do oceny w review: gdy Hevy nie trzymało planu sprzed zmiany (wcześniejsza zmiana nigdy nie zapisana), cofnięcie zapisuje plan silnika sprzed zmiany, nawet jeśli cofana zmiana nigdy nie czytała rutyny. Ograniczenia: po cofnięciu ręcznego zaliczenia trening nie da się zaliczyć ręcznie ponownie (`can_count` w kontrakcie wymaga otwarcia boju przed treningiem) - do zmiany kontraktu; `dry_run` mówi `stale` tam, gdzie `recalculate` zaliczy - **decyzja CTO: `dry_run` ma mówić to samo co `recalculate`** (poprawka w rundzie albo osobno). Zlecenia: 81, Fable 25.
+
+### 25.12, PR #40 runda 2 (reviewer): CHANGES REQUESTED, runda 3 ostatnia
+
+1. **Podwójne kliknięcie lub podwójne dotknięcie „Accept” zapisuje do Hevy** (przycisk drugiego kroku pojawia się w miejscu pierwszego) - łamie dwa kroki, na których stoi reguła 2. Było już w rundzie 1, recenzent to przeoczył. Polecenie CTO: w drugim kroku nieszkodliwa kontrolka stoi w miejscu pierwszego przycisku, potwierdzająca nie reaguje na naciśnięcie rozpoczęte przed jej pokazaniem; to samo sprawdzić i naprawić dla każdej dwukrokowej kontrolki (odrzucenie, „Sign out everywhere”) - **„Sign out everywhere” i „Reject” są już na `main`; jeśli mają tę samą lukę, poprawka wchodzi tym PR-em.**
+2. „Tried again” mówi nieprawdę, gdy próba się udała, a odczyt zmiany potem zawiódł.
+PR #44 (tryb automatyczny, head 627b1eb, CI zielone) czeka na raport autora.
