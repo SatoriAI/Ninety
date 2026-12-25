@@ -9,7 +9,7 @@ type Schemas = components['schemas'];
 /** Asks the API as the person who is signed in on the page, without the app. */
 export async function askAsAccount(
   page: Page,
-  method: 'GET' | 'POST',
+  method: 'GET' | 'POST' | 'PUT',
   path: string,
   data?: object,
 ) {
@@ -96,4 +96,14 @@ export async function readHevy(page: Page): Promise<Record<string, string[]>> {
   const answer = await page.request.get('/stub/hevy/routines', { headers });
   expect(answer.status()).toBe(200);
   return answer.json();
+}
+
+export async function readSettings(page: Page): Promise<Schemas['Settings']> {
+  return (await askAsAccount(page, 'GET', '/settings')).json();
+}
+
+/** Changes switches without the app, as another tab would. The others stay as they are. */
+export async function setDirectly(page: Page, changed: Partial<Schemas['Settings']>) {
+  const data = { ...(await readSettings(page)), ...changed };
+  expect((await askAsAccount(page, 'PUT', '/settings', data)).status()).toBe(200);
 }

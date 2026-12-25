@@ -554,6 +554,20 @@ test('when nothing can be read either, the screen does not say how it stands', a
   await expect(page.getByRole('alert')).toHaveText(t('error.unreachable'));
 });
 
+test('trying again without an answer says that the change was read, also when the proposal was not', async ({
+  page,
+}) => {
+  await signIn(page, 'tries-without-an-answer');
+  await moveHevy(page, { most_routines: 2 });
+  const { id, change_id } = await acceptDirectly(page, (await proposeSamples(page)).id);
+  await open(page, `/changes/${change_id}`);
+  await page.route(`/api/v1/proposals/${id}`, (route) => route.abort());
+  await page.route(ACCEPT, (route) => route.abort());
+  await button(page, 'change.tryAgain').tap();
+  await expect(page.getByRole('alert')).toHaveText(t('change.lost'));
+  await expect(written(page, 'Overhead press')).toContainText(t('write.created'));
+});
+
 test('leaving and coming back during the wait finds it, and nothing else can be sent', async ({
   page,
 }) => {

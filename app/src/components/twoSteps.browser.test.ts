@@ -58,7 +58,44 @@ const ACTIONS = [
     },
     done: (page: Page) => expect(page.getByText(/^Undone by you, /)).toBeVisible(),
   },
+  {
+    what: 'turning on automatic mode',
+    label: t('automatic.turnOn'),
+    question: t('automatic.step'),
+    first: t('automatic.turnOn'),
+    keep: t('automatic.keep'),
+    confirm: t('automatic.confirm'),
+    sends: /\/api\/v1\/settings$/,
+    open: openSettings,
+    done: (page: Page) => expect(page.getByText(t('automatic.on'))).toBeVisible(),
+  },
+  {
+    what: 'turning on assistant writes',
+    label: t('mcp_writes.turnOn'),
+    question: t('mcp_writes.step'),
+    first: t('mcp_writes.turnOn'),
+    keep: t('mcp_writes.keep'),
+    confirm: t('mcp_writes.confirm'),
+    sends: /\/api\/v1\/settings$/,
+    open: openSettings,
+    done: (page: Page) => expect(page.getByText(t('mcp_writes.on'))).toBeVisible(),
+  },
+  {
+    what: 'deleting the account',
+    label: t('delete.delete'),
+    question: t('delete.step'),
+    first: t('delete.delete'),
+    keep: t('delete.keep'),
+    confirm: t('delete.confirm'),
+    sends: /\/api\/v1\/account$/,
+    open: openSettings,
+    done: (page: Page) => expect(page.getByText(t('signIn.deleted'))).toBeVisible(),
+  },
 ];
+
+async function openSettings(page: Page) {
+  await page.getByRole('link', { name: t('home.settingsLink') }).tap();
+}
 
 async function openProposal(page: Page) {
   const { id } = await proposeSamples(page);
@@ -69,7 +106,8 @@ for (const { what, label, question, first, keep, confirm, sends, open, done } of
   const start = async (page: Page, user: string) => {
     const sent: string[] = [];
     page.on('request', (request) => {
-      if (sends.test(request.url())) sent.push(request.method());
+      // The settings are read at the address where they are changed.
+      if (sends.test(request.url()) && request.method() !== 'GET') sent.push(request.method());
     });
     await signIn(page, `${what} ${user}`.replaceAll(' ', '-'));
     await open(page);

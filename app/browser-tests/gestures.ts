@@ -52,6 +52,7 @@ async function buttonsOf(page: Page): Promise<Rectangle[]> {
 
 /** The button that acts stands where none stood before, and the one that goes back under the hand. */
 export async function expectApart(page: Page, first: Locator, keep: Locator, confirm: Locator) {
+  await first.scrollIntoViewIfNeeded();
   const pressed = await first.boundingBox();
   const before = await buttonsOf(page);
   await first.tap();

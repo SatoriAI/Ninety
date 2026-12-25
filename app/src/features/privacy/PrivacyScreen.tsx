@@ -7,82 +7,95 @@ import {
   SectionHeading,
   TextLink,
 } from '@/components/ui';
-import { t } from '@/i18n/t';
+
+import { say } from './say';
 
 export function PrivacyScreen() {
   return (
     <Screen>
-      <Heading>{t('privacy.heading')}</Heading>
-      <Callout>{t('privacy.draft')}</Callout>
+      <Heading>{say('privacy.heading')}</Heading>
+      <Callout>{say('privacy.draft')}</Callout>
 
-      <SectionHeading>{t('privacy.operator.heading')}</SectionHeading>
-      <Body>{t('privacy.operator.independent')}</Body>
-      <Callout>{t('privacy.operator.contactPlaceholder')}</Callout>
+      <SectionHeading>{say('privacy.operator.heading')}</SectionHeading>
+      <Body>{say('privacy.operator.independent')}</Body>
+      <Callout>{say('privacy.operator.contactPlaceholder')}</Callout>
 
-      <SectionHeading>{t('privacy.access.heading')}</SectionHeading>
-      <Body>{t('privacy.access.intro')}</Body>
+      <SectionHeading>{say('privacy.access.heading')}</SectionHeading>
+      <Body>{say('privacy.access.intro')}</Body>
       <BulletList
         items={[
-          t('privacy.access.workouts'),
-          t('privacy.access.routines'),
-          t('privacy.access.exercises'),
+          say('privacy.access.workouts'),
+          say('privacy.access.routines'),
+          say('privacy.access.exercises'),
         ]}
       />
-      <Body>{t('privacy.access.nothingElse')}</Body>
-      <Body>{t('privacy.access.profile')}</Body>
+      <Body>{say('privacy.access.nothingElse')}</Body>
+      <Body>{say('privacy.access.profile')}</Body>
 
-      <SectionHeading>{t('privacy.stored.heading')}</SectionHeading>
+      <SectionHeading>{say('privacy.stored.heading')}</SectionHeading>
       <BulletList
         items={[
-          t('privacy.stored.program'),
-          t('privacy.stored.results'),
-          t('privacy.stored.tokens'),
-          t('privacy.stored.changeLog'),
-          t('privacy.stored.proposals'),
-          t('privacy.stored.identifiers'),
-          t('privacy.stored.sessions'),
-          t('privacy.stored.notifications'),
-          t('privacy.stored.pushTokens'),
-        ]}
-      />
-
-      <SectionHeading>{t('privacy.notStored.heading')}</SectionHeading>
-      <BulletList
-        items={[t('privacy.notStored.workouts'), t('privacy.notStored.bodyMeasurements')]}
-      />
-
-      <SectionHeading>{t('privacy.location.heading')}</SectionHeading>
-      <Body>{t('privacy.location.host')}</Body>
-      <Callout>{t('privacy.location.regionPlaceholder')}</Callout>
-
-      <SectionHeading>{t('privacy.retention.heading')}</SectionHeading>
-      <Body>{t('privacy.retention.duration')}</Body>
-      <Body>{t('privacy.retention.lostAccess')}</Body>
-      <Body>{t('privacy.retention.sessions')}</Body>
-      <Body>{t('privacy.retention.deletion')}</Body>
-      <Body>{t('privacy.retention.hevyListing')}</Body>
-      <Body>{t('privacy.retention.routines')}</Body>
-      <Callout>{t('privacy.retention.backupsPlaceholder')}</Callout>
-
-      <SectionHeading>{t('privacy.limits.heading')}</SectionHeading>
-      <BulletList
-        items={[
-          t('privacy.limits.combining'),
-          t('privacy.limits.selling'),
-          t('privacy.limits.training'),
+          say('privacy.stored.program'),
+          say('privacy.stored.results'),
+          say('privacy.stored.tokens'),
+          say('privacy.stored.changeLog'),
+          say('privacy.stored.proposals'),
+          say('privacy.stored.copy'),
+          say('privacy.stored.identifiers'),
+          say('privacy.stored.sessions'),
+          say('privacy.stored.notifications'),
+          say('privacy.stored.pushTokens'),
+          say('privacy.stored.browser'),
         ]}
       />
 
-      <SectionHeading>{t('privacy.assistants.heading')}</SectionHeading>
-      <Body>{t('privacy.assistants.noModel')}</Body>
-      <Body>{t('privacy.assistants.optional')}</Body>
-      <Body>{t('privacy.assistants.dryRun')}</Body>
-      <Body>{t('privacy.assistants.proposals')}</Body>
-      <Body>{t('privacy.assistants.writes')}</Body>
-      <Body>{t('privacy.assistants.never')}</Body>
-      <Body>{t('privacy.assistants.provider')}</Body>
+      <SectionHeading>{say('privacy.notStored.heading')}</SectionHeading>
+      <BulletList
+        items={[say('privacy.notStored.workouts'), say('privacy.notStored.bodyMeasurements')]}
+      />
 
-      <TextLink href="/">{t('privacy.homeLink')}</TextLink>
+      <SectionHeading>{say('privacy.location.heading')}</SectionHeading>
+      <Body>{say('privacy.location.host')}</Body>
+      <Callout>{say('privacy.location.regionPlaceholder')}</Callout>
+
+      <SectionHeading>{say('privacy.retention.heading')}</SectionHeading>
+      <Body>{say('privacy.retention.duration')}</Body>
+      <BulletList
+        items={[
+          say('privacy.retention.notifications'),
+          say('privacy.retention.otherWorkouts'),
+          say('privacy.retention.copy'),
+          say('privacy.retention.sessions'),
+          say('privacy.retention.signIns'),
+        ]}
+      />
+      <Body>{say('privacy.retention.daily')}</Body>
+      <Body>{say('privacy.retention.lostAccess')}</Body>
+      <Body>{say('privacy.retention.deletion')}</Body>
+      <Body>{say('privacy.retention.hevyListing')}</Body>
+      <Body>{say('privacy.retention.routines')}</Body>
+      <Body>{say('privacy.retention.lateWrite')}</Body>
+      <Callout>{say('privacy.retention.backupsPlaceholder')}</Callout>
+
+      <SectionHeading>{say('privacy.limits.heading')}</SectionHeading>
+      <BulletList
+        items={[
+          say('privacy.limits.combining'),
+          say('privacy.limits.selling'),
+          say('privacy.limits.training'),
+        ]}
+      />
+
+      <SectionHeading>{say('privacy.assistants.heading')}</SectionHeading>
+      <Body>{say('privacy.assistants.noModel')}</Body>
+      <Body>{say('privacy.assistants.optional')}</Body>
+      <Body>{say('privacy.assistants.dryRun')}</Body>
+      <Body>{say('privacy.assistants.proposals')}</Body>
+      <Body>{say('privacy.assistants.writes')}</Body>
+      <Body>{say('privacy.assistants.never')}</Body>
+      <Body>{say('privacy.assistants.provider')}</Body>
+
+      <TextLink href="/">{say('privacy.homeLink')}</TextLink>
     </Screen>
   );
 }

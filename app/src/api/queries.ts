@@ -12,6 +12,7 @@ export const keys = {
   programs: ['programs'],
   session: ['session'],
   program: ['program'],
+  settings: ['settings'],
   proposals: ['proposals'],
   proposalList: (status: ProposalStatus | null) => ['proposals', 'list', status],
   proposal: (id: string) => ['proposals', 'one', id],
@@ -22,6 +23,8 @@ export const keys = {
   proposing: ['proposing'],
   accepting: (id: string) => ['accepting', id],
   undoing: (id: string) => ['undoing', id],
+  changingSettings: ['changing settings'],
+  deletingAccount: ['deleting account'],
 } as const;
 
 export function healthQuery() {
@@ -42,6 +45,17 @@ export function sessionQuery() {
   return queryOptions({
     queryKey: keys.session,
     queryFn: ({ signal }) => unwrap(api.GET('/api/v1/session', { signal })),
+  });
+}
+
+export function readSettings(signal?: AbortSignal) {
+  return unwrap(api.GET('/api/v1/settings', { signal }));
+}
+
+export function settingsQuery() {
+  return queryOptions({
+    queryKey: keys.settings,
+    queryFn: ({ signal }) => readSettings(signal),
   });
 }
 

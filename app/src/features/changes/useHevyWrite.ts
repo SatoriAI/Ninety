@@ -1,15 +1,11 @@
-import {
-  useMutation,
-  useMutationState,
-  useQueryClient,
-  type MutationState,
-  type QueryClient,
-} from '@tanstack/react-query';
+import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 
 import { api } from '@/api/client';
-import { ApiError, hasCode } from '@/api/errors';
+import { hasCode } from '@/api/errors';
+import { isRefusal, LostAnswerError } from '@/api/lostAnswer';
 import { keys, readChange, readProposal } from '@/api/queries';
 import { unwrap } from '@/api/unwrap';
+import { useLastingMutation } from '@/api/useLastingMutation';
 
 /** What the person has read, asked for once more right before it is sent. */
 type Check = () => Promise<boolean>;
@@ -22,20 +18,6 @@ export type HevyWrite = {
   /** Reads the record it is about, so that the screen shows how it stands. */
   readAgain: (client: QueryClient) => Promise<unknown>;
 };
-
-/** It was sent, and nobody heard what became of it. */
-export class LostAnswerError extends Error {
-  /** Whether the record was read again since, so that the screen shows how it stands. */
-  readonly readAgain: boolean;
-  /** When the answer was given up. */
-  readonly at = Date.now();
-
-  constructor(cause: unknown, readAgain: boolean) {
-    super('Nobody knows what became of a write', { cause });
-    this.name = 'LostAnswerError';
-    this.readAgain = readAgain;
-  }
-}
 
 /** Nothing was undone, because a newer change was made. The change was read again since. */
 export class NotTheLastError extends Error {
@@ -96,8 +78,7 @@ export async function readChangeInto(client: QueryClient, id: string) {
  */
 export function useHevyWrite({ key, send, readAgain }: HevyWrite) {
   const client = useQueryClient();
-
-  const { mutate } = useMutation({
+  const request = useLastingMutation({
     mutationKey: key,
     /** Without a check it finishes what stands already. */
     mutationFn: async (check: Check | null): Promise<Answer> => {
@@ -105,7 +86,7 @@ export function useHevyWrite({ key, send, readAgain }: HevyWrite) {
       try {
         return { made: await send(client), at: Date.now() };
       } catch (error) {
-        if (isRefusal(error)) throw error;
+        if (error instanceof NotTheLastError || isRefusal(error)) throw error;
         const wasRead = await readAgain(client).then(
           () => true,
           () => false,
@@ -119,28 +100,15 @@ export function useHevyWrite({ key, send, readAgain }: HevyWrite) {
         void client.invalidateQueries({ queryKey });
     },
   });
-  const filters = { mutationKey: key };
-  const last = useMutationState({
-    filters,
-    select: ({ state }) => state as MutationState<Answer, Error, Check | null>,
-  }).at(-1);
+  const { last, isPending, error } = request;
   const isRetry = last?.variables === null;
   return {
     /** `onMade` is told of an undo while the screen that asked for it is still open. */
-    write: (check: Check | null, onMade?: (id: string) => void) => {
-      // Asked of the cache, because a second press can come before the button is drawn disabled.
-      if (client.isMutating(filters) > 0) return;
-      mutate(check, { onSuccess: ({ made }) => made !== undefined && onMade?.(made) });
-    },
-    isPending: last?.status === 'pending',
-    error: last?.error ?? null,
+    write: (check: Check | null, onMade?: (id: string) => void) =>
+      request.send(check, ({ made }) => made !== undefined && onMade?.(made)),
+    isPending,
+    error,
     /** When a change was last tried again, once the API has answered. */
     tried: isRetry && last?.data ? last.data.at : null,
   };
-}
-
-/** An answer the API gave on purpose. After any other failure the write can be going on. */
-function isRefusal(error: unknown): boolean {
-  if (error instanceof NotTheLastError || hasCode(error, 'hevy_unavailable')) return true;
-  return error instanceof ApiError && error.body !== null && error.status < 500;
 }

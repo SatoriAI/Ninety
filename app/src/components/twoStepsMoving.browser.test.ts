@@ -67,15 +67,48 @@ const ACTIONS = [
     },
     done: (page: Page) => expect(page.getByText(/^Undone by you, /)).toBeVisible(),
   },
+  {
+    what: 'turning on automatic mode',
+    first: t('automatic.turnOn'),
+    keep: t('automatic.keep'),
+    confirm: t('automatic.confirm'),
+    sends: '**/api/v1/settings',
+    open: openSettings,
+    done: (page: Page) => expect(page.getByText(t('automatic.on'))).toBeVisible(),
+  },
+  {
+    what: 'turning on assistant writes',
+    first: t('mcp_writes.turnOn'),
+    keep: t('mcp_writes.keep'),
+    confirm: t('mcp_writes.confirm'),
+    sends: '**/api/v1/settings',
+    open: openSettings,
+    done: (page: Page) => expect(page.getByText(t('mcp_writes.on'))).toBeVisible(),
+  },
+  {
+    what: 'deleting the account',
+    first: t('delete.delete'),
+    keep: t('delete.keep'),
+    confirm: t('delete.confirm'),
+    sends: '**/api/v1/account',
+    open: openSettings,
+    done: (page: Page) => expect(page.getByText(t('signIn.deleted'))).toBeVisible(),
+  },
 ];
+
+async function openSettings(page: Page) {
+  await page.getByRole('link', { name: t('home.settingsLink') }).tap();
+}
 
 /** Refuses and counts what is sent, until `allow`. A refusal keeps the page for the next gesture. */
 async function countSent(page: Page, path: string) {
   let sent = 0;
   let isAllowed = false;
   await page.route(path, async (route) => {
+    // The settings are read at the address where they are changed.
+    if (route.request().method() === 'GET') return route.continue();
     sent += 1;
-    await (isAllowed ? route.continue() : route.abort());
+    return isAllowed ? route.continue() : route.abort();
   });
   return { sent: () => sent, allow: () => void (isAllowed = true) };
 }
@@ -146,6 +179,7 @@ for (const { what, first, keep, confirm, sends, open, done } of ACTIONS) {
         await expect(button(page, confirm)).toHaveAccessibleDescription(t('twoSteps.wait'));
         await expect(button(page, confirm)).toBeDisabled();
         await expect(page.getByText(t('twoSteps.ready'))).toBeVisible();
+        await button(page, confirm).scrollIntoViewIfNeeded();
         const at = await centre(button(page, confirm));
         await HANDS[hand](page, at.x, at.y);
         await done(page);
