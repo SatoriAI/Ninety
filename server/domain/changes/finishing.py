@@ -132,13 +132,32 @@ def to_put_back(session: Session, undo: Change, slug: str) -> Routine | LeftAlon
 
     Asked with the hold on the routine, so no try of the undone change is still going on."""
     undone = session.get_one(Change, undo.undoes)
-    [planned] = [one for one in undo.result["plans"] if one["session"] == slug]
-    if undone.routines_before.get(slug) != planned:
+    if not was_written_before(session, undone, slug):
         return None
     entry = session.get_one(ChangeRoutine, (undone.id, slug))
     if not entry.may_have_written:
         return LEFT_ALONE
     return entry.held_before and Routine.from_stored(entry.held_before)
+
+
+def was_written_before(session: Session, change: Change, slug: str) -> bool:
+    """Whether Hevy held the plan from before this change: every plan of a routine is owed by the
+    change that made it, so the one before this one says how its write ended.
+
+    Not by comparing plans. A release can word one differently, and what was recorded before it
+    would not be equal to any plan made after."""
+    before = (
+        select(ChangeRoutine.hevy)
+        .join(Change, Change.id == ChangeRoutine.change_id)
+        .where(
+            Change.account_id == change.account_id,
+            Change.id < change.id,
+            ChangeRoutine.session == slug,
+        )
+        .order_by(Change.id.desc())
+        .limit(1)
+    )
+    return session.scalar(before) == "written"
 
 
 def waits_and_is_due(session: Session, change_id: int, slug: str, now: datetime) -> bool:
@@ -168,6 +187,8 @@ def keep_replaced(session: Session, owed: OwedRoutine, held: Routine | None, now
             return holds_routine(session, owed.account_id, held, owed.session, written)
         return holds_plan(session, owed.account_id, held, owed.definition, written)
 
+    # Its removal takes the entry away.
+    lock_account(session, owed.account_id)
     content = held and held.model_dump(mode="json")
     entry = session.get_one(ChangeRoutine, (owed.change_id, owed.session))
     sent = owed.put_back if isinstance(owed.put_back, Routine) else owed.plan

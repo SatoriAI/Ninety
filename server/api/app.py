@@ -6,6 +6,7 @@ from server.api.admission import CONNECTIONS
 from server.api.errors import install_error_handlers
 from server.api.rate_limit import RateLimiter
 from server.api.routes import (
+    account,
     changes,
     health,
     hevy_stub,
@@ -65,6 +66,7 @@ def create_app() -> FastAPI:
     install_error_handlers(app)
     app.include_router(health.router)
     app.include_router(session.router)
+    app.include_router(account.router)
     app.include_router(programs.router)
     app.include_router(account_settings.router)
     app.include_router(program.router)

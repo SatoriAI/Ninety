@@ -21,7 +21,6 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from server.api.routes.programs import MAX_BODY_BYTES
 from server.domain.accounts.models import SessionKind
-from server.domain.accounts.removing import remove_account
 from server.domain.base import Base
 from server.domain.changes import automatic
 from server.domain.hevy_routines.connected import HevyAccount
@@ -43,7 +42,7 @@ from server.hevy.api import Workout as HevyWorkout
 from server.hevy.errors import HevyError, HevyUnavailable
 from server.hevy.writing_stub import HevyWritesStub
 from server.tests import workouts
-from server.tests.accounts import NOW, adopt, wait_for_a_blocked_query
+from server.tests.accounts import NOW, adopt, remove_user, wait_for_a_blocked_query
 from server.tests.test_draining_workouts import ScriptedReads
 from server.tests.test_hevy_access import REFUSED, ScriptedHevy
 from server.tests.test_judging_workouts import (
@@ -746,7 +745,7 @@ def test_an_account_removed_while_the_newest_are_listed_is_signed_out(
 ) -> None:
     def remove() -> None:
         with account.sessions.begin() as session:
-            remove_account(session, "user-1")
+            remove_user(session, "user-1")
 
     hevy.meanwhile = remove
     answer = user.post(RECALCULATIONS, {"workout_id": None})
@@ -986,7 +985,7 @@ def test_an_account_removed_during_a_dry_run_is_signed_out(
 ) -> None:
     def remove() -> None:
         with account.sessions.begin() as session:
-            remove_account(session, "user-1")
+            remove_user(session, "user-1")
 
     hevy.workouts.append(bench("w", 1))
     hevy.meanwhile = remove

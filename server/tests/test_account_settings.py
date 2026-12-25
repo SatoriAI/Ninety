@@ -10,8 +10,7 @@ from sqlalchemy import Engine, NullPool, create_engine, delete
 from sqlalchemy.orm import Session
 
 from server.domain.accounts.models import Account, SessionKind
-from server.domain.accounts.removing import remove_account
-from server.tests.accounts import add_account, add_token, wait_for_a_blocked_query
+from server.tests.accounts import add_account, add_token, remove_user, wait_for_a_blocked_query
 
 PATH = "/api/v1/settings"
 OFF = {"automatic": False, "mcp_writes": False, "paused": False}
@@ -106,7 +105,7 @@ def test_a_change_that_waited_for_the_removal_of_its_account_is_signed_out(
     # Not the shared engine, whose pool would keep the second connection.
     engine = create_engine(database.url, poolclass=NullPool)
     with ThreadPoolExecutor(1) as pool, Session(engine) as removing:
-        remove_account(removing, "user-1")
+        remove_user(removing, "user-1")
         waiting = pool.submit(client.put, PATH, json=ON, headers=headers)
         try:
             wait_for_a_blocked_query(engine)

@@ -58,11 +58,35 @@ A request that uses the database holds its connection until the commit, and in b
 | 10 | routes with `SessionFactoryDep`, which keep a thread while Hevy answers | 5 |
 | 5 | `/webhooks/`, which so never waits behind people | |
 
-- That is 30 connections for one process, opened when they are needed, and 30 of its 40 worker threads. The other 10 are for what uses no database, `/health` among it. Refreshing a Hevy token takes one connection more, outside the pool, for each account that does it: 40 at the very most. Postgres allows 100 by default, for every process together.
+- That is 30 connections for one process, opened when they are needed, and 30 of its 40 worker threads. The other 10 are for what uses no database, `/health` among it. Refreshing a Hevy token takes one connection more, outside the pool, and so does each request that changes something in Hevy, for the lock that is held while Hevy answers. A route does one of the two at a time: 40 at the very most. Measured with every lane full: 10 requests at Hevy at once, 35 connections at most, 24 of the pool's 30. Postgres allows 100 by default, for every process together.
 - **Waiting** for a place is in order of arrival and ends after 4 seconds with 429 `rate_limited` and `Retry-After`. It ends at once when the client hangs up, and the request is then never carried out. A request that is inside is finished.
 - **An account counts as one** whatever number of sessions it uses. The server learns whose token it is from the first request that shows it, and forgets it when a request with it is refused. A token it does not know, whether new, made up or ended, counts by the address it comes from, so a flood of them is one client. Requests that already wait move to the right line when that changes. All requests without a token count as one client.
 - A request that waits for its account's lock keeps its place, and that has no time limit. The bound per account is what leaves the other places free.
 - All of this is per process. A second one doubles the places, the connections and what one account can hold.
+
+### Deleting an account
+
+`remove_account` in `server/domain/accounts/removing.py` is the one way, for `delete_account` and for the daily clean-up, which deletes the accounts whose Hevy access was lost 30 days ago. It is one transaction, so all or nothing. Nothing is deleted in Hevy: it has no operation for it, and the routines and the folder are the user's to keep. Hevy's tokens are deleted here and not revoked there, because Hevy documents no way to.
+
+1. **Wait for the write that is on its way to Hevy,** and let no other begin: an advisory lock, `hevy writes <account>`. `WriteGate` holds it, shared, around each single request and the check before it; the removal takes it alone. A request to Hevy ends after 20 seconds, so that is the longest wait, and a writer whose process dies lets go at once. Only one whose machine is gone without closing its connection keeps the lock longer: until the database ends the idle connection, 2 minutes after its last query (`ABANDONED_AFTER`). The deletion and its request wait that long then. A write that comes now is not sent. The holds of routines (`writing_since`) are not asked: one can be left by a dead process for 15 minutes.
+2. **Delete the user's unfinished sign-ins.** They are found by the Hevy user ID. One that is being finished at this moment is waited for, and its session goes with the account.
+3. **Lock the account,** by its ID. When it is gone, somebody else deleted it, and the user may already have a new one, which is left alone.
+4. **Delete the recorded deliveries,** by the Hevy user ID, and then the account. Every other table references it with `ON DELETE CASCADE`.
+
+What else is going on either ends before step 3 or finds nothing:
+
+| What runs | What becomes of it |
+| --- | --- |
+| an accept, by a person or in automatic mode, an undo, or the worker that finishes changes | its next step locks the account and ends with `AccountGone`: 401 for a request, nothing for the worker |
+| a request to Hevy that has been sent | is waited for. One whose answer never came can still be carried out by Hevy later |
+| the worker that judges workouts | makes no record, because it locks the account first; what it has read is dropped |
+| a delivery that is being recorded | holds the account (`FOR KEY SHARE`), so it is recorded first and deleted then. A later one finds no account and is not recorded |
+| a token refresh | stores nothing: it only writes over the tokens it has read |
+| a sign-in that is finished later | makes a new, empty account, like any first one |
+| the clean-up | each of its steps is a transaction of its own, or it and a removal could wait for each other |
+| a second deletion | 401 |
+
+A request with a session of the account that begins later is 401. The log has the account's ID and that it was deleted. `test_nothing_of_the_account_is_left_in_any_table_and_every_other_row_is` lists the tables from the database itself, wants a row of the account in each, and compares every row that is left. So a new table fails it until the account of the test has a row in it, and then until that row is deleted with the account.
 
 ### Tables of a program
 
@@ -149,6 +173,8 @@ Every table hangs off `accounts` through foreign keys that cascade, so deleting 
   | found no routine (`held_before` is null) | the engine's plan for the program before the change; the routine stays |
 
 - **What Ninety last wrote** is two facts after an undo. `program_routines.written_plan` is the plan from before the change: the numbers the routine stands for, which `routines_before` and the `before` of an effect show. `written_routine` is the content the undo wrote, the user's version of that plan. It is null whenever the plan itself was written. `differed` compares with the content when there is one, so an undo does not make the next change say that the user changed something. Whether Hevy holds a write already is asked of the content that is being sent.
+- **Whether Hevy held the plan from before the change** is what the write of the change before it says, the newest older one that planned the routine: `written` or not. No two plans are compared for it, because a release can word a plan differently, and then no record from before the release would equal any plan made after.
+- **Limits.** Where Hevy did not hold the plan from before the change, an edit of the user is not put back; it stays in `held_before` of the undone change. That is the case after a change that Hevy never confirmed, also when it had taken it. A downgrade of migration 0010 drops what undos wrote, and the next change then says `differed` for a routine that has the user's version.
 - **What follows, in the same transaction.** Pending proposals that touch a track of the undone change end as `stale`, and the workouts behind them are queued. The others are calculated again and go on. The workout behind the change is `undone`, and nothing but the user's `recalculate` judges it again. Where the undone change was a count by hand, it can be counted by hand again.
 - **When a new program is undone,** `programs.created_at` goes back to the acceptance of the program before.
 
@@ -221,7 +247,7 @@ With `automatic` on, Ninety accepts the proposal a workout leads to, through the
 - **Whether a routine is written over** (`replaces`, in `server/domain/changes/replacing.py`) is asked of `hevy_routines` while a proposal waits, and of `held_before` once its change has read Hevy. In between, and for a proposal that came to nothing, it is whether Ninety had written the routine.
 - **`recalculate` changes nothing until Hevy has answered.** With a workout it judges that one again. Without one it reads one page, the 10 newest workouts, and judges those that started after the program was created and were never judged: new to Ninety, still queued, `failed`, or held as `paused` or `no_program`. What the engine refuses stays in the queue for the worker.
 - **`dry_run` is the same handling in a transaction that is always rolled back,** on a record made for it, so it cannot differ from what would happen and stores nothing.
-- **A workout whose change was undone** is the one that is not judged by the program as it stands: see [Undoing a change](#undoing-a-change). `dry_run` does not know of that, and says `stale`.
+- **A workout whose change was undone** is the one that is not judged by the program as it stands: see [Undoing a change](#undoing-a-change). `dry_run` judges it the same way.
 - **`simulate_workout`** makes the sets from the plan, judges them and drops them.
 
 ## App (`app/`)
