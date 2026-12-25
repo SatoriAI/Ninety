@@ -216,3 +216,9 @@ Do zmiany kontraktu: 422 na `track`, gdy trening nie liczy się dla tego boju.
 - Zapis przyjętej zmiany przy wstrzymanym koncie: zostaje (kontrakt: `paused` wstrzymuje tylko ocenę treningów).
 - **Do zadania cofnięcia (wiążące):** cofnięcie zapisuje `held_before`, nigdy `replaced`; gdy null - plan z `routines_before`. Dodać fakt w wierszu: czy jakikolwiek zapis tej zmiany wyszedł bez odmowy. Dopóki Ninety wie, że nic nie zapisało (odmowa, pełne konto, brak tokenów, nieudany odczyt), `held_before` podąża za nowszym odczytem; po ciszy zostaje pierwszy. Cofnięcie to zmiana jak każda (bramka, blokada, 24 h, worker); worker nie pisze planu cofniętej zmiany po przejęciu rutyny; rutyna `failed` może już być w Hevy - czytać przed decyzją.
 - Do workera (drobne, w zadaniu cofnięcia albo porządkowym): rutyna `failed`, której ponowienie zginęło po przyjęciu przez Hevy, zostaje `failed` z blokadą - próbować raz każdy wiersz z blokadą starszą niż 15 min; testy dla 20 na rundę, 4 kont naraz i „najdawniej próbowana rutyna konta”.
+
+### 25.12, decyzje do cofnięcia (zadanie 035), reguły 8.7 uzupełnione na `main` (810d659)
+
+- Cofnięcie otwiera na nowo boje, których rutynę zapisuje z powrotem (przy cofnięciu i przy zapisie). Wyjątek: trening, którego zmianę cofnięto, przy `recalculate` na żądanie użytkownika jest oceniany z `opened_at` sprzed cofniętej zmiany, dopóki bój stoi tam, gdzie stał przed nią (cykl, tydzień, TM). **Do zatwierdzenia przez Dawida razem z resztą 8.7.**
+- Dla rutyny, której przed zmianą nie było (`held_before` null), cofnięcie zapisuje plan silnika dla programu sprzed zmiany; rutyna zostaje (Ninety nie usuwa).
+- PR #42 (część 1: kształt rutyny, `may_have_written`, migracja 0009; head dae6f92, CI zielone): krytyczne review po zwolnieniu miejsca. Staging: czy Hevy dopisuje pola zestawu pominięte w żądaniu (wtedy każda rutyna wyglądałaby na zmienioną); zaokrąglanie ułamkowych powtórzeń/metrów/sekund.
