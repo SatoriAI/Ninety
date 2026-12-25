@@ -247,6 +247,8 @@ export const en = {
   'track.deadlift': 'Deadlift',
   'track.overhead_press': 'Overhead press',
   'track.squat': 'Squat',
+  'twoSteps.ready': 'Ready to press.',
+  'twoSteps.wait': 'Ready in a moment.',
   'verdict.held': '{lift} stays where it is: {reason}',
   'verdict.moved': '{lift}: week {outcome}',
   'verdict.skipped': '{lift}: this week is skipped, without a workout',

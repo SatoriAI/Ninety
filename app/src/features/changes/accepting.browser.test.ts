@@ -671,7 +671,8 @@ test('an effect that changed since it was read is shown, and nothing is sent', a
   expect(sent).toEqual([]);
   // Read, it can be accepted.
   await button(page, 'accept.accept').tap();
-  await expect(page.getByText(t('accept.changed'))).toHaveCount(0);
+  // The notice stays, so that nothing moves under the hand.
+  await expect(page.getByText(t('accept.changed'))).toBeVisible();
   await page.unroute(`/api/v1/proposals/${proposal.id}`);
   await page.route(`/api/v1/proposals/${proposal.id}`, async (route) => {
     const now = await askAsAccount(page, 'GET', `/proposals/${proposal.id}`);

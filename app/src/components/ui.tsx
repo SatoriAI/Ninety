@@ -81,16 +81,20 @@ type ButtonProps = {
   children: string;
   disabled?: boolean;
   onPress: (event: GestureResponderEvent) => void;
-  onPressIn?: () => void;
+  onPressIn?: (event: GestureResponderEvent) => void;
+  /** The element that says more about it. */
+  describedBy?: string;
 };
 
-export function Button({ children, disabled = false, onPress, onPressIn }: ButtonProps) {
+export function Button(props: ButtonProps) {
+  const { children, disabled = false, onPress, onPressIn, describedBy } = props;
   return (
     <Pressable
       role="button"
       disabled={disabled}
       onPress={onPress}
       onPressIn={onPressIn}
+      aria-describedby={describedBy}
       style={[styles.button, disabled && styles.buttonDisabled]}
     >
       <Text style={[styles.body, styles.buttonText]}>{children}</Text>

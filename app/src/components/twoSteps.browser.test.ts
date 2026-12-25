@@ -13,6 +13,8 @@ const button = (page: Page, name: string) => page.getByRole('button', { name, ex
 const ACTIONS = [
   {
     what: 'accepting',
+    label: t('accept.firstStep'),
+    question: t('accept.secondStep'),
     first: t('accept.accept'),
     keep: t('accept.notNow'),
     confirm: t('accept.confirm'),
@@ -22,6 +24,8 @@ const ACTIONS = [
   },
   {
     what: 'rejecting',
+    label: t('accept.firstStep'),
+    question: t('proposal.rejectStep'),
     first: t('proposal.reject'),
     keep: t('proposal.keep'),
     confirm: t('proposal.rejectConfirm'),
@@ -31,6 +35,8 @@ const ACTIONS = [
   },
   {
     what: 'signing out everywhere',
+    label: t('home.signOutEverywhere'),
+    question: t('home.signOutEverywhereStep'),
     first: t('home.signOutEverywhere'),
     keep: t('home.staySignedIn'),
     confirm: t('home.signOutEverywhereConfirm'),
@@ -45,7 +51,7 @@ async function openProposal(page: Page) {
   await page.goto(`/proposals/${id}`);
 }
 
-for (const { what, first, keep, confirm, sends, open, done } of ACTIONS) {
+for (const { what, label, question, first, keep, confirm, sends, open, done } of ACTIONS) {
   const start = async (page: Page, user: string) => {
     const sent: string[] = [];
     page.on('request', (request) => {
@@ -82,6 +88,7 @@ for (const { what, first, keep, confirm, sends, open, done } of ACTIONS) {
   }) => {
     const sent = await start(page, 'is clicked');
     await button(page, first).tap();
+    await expect(button(page, confirm)).toBeEnabled();
     const click = (detail: number) => button(page, confirm).dispatchEvent('click', { detail });
     await click(1);
     await page.waitForTimeout(300);
@@ -97,8 +104,9 @@ for (const { what, first, keep, confirm, sends, open, done } of ACTIONS) {
     const sent = await start(page, 'is typed');
     let isHeldBack = true;
     await page.route(sends, (route) => (isHeldBack ? route.abort() : route.continue()));
-    const steps = page.getByRole('group').filter({ has: page.getByRole('button') });
-    const group = steps.filter({ has: button(page, first).or(button(page, confirm)) }).last();
+    const group = page
+      .getByRole('group', { name: question })
+      .or(page.getByRole('group', { name: label, exact: true }));
     await button(page, first).focus();
     for (let repeated = 0; repeated < 5; repeated += 1) await page.keyboard.down('Enter');
     await page.keyboard.up('Enter');

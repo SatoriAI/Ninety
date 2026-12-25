@@ -12,6 +12,7 @@ import { AcceptFailure } from '@/features/proposals/AcceptFailure';
 import { LostAnswerError, useAccept } from '@/features/proposals/useAccept';
 import { ContinueWithHevy } from '@/features/sign-in/ContinueWithHevy';
 import { LOCALE, t } from '@/i18n/t';
+import { focusInPlace } from '@/lib/focusInPlace';
 import { formatMoment } from '@/lib/formatDate';
 import { gate } from '@/lib/gate';
 
@@ -54,7 +55,7 @@ export function ChangeWrites({ id }: { id: string }) {
           <Button
             disabled={query.fetchStatus === 'fetching'}
             onPress={() => {
-              section.current?.focus();
+              focusInPlace(section.current);
               void query.refetch();
             }}
           >
@@ -67,7 +68,7 @@ export function ChangeWrites({ id }: { id: string }) {
           change={view.data}
           program={program}
           readAt={query.dataUpdatedAt}
-          onTry={() => section.current?.focus()}
+          onTry={() => focusInPlace(section.current)}
         />
       )}
     </View>

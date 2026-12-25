@@ -21,10 +21,13 @@ export function Decision({ proposal }: { proposal: components['schemas']['Propos
   // What the person has read. It is calculated again when another proposal is accepted.
   const [seen, setSeen] = useState(effect);
   const isNew = !isSameEffect(seen, effect);
+  // Once said, it stays until the decision: taking it away would move the buttons below it.
+  const [wasNew, setWasNew] = useState(false);
   const busy = accepting || reject.isPending;
   const writes = effect.routines.length > 0;
 
   function arm(decision: 'accept' | 'reject' | null) {
+    setWasNew(wasNew || isNew);
     setSeen(effect);
     setArmed(decision);
   }
@@ -34,7 +37,7 @@ export function Decision({ proposal }: { proposal: components['schemas']['Propos
       <BulletList items={describeWrites(effect)} />
       {replacesRoutines(effect) && <Body>{t('proposal.replaces')}</Body>}
       {isFirstChange(proposal) && <Body>{t('accept.first')}</Body>}
-      {isNew && <Callout>{t('accept.changed')}</Callout>}
+      {(isNew || wasNew) && <Callout>{t('accept.changed')}</Callout>}
       <TwoSteps
         label={t('accept.firstStep')}
         actions={[
