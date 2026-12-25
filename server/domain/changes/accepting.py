@@ -42,6 +42,7 @@ class NotAccepted(Enum):
     STALE = "stale"
     HEVY_NOT_CONNECTED = "hevy_not_connected"
     HEVY_UNAVAILABLE = "hevy_unavailable"
+    WORKOUTS_UNJUDGED = "workouts_unjudged"
 
 
 def accept(

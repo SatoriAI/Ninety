@@ -85,7 +85,7 @@ def described_effect(proposal: Proposal | Change, replaced: Collection[str]) -> 
     )
 
 
-def not_written(code: str) -> CodedError:
+def not_written(reason: str) -> CodedError:
     """Why an operation that writes to Hevy did nothing, for the reasons that both of them have."""
     status, sentence = {
         "mcp_writes_off": (403, "Writes by an assistant are switched off in the settings."),
@@ -95,7 +95,14 @@ def not_written(code: str) -> CodedError:
         ),
         "hevy_not_connected": (403, "Hevy no longer lets Ninety in. Sign in again."),
         "hevy_unavailable": (503, "Hevy cannot be reached. Nothing was changed. Try again later."),
-    }[code]
+        "workouts_unjudged": (
+            503,
+            "Not every workout that waits could be judged. The program and the routines were not"
+            " changed. Try again later.",
+        ),
+    }[reason]
+    # For a client both are one case: nothing was written, and the same request can be sent again.
+    code = "hevy_unavailable" if reason == "workouts_unjudged" else reason
     return CodedError(status, sentence, code)
 
 
@@ -206,9 +213,9 @@ def accept_proposal(
     Hevy, that is, until a change the user accepted has taken the copy of the routines the user
     had. And it never accepts where `first_change` is true, also not to send it again.
 
-    A 503 can have judged workouts that waited, and they keep their verdicts. The program is
-    unchanged, and so is the proposal, unless it is an assistant's and one of those workouts
-    displaced it.
+    A 503 has changed neither the program nor a routine. It can have judged workouts that
+    waited, and they keep their verdicts. The proposal is unchanged too, unless it is an
+    assistant's and one of those workouts displaced it.
 
     Hevy: writes routines, only ones Ninety created. Creates the folder and the routines
     when the program is new, and again when one it owns is gone.

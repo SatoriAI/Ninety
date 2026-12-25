@@ -4,8 +4,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field
-from pydantic.config import JsonDict
+from pydantic import BaseModel, Field
 
 from server.api.schemas.programs import Outcome, Preferences, RoutinePlan, TrackPosition
 
@@ -40,25 +39,11 @@ class Held(StrEnum):
     MISSED_REPS = "missed_reps"
 
 
-def optional(name: str) -> ConfigDict:
-    """The contract does not require it yet: the client's own fixtures, typed by the contract, do
-    not have it. A model without it is refused here all the same."""
-
-    def leave_out(schema: JsonDict) -> None:
-        required = schema["required"]
-        assert isinstance(required, list)
-        required.remove(name)
-
-    return ConfigDict(json_schema_extra=leave_out)
-
-
 class Verdict(BaseModel):
     """What happened to one track: exactly one of `outcome` (it moved) and `held` is set."""
 
-    model_config = optional("name")
-
     track: str
-    name: Annotated[str, Field(description="The lift's display name. Always sent.")]
+    name: Annotated[str, Field(description="The lift's display name.")]
     outcome: Outcome | None
     held: Held | None
     explanation: Annotated[
@@ -95,8 +80,6 @@ class RoutineChange(BaseModel):
     as they were just before the write; its own notes, rest times and supersets may be lost
     for good, as `RoutineWrite` says."""
 
-    model_config = optional("replaces")
-
     session: str
     name: str
     before: Annotated[RoutinePlan | None, Field(description="`null` when the routine is created.")]
@@ -108,8 +91,7 @@ class RoutineChange(BaseModel):
             "the user changed in it there; false when it creates one. While a "
             "proposal waits it says what Ninety knows, and not what Hevy holds at "
             "that moment: a routine that the user deleted in Hevy is found out by the"
-            " write, which creates it again. In a change it is what the write found. "
-            "Always sent."
+            " write, which creates it again. In a change it is what the write found."
         ),
     ]
 

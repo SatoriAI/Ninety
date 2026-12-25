@@ -2,6 +2,14 @@
 
 One dated entry per decision: the decision, why, and what was rejected. Newest first.
 
+## 2026-12-25: The contract requires what is always sent, and a 503 says what it left alone
+
+- **`Verdict.name` and `RoutineChange.replaces` are in `required`.** They were always sent, and the app's fixtures carry them now.
+- **`accept_proposal` and `undo_last_change` have two sentences for 503 `hevy_unavailable`.** When Hevy could not be read at all, nothing was changed, and the sentence says that. When a workout that waited could not be judged, others can have been, so the sentence says that the program and the routines were not changed. The code is the same, because the client does the same: send it again.
+- **The two operations that sign in have the body limit of the others,** 8 KiB, and answer 413 `content_too_large`.
+
+Tasks affected: none has to change. A client can rely on the two fields.
+
 ## 2026-12-25: Ninety is the authorization server for its assistants
 
 Four operations and their schemas are added to `server/openapi.yaml`: `look_up_assistant_request`, `decide_assistant_request`, `list_assistants`, `delete_assistant`. Nothing that exists is changed. They are listed in `server/not_implemented_yet.txt` until the storage arrives.
