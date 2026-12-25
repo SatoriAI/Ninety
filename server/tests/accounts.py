@@ -3,10 +3,11 @@
 import time
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import Engine, text
+from sqlalchemy import Engine, delete, select, text
 from sqlalchemy.orm import Session
 
 from server.domain.accounts.models import Account, AccountSession, SessionKind
+from server.domain.accounts.removing import remove_account
 from server.domain.accounts.secret_values import digest
 from server.domain.changes.accepting import apply
 from server.domain.changes.listing import changes_of
@@ -20,6 +21,16 @@ def add_account(session: Session, user: str = "user-1") -> int:
     session.add(account)
     session.flush()
     return account.id
+
+
+def remove_user(session: Session, user: str) -> None:
+    remove_account(session, session.scalars(select(Account.id).filter_by(hevy_user_id=user)).one())
+
+
+def remove_while_it_writes(session: Session, user: str) -> None:
+    """In the middle of a write to Hevy, for which `remove_account` waits. This is what is left when
+    the lock was lost with its connection, and a test can do it in the thread that writes."""
+    session.execute(delete(Account).filter_by(hevy_user_id=user))
 
 
 def add_token(session: Session, account_id: int, kind: SessionKind = "user") -> str:

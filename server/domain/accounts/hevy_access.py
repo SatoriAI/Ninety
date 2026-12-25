@@ -2,7 +2,7 @@
 
 import logging
 from collections.abc import Iterator
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from time import monotonic, sleep
@@ -12,6 +12,7 @@ from sqlalchemy import Connection, Engine, select, text, update
 from sqlalchemy.exc import OperationalError, SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
+from server.domain.accounts.advisory_locks import Taken, try_advisory_lock
 from server.domain.accounts.models import Account, HevyConnection
 from server.domain.accounts.sealing import SealedTokens, TokenSealer
 from server.hevy.errors import HevyAccessRefused, HevyError, HevyUnavailable
@@ -30,11 +31,6 @@ PATIENCE = timedelta(seconds=30)
 LOOK_AGAIN_AFTER_SECONDS = 0.2
 # Before each new attempt to store what Hevy gave.
 STORE_AGAIN_AFTER_SECONDS = (0.2, 1, 3)
-# How long a refresh can keep the others out when its machine is gone and nobody closed its
-# connection. Longer than any refresh takes.
-ABANDONED_AFTER = timedelta(minutes=2)
-TRY_LOCK = text("SELECT pg_try_advisory_lock(hashtextextended(:name, 0))")
-UNLOCK = text("SELECT pg_advisory_unlock(hashtextextended(:name, 0))")
 # The connection that asks takes no other advisory lock.
 STILL_LOCKED = text(
     "SELECT EXISTS (SELECT FROM pg_locks"
@@ -132,45 +128,19 @@ def refreshing_alone(sessions: sessionmaker[Session], account_id: int) -> Iterat
     Whoever waits holds no connection: while Hevy is asked for an account, that takes one connection
     outside the pool, however many callers want its token."""
     engine: Engine = sessions.kw["bind"]
-    key = {"name": f"hevy refresh {account_id}"}
     until = monotonic() + PATIENCE.total_seconds()
     had_to_wait = False
-    while (lock := try_lock(engine, key)) is None:
+    while True:
+        try:
+            with try_advisory_lock(engine, f"hevy refresh {account_id}") as lock:
+                yield Turn(had_to_wait, lock)
+                return
+        except Taken:
+            pass  # Slept on below, outside this handler.
         if monotonic() >= until:
             raise HevyUnavailable("Another refresh of these tokens is still waiting")
         had_to_wait = True
         sleep(LOOK_AGAIN_AFTER_SECONDS)
-    with lock:
-        lock.execute(
-            text("SELECT set_config('idle_session_timeout', :milliseconds, false)"),
-            {"milliseconds": str(ABANDONED_AFTER // timedelta(milliseconds=1))},
-        )
-        try:
-            yield Turn(had_to_wait, lock)
-        finally:
-            # Closing would do, but only a moment later, and the next caller would seem to have
-            # waited. The connection can be gone already, and the lock with it.
-            if not lock.invalidated:
-                with suppress(OperationalError):
-                    lock.execute(UNLOCK, key)
-
-
-def try_lock(engine: Engine, key: dict[str, str]) -> Connection | None:
-    """Return the connection that holds the lock, or None when another one does."""
-    connection = engine.connect()
-    locked = False
-    try:
-        # Outside a transaction, because inside one `idle_session_timeout` does not count.
-        connection.execution_options(isolation_level="AUTOCOMMIT")
-        locked = connection.scalar(TRY_LOCK, key) is True
-        if locked:
-            # Its place in the pool is given back: a slow Hevy must not use up the connections that
-            # every other request needs. Closing it then ends the connection.
-            connection.detach()
-    finally:
-        if not locked:
-            connection.close()
-    return connection if locked else None
 
 
 def read_tokens(

@@ -18,7 +18,6 @@ from sqlalchemy import func, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
-from server.domain.accounts.removing import remove_account
 from server.domain.hevy_routines.connected import HevyAccount
 from server.domain.hevy_routines.copying import (
     copy_once,
@@ -51,6 +50,7 @@ from server.hevy.errors import HevyError, HevyUnavailable
 from server.hevy.lifts import TITLES
 from server.hevy.writing import as_json
 from server.hevy.writing_stub import HevyWritesStub
+from server.tests.accounts import remove_user, remove_while_it_writes
 from server.tests.test_hevy_access import REFUSED, SEALER, ScriptedHevy, attach
 from server.worker import clean_up
 
@@ -734,7 +734,7 @@ def test_an_account_removed_during_a_write_leaves_nothing_stored(
     def remove(call: str) -> None:
         if call == "create":
             with sessions.begin() as session:
-                remove_account(session, "user-1")
+                remove_while_it_writes(session, "user-1")
 
     writes.meanwhile = remove
     assert write(gate) == RoutineResult("failed", "hevy_not_connected")
@@ -751,7 +751,7 @@ def test_an_account_removed_while_hevy_is_read_is_told_like_one_without_access(
 
     def remove_and_answer(access: SecretStr) -> object:
         with gate.account.sessions.begin() as session:
-            remove_account(session, "user-1")
+            remove_user(session, "user-1")
         return answer(access)
 
     monkeypatch.setattr(hevy, read, remove_and_answer)

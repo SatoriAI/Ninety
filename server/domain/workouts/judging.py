@@ -38,11 +38,14 @@ def judge_workout(
     now: datetime,
     *,
     asked_by_user: bool = False,
+    stands_for: int | None = None,
 ) -> int | None:
     lock_account(session, record.account_id)
     routines, lifts = routines_of(session, record.account_id), lifts_of(session, record.account_id)
     result = as_result(read, routines, lifts)
-    return judge_result(session, record, result, now, asked_by_user=asked_by_user)
+    return judge_result(
+        session, record, result, now, asked_by_user=asked_by_user, stands_for=stands_for
+    )
 
 
 def judge_result(
@@ -52,9 +55,11 @@ def judge_result(
     now: datetime,
     *,
     asked_by_user: bool = False,
+    stands_for: int | None = None,
 ) -> int | None:
     """Hold the workout, or propose what it moves. Only a `queued` one is judged, so that whatever
-    was decided about a workout stands, however often it arrives.
+    was decided about a workout stands, however often it arrives. In a dry run `record` is made up,
+    and `stands_for` the one there is of the same workout.
 
     The account stays locked until the transaction ends: two workouts are judged one after the
     other, and against the program as it is then.
@@ -88,7 +93,7 @@ def judge_result(
     if tracks & holders(session, account_id).keys():
         settle(record, "held", "awaiting_decision")
         return None
-    state = state_to_judge_by(session, record, current.state, tracks)
+    state = state_to_judge_by(session, account_id, stands_for or record.id, current.state, tracks)
     advanced = advance(current.definition, state, current.prefs, result)
     verdicts = cast(Any, to_json(advanced))["verdicts"]
     if advanced.reason is not None:
@@ -102,16 +107,21 @@ def judge_result(
 
 
 def state_to_judge_by(
-    session: Session, record: Workout, state: ProgramState, tracks: Collection[TrackSlug]
+    session: Session,
+    account_id: int,
+    workout_id: int,
+    state: ProgramState,
+    tracks: Collection[TrackSlug],
 ) -> ProgramState:
     """The program as it stands, but for a workout whose change was undone. Nobody but the user asks
     for that one, and the undo opened its lift after it. So it is judged by when the lift was opened
     before the change, as long as the lift stands where it stood then (section 8.7 of the rules).
 
-    Whatever change names a workout that is judged was undone, or the workout would be `counted`.
+    A workout that is judged was undone if a change names it, or it would be `counted`. A dry run
+    can ask about one that is: the lift it counted for stands elsewhere since.
     One that was counted and undone more than once has the first of those times: the later ones
     are of undoing it."""
-    undone = undone_changes(session, record.account_id, [record.id]).get(record.id, NEVER_UNDONE)
+    undone = undone_changes(session, account_id, [workout_id]).get(workout_id, NEVER_UNDONE)
     return undone.opened_in(state, tracks)
 
 
@@ -149,7 +159,7 @@ def undone_changes(
         # An undo has no proposal, so this leaves it out.
         .join(ProposalTrack, ProposalTrack.proposal_id == Change.proposal_id)
         .where(
-            # For the index: the workouts are of the account anyway.
+            # For the index, and nothing can show it: the workouts are of the account anyway.
             Change.account_id == account_id,
             Change.workout_id.in_(workout_ids),
         )

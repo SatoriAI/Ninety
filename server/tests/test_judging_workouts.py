@@ -34,7 +34,6 @@ from sqlalchemy.orm import Session, sessionmaker
 from server.config.settings import REPOSITORY_ROOT
 from server.domain.accounts.locking import lock_account
 from server.domain.accounts.models import SessionKind
-from server.domain.accounts.removing import remove_account
 from server.domain.base import Base
 from server.domain.hevy_routines.connected import HevyAccount
 from server.domain.hevy_routines.models import HevyExercise, HevyRoutine
@@ -55,7 +54,7 @@ from server.domain.workouts.judging import judge_workout
 from server.domain.workouts.models import Workout
 from server.domain.workouts.queueing import queue_deliveries
 from server.hevy.api_stub import HevyApiStub
-from server.tests.accounts import NOW, wait_for_a_blocked_query
+from server.tests.accounts import NOW, remove_user, wait_for_a_blocked_query
 from server.tests.conftest import ALEMBIC_INI, empty_database
 from server.tests.workouts import (
     KG,
@@ -615,7 +614,7 @@ def test_an_account_removed_while_its_proposals_are_ended_stops_nothing(
     deliver(account, hevy_workout("w", day(1), AS_PLANNED))
 
     def remove_first(session: Session, account_id: int) -> None:
-        remove_account(session, "user-1")
+        remove_user(session, "user-1")
         lock_account(session, account_id)
 
     monkeypatch.setattr(proposing, "lock_account", remove_first)
@@ -842,7 +841,7 @@ def test_removing_an_account_removes_its_workouts_and_nobody_elses(account: Hevy
     announce(account.sessions, "w", "user-2")
     drain_for(other, day(2))
     with account.sessions.begin() as session:
-        remove_account(session, "user-1")
+        remove_user(session, "user-1")
     with account.sessions() as session:
         assert session.scalars(select(Workout.account_id)).all() == [other.account_id]
 

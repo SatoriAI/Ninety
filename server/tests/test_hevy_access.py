@@ -13,10 +13,9 @@ from sqlalchemy.exc import TimeoutError as PoolTimeout
 from sqlalchemy.orm import Session, sessionmaker
 
 from server.config.settings import Settings
-from server.domain.accounts import hevy_access
+from server.domain.accounts import advisory_locks, hevy_access
 from server.domain.accounts.hevy_access import NotConnected, refreshing_alone, usable_access_token
 from server.domain.accounts.models import Account, AccountSession, HevyConnection, SignIn
-from server.domain.accounts.removing import remove_account
 from server.domain.accounts.sealing import (
     DamagedTokens,
     SealedTokens,
@@ -28,6 +27,7 @@ from server.domain.database import session_factory
 from server.hevy.errors import HevyAccessRefused, HevyError, HevyUnavailable
 from server.hevy.oauth import HevyTokens, RefreshedTokens
 from server.hevy.oauth_stub import HevyOAuthStub
+from server.tests.accounts import remove_user
 
 NOW = datetime.now(UTC)
 MINUTE = timedelta(minutes=1)
@@ -353,7 +353,7 @@ def test_a_caller_that_lost_the_lock_leaves_the_tokens_of_the_next_one(
     monkeypatch: pytest.MonkeyPatch,
     failure: Exception | None,
 ) -> None:
-    monkeypatch.setattr(hevy_access, "ABANDONED_AFTER", timedelta(milliseconds=50))
+    monkeypatch.setattr(advisory_locks, "ABANDONED_AFTER", timedelta(milliseconds=50))
     second = ScriptedHevy()
 
     def outlast_the_lock() -> None:
@@ -374,7 +374,7 @@ def test_a_refusal_counts_only_while_the_lock_is_held(
     sessions: sessionmaker[Session], account_id: int, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The next caller may be waiting for Hevy with the same token, and have stored nothing yet."""
-    monkeypatch.setattr(hevy_access, "ABANDONED_AFTER", timedelta(milliseconds=50))
+    monkeypatch.setattr(advisory_locks, "ABANDONED_AFTER", timedelta(milliseconds=50))
     before = row(sessions)
     hevy = ScriptedHevy(REFUSED, lambda: wait_until(sessions, HELD_LOCKS, 0))
     with pytest.raises(HevyUnavailable, match="lock was lost"):
@@ -477,7 +477,7 @@ def test_nothing_is_stored_for_an_account_removed_during_a_refresh(
 ) -> None:
     def remove() -> None:
         with sessions.begin() as session:
-            remove_account(session, "user-1")
+            remove_user(session, "user-1")
 
     with pytest.raises(NotConnected):
         access(sessions, ScriptedHevy(failure, remove), account_id)
