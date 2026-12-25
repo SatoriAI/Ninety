@@ -1,6 +1,7 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 
 import { t } from '@/i18n/t';
+import { test } from '../../browser-tests/test';
 
 test('a screen longer than the phone scrolls to its end', async ({ page }) => {
   await page.goto('/privacy');
