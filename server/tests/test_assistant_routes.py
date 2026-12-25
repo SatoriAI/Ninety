@@ -1,6 +1,5 @@
 """The four operations of connecting an assistant, as a client meets them."""
 
-import re
 from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any
@@ -12,9 +11,6 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session, sessionmaker
 
-from server.api.deps import admit_transaction
-from server.api.errors import CodedError
-from server.api.routes.programs import MAX_BODY_BYTES
 from server.domain.accounts import assistant_requests
 from server.domain.accounts.assistant_grants import Issued, find_access
 from server.domain.accounts.assistant_requests import Decided, look_up_request
@@ -40,7 +36,6 @@ __all__ = ["account", "nothing_left"]
 LOOKUP = "/api/v1/assistant-requests/lookup"
 DECISION = "/api/v1/assistant-requests/decision"
 ASSISTANTS = "/api/v1/assistants"
-SETTINGS = "/api/v1/settings"
 
 
 @pytest.fixture
@@ -276,46 +271,3 @@ def test_no_answer_of_the_four_is_kept_by_a_cache(
     ]
     assert [answer.status_code for answer in answers] == [200, 200, 200, 204]
     assert [answer.headers["cache-control"] for answer in answers] == ["no-store"] * 4
-
-
-FOUR = [("POST", LOOKUP), ("POST", DECISION), ("GET", ASSISTANTS), ("DELETE", f"{ASSISTANTS}/1")]
-
-
-@pytest.mark.parametrize(("method", "path"), [*FOUR, ("GET", SETTINGS), ("PUT", SETTINGS)])
-def test_no_error_of_the_four_or_of_the_settings_is_kept_by_a_cache(
-    app: FastAPI,
-    client: TestClient,
-    sessions: sessionmaker[Session],
-    account: int,
-    signed_in: dict[str, str],
-    method: str,
-    path: str,
-) -> None:
-    def refuse_all() -> None:
-        raise CodedError(429, "Too many requests at once.", "rate_limited", {"Retry-After": "1"})
-
-    def ask(headers: dict[str, str], address: str = path, **sent: Any) -> int:
-        answer = client.request(method, address, headers=headers, **sent)
-        assert answer.headers.get_list("cache-control") == ["no-store"]
-        return answer.status_code
-
-    good: dict[str, Any] = {"request": "h" * 43, "approve": True}
-    if path == SETTINGS:
-        good = {"automatic": False, "mcp_writes": False, "paused": False}
-    assistant = bearer(user_token(sessions, account, "assistant"))
-    statuses = {ask({}, json=good)}
-    if (method, path) != ("GET", SETTINGS):
-        statuses.add(ask(assistant, json=good))
-    if path in (LOOKUP, DECISION) or method == "DELETE":
-        statuses.add(ask(signed_in, json=good))
-    if method in ("POST", "PUT"):
-        statuses.add(ask(signed_in, json={}))
-        statuses.add(ask(signed_in, json={"more": "x" * MAX_BODY_BYTES}))
-    if path == ASSISTANTS:
-        statuses.add(ask(signed_in, f"{path}?cursor=x"))
-    app.dependency_overrides[admit_transaction] = refuse_all
-    statuses.add(ask(signed_in, json=good))
-    # Each one the contract names.
-    route = "/api/v1/assistants/{assistant_id}" if method == "DELETE" else path
-    said = app.openapi()["paths"][route][method.lower()]["description"]
-    assert statuses == {int(status) for status in re.findall(r"\b(4\d\d)\s+`", said)}

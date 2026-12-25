@@ -1,32 +1,11 @@
 from dataclasses import asdict
 
-from fastapi import APIRouter, Response
-from starlette.datastructures import MutableHeaders
-from starlette.types import Message, Receive, Scope, Send
+from fastapi import APIRouter
 
 from server.api.deps import CurrentSession, SessionDep, UserSession
-from server.api.routes.programs import BoundedRoute
+from server.api.routes.programs import UnstoredRoute
 from server.api.schemas.settings import Settings
 from server.domain.settings.switches import Switches, read_switches, replace_switches
-
-
-def forbid_storing(response: Response) -> None:
-    """What belongs to an account stays out of every cache."""
-    response.headers["Cache-Control"] = "no-store"
-
-
-class UnstoredRoute(BoundedRoute):
-    """`forbid_storing` for the errors too: an exception replaces the response that a dependency
-    has written to. An error of ours is answered outside every route and is not reached."""
-
-    async def handle(self, scope: Scope, receive: Receive, send: Send) -> None:
-        async def send_unstored(message: Message) -> None:
-            if message["type"] == "http.response.start":
-                MutableHeaders(scope=message)["Cache-Control"] = "no-store"
-            await send(message)
-
-        await super().handle(scope, receive, send_unstored)
-
 
 router = APIRouter(tags=["settings"], route_class=UnstoredRoute)
 

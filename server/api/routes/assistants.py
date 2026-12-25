@@ -4,9 +4,8 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Query
 
 from server.api.deps import AccountRowsDep, SessionDep, SettingsDep, UserSession
-from server.api.routes.programs import refuse
+from server.api.routes.programs import UnstoredRoute, refuse
 from server.api.routes.proposals import read_id
-from server.api.routes.settings import UnstoredRoute
 from server.api.schemas import assistants as schemas
 from server.domain.accounts import assistant_requests as requests
 from server.domain.accounts.assistant_addresses import host_of, is_loopback

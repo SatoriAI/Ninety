@@ -9,7 +9,8 @@ from ninety_engine import prefs as engine_prefs
 from ninety_engine import weights
 from ninety_engine.codec import from_json, to_json
 from ninety_engine.program import ProgramDefinition
-from starlette.types import Message
+from starlette.datastructures import MutableHeaders
+from starlette.types import Message, Receive, Scope, Send
 
 from server.api.rate_limit import RateLimit
 from server.api.schemas import programs as schemas
@@ -63,6 +64,20 @@ class BoundedRoute(APIRoute):
                 raise RequestValidationError(problems) from error
 
         return handle_within_bounds
+
+
+class UnstoredRoute(BoundedRoute):
+    """For what belongs to an account, which stays out of every cache: a `BoundedRoute` whose every
+    answer says so, a refusal like a success. A dependency could not, because an exception replaces
+    the response it has written to. An error of ours is answered outside every route, without it."""
+
+    async def handle(self, scope: Scope, receive: Receive, send: Send) -> None:
+        async def send_unstored(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                MutableHeaders(scope=message)["Cache-Control"] = "no-store"
+            await send(message)
+
+        await super().handle(scope, receive, send_unstored)
 
 
 router = APIRouter(tags=["onboarding"], route_class=BoundedRoute)
