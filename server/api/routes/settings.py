@@ -1,21 +1,13 @@
 from dataclasses import asdict
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter
 
 from server.api.deps import CurrentSession, SessionDep, UserSession
-from server.api.routes.programs import BoundedRoute
+from server.api.routes.programs import UnstoredRoute
 from server.api.schemas.settings import Settings
 from server.domain.settings.switches import Switches, read_switches, replace_switches
 
-
-def forbid_storing(response: Response) -> None:
-    """What belongs to an account stays out of every cache."""
-    response.headers["Cache-Control"] = "no-store"
-
-
-router = APIRouter(
-    tags=["settings"], route_class=BoundedRoute, dependencies=[Depends(forbid_storing)]
-)
+router = APIRouter(tags=["settings"], route_class=UnstoredRoute)
 
 
 @router.get("/api/v1/settings")

@@ -16,7 +16,7 @@ from server.domain.accounts.assistant_grants import Issued, find_access
 from server.domain.accounts.assistant_requests import Decided, look_up_request
 from server.domain.accounts.locking import AccountGone
 from server.domain.accounts.models import AssistantGrant, AssistantRequest
-from server.domain.accounts.sessions import end_all_sessions
+from server.domain.accounts.sessions import SESSION_LIFETIME, end_all_sessions
 from server.tests.accounts import NOW, add_account
 from server.tests.test_assistants import (
     ASKED,
@@ -71,6 +71,32 @@ def test_a_program_on_the_users_device_is_announced(
     handle = stored(sessions, local, datetime.now(NOW.tzinfo))
     shown = client.post(LOOKUP, json={"request": handle}, headers=signed_in).json()
     assert (shown["redirect_host"], shown["loopback"]) == ("127.0.0.1", True)
+    # Who asks is told apart from where the answer goes.
+    assert shown["client_host"] == "assistant.test"
+
+
+@pytest.mark.parametrize("approve", ["true", "yes", "on", 1, 1.0, "false", 0, None, [True]])
+def test_only_a_json_boolean_decides(
+    client: TestClient, sessions: sessionmaker[Session], signed_in: dict[str, str], approve: object
+) -> None:
+    today = datetime.now(NOW.tzinfo)
+    handle = stored(sessions, now=today)
+    refused = client.post(DECISION, json={"request": handle, "approve": approve}, headers=signed_in)
+    assert (refused.status_code, sorted(refused.json()["fields"])) == (422, ["approve"])
+    with sessions() as session:
+        assert look_up_request(session, handle, today) is not None
+
+
+def test_the_list_has_no_access_that_has_ended_and_says_since_when_the_rest_is_there(
+    client: TestClient, sessions: sessionmaker[Session], account: int, signed_in: dict[str, str]
+) -> None:
+    today = datetime.now(NOW.tzinfo)
+    connected(sessions, account, replace(ASKED, client_name="Ended"), today - SESSION_LIFETIME)
+    connected(sessions, account, replace(ASKED, client_name="Current"), today)
+    [listed] = client.get(ASSISTANTS, headers=signed_in).json()["items"]
+    assert listed["client_name"] == "Current"
+    assert datetime.fromisoformat(listed["created_at"]) == today
+    assert datetime.fromisoformat(listed["expires_at"]) == today + SESSION_LIFETIME
 
 
 def test_an_approval_sends_the_browser_back_with_a_code_that_becomes_the_assistant(
