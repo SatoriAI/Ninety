@@ -5,11 +5,12 @@ from pathlib import Path
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine
+from sqlalchemy import Engine, delete
 
 from server.api.app import create_app
 from server.api.response_headers import ANSWER_HEADERS, source_hash
 from server.config.settings import Settings
+from server.domain.webhooks.models import WebhookRecording
 from server.tests.conftest import DEPLOYMENT
 
 STYLE = "\n  body { margin: 0 }\n"
@@ -112,13 +113,17 @@ def test_every_answer_of_the_api_loads_nothing_and_is_for_this_origin(
     assert response.headers["cross-origin-resource-policy"] == "same-origin"
 
 
-def test_a_webhook_is_answered_as_before(local: TestClient, deployed: TestClient) -> None:
+def test_a_webhook_is_answered_as_before(
+    local: TestClient, deployed: TestClient, database: Engine
+) -> None:
     for client, status in ((local, 200), (deployed, 401)):
         response = client.post("/webhooks/hevy", content=b"{}")
         assert response.status_code == status
         assert response.headers.items() >= {
             (name.lower(), value) for name, value in ANSWER_HEADERS.items()
         }
+    with database.begin() as connection:
+        assert connection.execute(delete(WebhookRecording)).rowcount == 1
 
 
 def test_the_callback_still_says_what_not_to_keep_and_not_to_tell(either: TestClient) -> None:
