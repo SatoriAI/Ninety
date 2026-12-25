@@ -2,6 +2,15 @@
 
 One dated entry per decision: the decision, why, and what was rejected. Newest first.
 
+## 2026-12-25: The OAuth endpoints, as served
+
+- **CORS on the metadata and the token endpoint, for any origin, and nowhere else.** OAuth 2.1 requires the token endpoint, and the metadata beside it, to be readable by a client that runs in a browser, and forbids it at the authorization endpoint. `*` is safe because neither endpoint reads a cookie or a session. No preflight is answered: a form post and a plain GET need none. Rejected: a list of origins, which would be a second list of clients to keep; and answering preflights for extra request headers, until a client is seen to need one.
+- **The client document is fetched with what the standard library has:** `asyncio` streams for the connection and `http.client` to read the answer that arrived. Nothing installed for the running service fetches asynchronously, and the fetch is one GET with a deadline and a byte limit. Rejected: a new dependency for it; and a thread per fetch, which a slow host would hold.
+- **A refused document is not kept; a usable one is, for five minutes.** The draft says not to cache errors. What bounds repeated fetches of a made-up `client_id` on a listed host is the rate limit per address.
+- **The port is not compared for every loopback address the gate knows,** `localhost` included. OAuth 2.1 requires it for the IP literals and says that `localhost` works the same way and is not recommended.
+- **The token request must name the `redirect_uri`,** as OAuth 2.0 has it and as the stored code is compared. OAuth 2.1 drops the parameter; a client that follows only 2.1 is refused with `invalid_request` and spends no code. To be decided again when such a client is seen.
+- **A limit of the REST API is said in the endpoint's shape.** The token endpoint answers 429 with `temporarily_unavailable`, which OAuth defines for the authorization endpoint and has no counterpart for here.
+
 ## 2026-12-25: The contract requires what is always sent, and a 503 says what it left alone
 
 - **`Verdict.name` and `RoutineChange.replaces` are in `required`.** They were always sent, and the app's fixtures carry them now.

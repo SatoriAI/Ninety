@@ -213,6 +213,7 @@ def test_an_unreadable_database_url_is_refused_without_printing_any_of_it(
         ("TOKEN_ENCRYPTION_KEY", "marker"),
         ("TOKEN_ENCRYPTION_KEY", "marker\u00e9"),
         ("BEHIND_PROXY", "marker"),
+        ("MCP_CLIENT_HOSTS", "marker.test/path"),
     ],
 )
 def test_no_other_refused_setting_is_printed(
@@ -348,3 +349,36 @@ def test_a_settings_error_never_prints_a_value(monkeypatch: pytest.MonkeyPatch) 
     with pytest.raises(ValidationError) as refusal:
         Settings()
     assert "mistyped-value" not in str(refusal.value)
+
+
+@pytest.mark.usefixtures("deployment")
+def test_the_hosts_of_assistants_are_names_between_commas(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert Settings().mcp_client_hosts == frozenset()
+    monkeypatch.setenv("MCP_CLIENT_HOSTS", "claude.test, chatgpt.test,192.0.2.1")
+    assert Settings().mcp_client_hosts == {"claude.test", "chatgpt.test", "192.0.2.1"}
+
+
+@pytest.mark.usefixtures("deployment")
+@pytest.mark.parametrize(
+    "hosts",
+    [
+        "Claude.test",
+        "https://claude.test",
+        "claude.test/",
+        "claude.test:443",
+        "claude.test.",
+        "*.claude.test",
+        "claude.test,",
+        "claude.test,,chatgpt.test",
+        "claude.test chatgpt.test",
+        "[::1]",
+        "127.1",
+        '["claude.test"]',
+    ],
+)
+def test_a_listed_host_that_no_client_id_could_ever_equal_is_refused(
+    monkeypatch: pytest.MonkeyPatch, hosts: str
+) -> None:
+    monkeypatch.setenv("MCP_CLIENT_HOSTS", hosts)
+    with pytest.raises(ValidationError, match="MCP_CLIENT_HOSTS must be host names"):
+        Settings()

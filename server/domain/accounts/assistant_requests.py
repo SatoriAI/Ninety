@@ -29,7 +29,9 @@ REQUEST_LIFETIME = timedelta(minutes=10)
 # The assistant exchanges the code as soon as the browser arrives with it.
 CODE_LIFETIME = timedelta(seconds=60)
 # What the contract bounds in `AssistantRequest`, and what it need not show but has to return.
-MOST_NAME, MOST_STATE = 60, 512
+MOST_NAME = 60
+# OAuth's own characters for it, the visible ones and the space. A null would not be stored.
+STATE = re.compile(r"[ -~]{0,512}")
 S256_DIGEST = re.compile(r"[A-Za-z0-9_-]{43}")
 # What a request can be granted, in the order it is stored in. `ninety:write` is not among them.
 GRANTED = ("ninety:read", "ninety:propose")
@@ -75,7 +77,7 @@ def store_request(session: Session, asked: Asked, now: datetime, *, resource: st
     redirect = read_address(asked.redirect_uri, "redirect_uri", loopback_http=True)
     if carries_an_answer(redirect.query):
         raise NotStorable("redirect_uri")
-    if asked.state is not None and len(asked.state) > MOST_STATE:
+    if asked.state is not None and STATE.fullmatch(asked.state) is None:
         raise NotStorable("state")
     if S256_DIGEST.fullmatch(asked.code_challenge) is None:
         raise NotStorable("code_challenge")
@@ -164,7 +166,12 @@ def redirect_address(decided: Decided, issuer: str) -> str:
     client can tell whose answer it is."""
     code = decided.code
     answer = {"error": "access_denied"} if code is None else {"code": code.get_secret_value()}
-    if decided.state is not None:
-        answer["state"] = decided.state
-    joint = "&" if "?" in decided.redirect_uri else "?"
-    return f"{decided.redirect_uri}{joint}{urlencode(answer | {'iss': issuer})}"
+    return with_answer(decided.redirect_uri, answer, decided.state, issuer)
+
+
+def with_answer(redirect_uri: str, answer: dict[str, str], state: str | None, issuer: str) -> str:
+    """Every answer sent to a client is built here, so that none goes without `iss`."""
+    if state is not None:
+        answer = answer | {"state": state}
+    joint = "&" if "?" in redirect_uri else "?"
+    return f"{redirect_uri}{joint}{urlencode(answer | {'iss': issuer})}"
