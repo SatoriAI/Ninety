@@ -68,8 +68,7 @@ export const en = {
   'failure.hevy_unavailable': 'Not written. Hevy did not answer for 24 hours. Try again.',
   'failure.not_written_by_ninety':
     'Not written. Ninety did not send it: Hevy has no single built-in exercise for one of the lifts, or a routine or folder there is in a state Ninety will not touch.',
-  'failure.taken_over':
-    'Not written. A newer change writes this routine now, and this one never will.',
+  'failure.taken_over': 'Not written by this change. A newer change writes this routine now.',
   'health.heading': 'API status',
   'health.loading': 'Checking the API',
   'health.privacyLink': 'Privacy',
@@ -108,6 +107,8 @@ export const en = {
   'home.signOutEverywhereStep': 'Second step: sign out everywhere',
   'home.signOutEverywhereUnknown':
     'Signing out everywhere may not have worked, and Ninety could not check. {reason}',
+  'home.signOutIgnored':
+    'That press came right after another one, so it did nothing. Press again to sign out.',
   'home.staySignedIn': 'Stay signed in',
   'list.tryAgain': 'Try again',
   'notFound.body': 'The address may be mistyped, or the page may have moved.',
@@ -263,6 +264,8 @@ export const en = {
   'undo.lost':
     'There was no answer. The change was read again, and you see how it stands now. Sending it again is safe.',
   'undo.notRestored': "Rest times, supersets and the routine's own notes are not restored.",
+  'undo.notTheLast':
+    'Nothing was undone. A newer change was made since, so this one can no longer be undone.',
   'undo.plans':
     'Where a routine was written, Hevy holds what it held before the undone change. That can differ from the plan shown here.',
   'undo.program': 'Undoing puts the program back to where it was before this change.',
@@ -286,7 +289,7 @@ export const en = {
     'Not in Hevy yet. Ninety is still writing it, and keeps trying for up to 24 hours.',
   'write.putBack': 'Put back in Hevy as it was before the undone change.',
   'write.replaced': 'Written into Hevy. It replaced the routine that was there.',
-  'write.takenBy': 'A newer change writes this routine now',
+  'write.takenBy': 'Go to the newer change',
   'write.written': 'Written into Hevy.',
 
   // In reading order, so that the page can be reviewed as a text.

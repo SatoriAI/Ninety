@@ -91,13 +91,7 @@ function Confirm({ children, disabled, onConfirm }: ConfirmProps) {
   const [isQuiet, setIsQuiet] = useState(false);
   return (
     <View style={styles.steps}>
-      <QuietButton
-        disabled={disabled}
-        onPress={onConfirm}
-        waitsFor="first"
-        describedBy={line}
-        onQuiet={setIsQuiet}
-      >
+      <QuietButton disabled={disabled} onPress={onConfirm} describedBy={line} onQuiet={setIsQuiet}>
         {children}
       </QuietButton>
       <View id={line} role="status">

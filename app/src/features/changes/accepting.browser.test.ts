@@ -467,6 +467,9 @@ test('a routine that a newer change writes is not tried again by the older one',
   await open(page, `/changes/${older.change_id}`);
   await expect(page.getByText(t('change.finished'))).toBeVisible();
   await expect(button(page, 'change.tryAgain')).toHaveCount(0);
+  await expect(written(page, 'Squat')).toHaveText(
+    `Squat${t('failure.taken_over')}${t('write.takenBy')}`,
+  );
   // The worker, which does not run here, says it in the change itself on its next round.
   const change = await readChange(page, older.change_id ?? '');
   const routines = change.routines.map((write) => ({

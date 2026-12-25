@@ -5,15 +5,35 @@ import { View } from 'react-native';
 
 import type { components } from '@/api/schema';
 import { TwoSteps } from '@/components/TwoSteps';
-import { Body, BulletList } from '@/components/ui';
+import { Body, BulletList, Callout } from '@/components/ui';
 import { t } from '@/i18n/t';
+import { useShowWhenNew } from '@/lib/useShowWhenNew';
 
 import { describeUndo } from './describeUndo';
-import { readChangeInto, undoing, useHevyWrite } from './useHevyWrite';
+import { NotTheLastError, readChangeInto, undoing, useHevyWrite } from './useHevyWrite';
 import { WriteFailure } from './WriteFailure';
 
-/** For the one change that `can_undo` marks. Nothing else says which that is. */
-export function Undo({ change }: { change: components['schemas']['Change'] }) {
+type UndoProps = { change: components['schemas']['Change'] };
+
+/**
+ * For the one change that `can_undo` marks. Nothing else says which that is. When another takes its
+ * place while this one is being undone, it says so instead.
+ */
+export function Undo({ change }: UndoProps) {
+  const { id, can_undo, undone_by } = change;
+  const { error } = useHevyWrite(undoing(id));
+  const isRefused = error instanceof NotTheLastError && !can_undo && undone_by === null;
+  const refusal = useShowWhenNew(isRefused);
+  if (can_undo) return <UndoControl change={change} />;
+  if (!isRefused) return null;
+  return (
+    <View ref={refusal} tabIndex={-1}>
+      <Callout>{t('undo.notTheLast')}</Callout>
+    </View>
+  );
+}
+
+function UndoControl({ change }: UndoProps) {
   const { id, routines } = change;
   const router = useRouter();
   const client = useQueryClient();
@@ -22,7 +42,9 @@ export function Undo({ change }: { change: components['schemas']['Change'] }) {
   const writes = routines.length > 0;
 
   async function canStillUndo() {
-    return (await readChangeInto(client, id)).can_undo;
+    const now = await readChangeInto(client, id);
+    if (!now.can_undo && now.undone_by === null) throw new NotTheLastError();
+    return now.can_undo;
   }
 
   return (
@@ -50,7 +72,9 @@ export function Undo({ change }: { change: components['schemas']['Change'] }) {
       <View role="status">
         {isPending && <Body>{t(writes ? 'undo.writing' : 'undo.undoing')}</Body>}
       </View>
-      {error && <WriteFailure error={error} lost={t('undo.lost')} />}
+      {error && !(error instanceof NotTheLastError) && (
+        <WriteFailure error={error} lost={t('undo.lost')} />
+      )}
     </>
   );
 }

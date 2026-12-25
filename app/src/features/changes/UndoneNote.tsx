@@ -1,20 +1,14 @@
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { View } from 'react-native';
 
 import { Callout } from '@/components/ui';
 import { t } from '@/i18n/t';
-import { showAtTop } from '@/lib/showAtTop';
+import { useShowWhenNew } from '@/lib/useShowWhenNew';
 
 import { ChangeLink } from './ChangeLink';
 
 /** Says that a change does not stand any more. When that happens here, the focus comes to it. */
 export function UndoneNote({ undoneBy }: { undoneBy: string | null }) {
-  const note = useRef<ComponentRef<typeof View>>(null);
-  const [opened] = useState(undoneBy);
-  const isNew = undoneBy !== opened;
-  useEffect(() => {
-    if (isNew) showAtTop(note.current);
-  }, [isNew]);
+  const note = useShowWhenNew(undoneBy);
   if (undoneBy === null) return null;
   return (
     <>

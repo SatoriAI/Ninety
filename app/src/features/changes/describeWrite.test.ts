@@ -88,7 +88,7 @@ test('every reason for a failure has a sentence of its own', () => {
   ];
   const said = reasons.map((failure) => sentencesFor({ hevy: 'failed', failure })?.join(' '));
   expect(new Set(said).size).toBe(6);
-  for (const sentence of said) expect(sentence).toMatch(/^Not written\. .+\.$/);
+  for (const sentence of said) expect(sentence).toMatch(/^Not written.*\. .+\.$/);
 });
 
 test('a reason or a state nobody knows yet is printed as it came', () => {
@@ -105,7 +105,7 @@ test('a routine is owed until it is written or a newer change writes it', () => 
     { name: 'Squat', owed: true, takenBy: null },
   ]);
   expect(describeRoutines(pending, programOwedBy('8'))).toMatchObject([
-    { owed: false, takenBy: '8' },
+    { owed: false, takenBy: '8', sentences: [en['failure.taken_over']] },
   ]);
   expect(describeRoutines(written, programOwedBy('8'))).toMatchObject([
     { owed: false, takenBy: null },

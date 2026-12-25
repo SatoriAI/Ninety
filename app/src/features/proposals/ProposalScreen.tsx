@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams } from 'expo-router';
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useState } from 'react';
 import { View } from 'react-native';
 
 import { changeQuery, proposalQuery, type ProposalStatus } from '@/api/queries';
@@ -13,7 +13,7 @@ import { UndoneNote } from '@/features/changes/UndoneNote';
 import { slugName } from '@/i18n/slugName';
 import { LOCALE, t } from '@/i18n/t';
 import { formatMoment } from '@/lib/formatDate';
-import { showAtTop } from '@/lib/showAtTop';
+import { useShowWhenNew } from '@/lib/useShowWhenNew';
 
 import { Decision } from './Decision';
 import { EffectView } from './EffectView';
@@ -73,12 +73,9 @@ function MadeChange({ id }: { id: string }) {
 
 /** Once it is decided, the buttons are gone and the focus with them, so it comes here. */
 function Status({ status }: { status: ProposalStatus }) {
-  const line = useRef<ComponentRef<typeof View>>(null);
+  const line = useShowWhenNew(status);
   const [opened] = useState(status);
   const decided = status !== opened;
-  useEffect(() => {
-    if (decided) showAtTop(line.current);
-  }, [decided]);
   return (
     <View ref={line} role={decided ? undefined : 'status'} tabIndex={-1}>
       <Callout>{slugName('proposalState', status)}</Callout>

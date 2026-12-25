@@ -49,7 +49,7 @@ function ChangeView({ change }: { change: Schemas['Change'] }) {
       </Body>
       {undoes !== null && <ChangeLink id={undoes} label="change.undoes" />}
       <UndoneNote undoneBy={undone_by} />
-      {change.can_undo && <Undo change={change} />}
+      <Undo change={change} />
       <ChangeWrites id={id} />
       {undoes !== null && effect.routines.length > 0 && <Body>{t('undo.plans')}</Body>}
       <EffectView effect={effect} judged={workout_id !== null} />

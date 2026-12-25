@@ -327,26 +327,50 @@ test('the home page is read again when an undo ends there', async ({ page }) => 
   await expect(page).toHaveURL('/');
 });
 
+/** The change stands, and the sentence that says so is where the person is. */
+async function expectNotTheLast(page: Page) {
+  await expect(page.locator(':focus')).toHaveText(t('undo.notTheLast'));
+  await expect(page.getByText(/^Accepted by you, /)).toBeVisible();
+  for (const key of ['undo.undo', 'undo.confirm'] as const)
+    await expect(button(page, key)).toHaveCount(0);
+  for (const key of ['undo.program', 'change.undone'] as const)
+    await expect(page.getByText(t(key))).toHaveCount(0);
+}
+
 test('a change that is not the last any more is read before it is sent', async ({ page }) => {
   await openSkip(page, 'undoes-too-late');
   const { sent } = await holdUndo(page);
   await button(page, 'undo.undo').tap();
   await acceptSkip(page, 'deadlift');
   await button(page, 'undo.confirm').tap();
-  await expect(button(page, 'undo.confirm')).toHaveCount(0);
-  await expect(button(page, 'undo.undo')).toHaveCount(0);
+  await expectNotTheLast(page);
   expect(sent).toEqual([]);
 });
 
-test('a refusal that the change is not the last reads it again', async ({ page }) => {
-  await openSkip(page, 'is-refused-an-undo');
+test('a refusal that the change is not the last is said, and the change is read again', async ({
+  page,
+}) => {
+  const id = await openSkip(page, 'is-refused-an-undo');
+  let newer = '';
+  const answers: number[] = [];
   await page.route(UNDO, async (route) => {
-    await acceptSkip(page, 'deadlift');
-    await route.continue();
+    newer = await acceptSkip(page, 'deadlift');
+    const answer = await route.fetch();
+    answers.push(answer.status());
+    await route.fulfill({ response: answer });
   });
   await undo(page);
-  await expect(button(page, 'undo.confirm')).toHaveCount(0);
-  await expect(page.getByText(t('change.undone'))).toHaveCount(0);
+  await expectNotTheLast(page);
+  expect(answers).toEqual([409]);
+  expect((await readChange(page, id)).undone_by).toBeNull();
+
+  // It is about how things stood. When this is the last change again, it can be undone again.
+  await page.unroute(UNDO);
+  await undoDirectly(page, newer);
+  await page.evaluate(() => void window.dispatchEvent(new Event('visibilitychange')));
+  await expect(button(page, 'undo.undo')).toBeEnabled();
+  await expect(page.getByText(t('undo.notTheLast'))).toHaveCount(0);
+  await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
 test('Hevy that cannot be reached, or lets nobody in, undoes nothing and says so', async ({

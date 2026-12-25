@@ -28,7 +28,7 @@ export function describeRoutines(
     return {
       session,
       name: planned?.name ?? session,
-      sentences: describeWrite(write, change.undoes !== null),
+      sentences: takenBy ? [t('failure.taken_over')] : describeWrite(write, change.undoes !== null),
       // Who took it over is not always known here, but the API says that somebody did.
       owed: hevy !== 'written' && failure !== 'taken_over' && takenBy === null,
       takenBy,

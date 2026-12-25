@@ -37,6 +37,14 @@ export class LostAnswerError extends Error {
   }
 }
 
+/** Nothing was undone, because a newer change was made. The change was read again since. */
+export class NotTheLastError extends Error {
+  constructor() {
+    super('Only the last change can be undone');
+    this.name = 'NotTheLastError';
+  }
+}
+
 /** Accepts a proposal, or finishes the change it became. */
 export function accepting(id: string): HevyWrite {
   return {
@@ -57,7 +65,12 @@ export function undoing(id: string): HevyWrite {
     key: keys.undoing(id),
     send: async (client) => {
       const params = { path: { change_id: id } };
-      const undo = await unwrap(api.POST('/api/v1/changes/{change_id}/undo', { params }));
+      const asked = unwrap(api.POST('/api/v1/changes/{change_id}/undo', { params }));
+      const undo = await asked.catch(async (error: unknown) => {
+        if (!hasCode(error, 'change_not_undoable')) throw error;
+        const now = await readChangeInto(client, id).catch(() => null);
+        throw now?.can_undo === false ? new NotTheLastError() : error;
+      });
       client.setQueryData(keys.change(undo.id), undo);
       return undo.id;
     },
@@ -128,6 +141,6 @@ export function useHevyWrite({ key, send, readAgain }: HevyWrite) {
 
 /** An answer the API gave on purpose. After any other failure the write can be going on. */
 function isRefusal(error: unknown): boolean {
-  if (hasCode(error, 'hevy_unavailable')) return true;
+  if (error instanceof NotTheLastError || hasCode(error, 'hevy_unavailable')) return true;
   return error instanceof ApiError && error.body !== null && error.status < 500;
 }
