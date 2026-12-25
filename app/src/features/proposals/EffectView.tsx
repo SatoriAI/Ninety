@@ -54,12 +54,12 @@ export function EffectView({ effect, judged }: EffectViewProps) {
       ) : (
         <Body>{t('effect.noRoutines')}</Body>
       )}
-      {routines.map(({ session, name, before, after }) => (
+      {routines.map(({ session, name, before, after, replaces }) => (
         <Cards key={session}>
           {before && <RoutineCard routine={before} name={t('effect.routineBefore', { name })} />}
           <RoutineCard
             routine={after}
-            name={t(before ? 'effect.routineAfter' : 'effect.newRoutine', { name })}
+            name={t(replaces ? 'effect.routineAfter' : 'effect.newRoutine', { name })}
           />
         </Cards>
       ))}

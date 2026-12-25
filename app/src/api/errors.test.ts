@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 
 import { t } from '@/i18n/t';
 
-import { ApiError, UnreachableError, errText } from './errors';
+import { ApiError, UnreachableError, errText, waitingProposal } from './errors';
 
 test('a refusal is shown in the words of the API', () => {
   const refusal = { detail: 'The proposal is out of date.', codes: ['stale'], fields: {} };
@@ -25,4 +25,11 @@ test('a request that got no answer says that the server cannot be reached', () =
 
 test('an answer that is not JSON is not reported as a lost connection', () => {
   expect(errText(new SyntaxError('Unexpected token <'), t)).toBe(t('error.unexpected'));
+});
+
+test('the proposal that holds a lift is known only when the API names it', () => {
+  const refusal = { detail: 'One waits.', codes: ['proposal_pending'], fields: {} };
+  expect(waitingProposal(new ApiError(409, { ...refusal, proposal_id: '7' }))).toBe('7');
+  expect(waitingProposal(new ApiError(409, refusal))).toBeNull();
+  expect(waitingProposal(new UnreachableError(null))).toBeNull();
 });

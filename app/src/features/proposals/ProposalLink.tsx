@@ -7,10 +7,10 @@ import { formatMoment } from '@/lib/formatDate';
 import { nameProposal } from './describeEffect';
 
 export function ProposalLink({ proposal }: { proposal: components['schemas']['Proposal'] }) {
-  const { id, status, created_at } = proposal;
+  const { id, status, created_at, demo } = proposal;
   return (
     <TextLink href={{ pathname: '/proposals/[id]', params: { id } }}>
-      {t('proposals.link', {
+      {t(demo ? 'proposals.linkDemo' : 'proposals.link', {
         name: nameProposal(proposal),
         status: slugName('proposalStatus', status),
         when: formatMoment(created_at, LOCALE),

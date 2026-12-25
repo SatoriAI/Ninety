@@ -10,6 +10,8 @@ import {
   moveHevy,
   proposeSamples,
   proposeSkip,
+  readChange,
+  startProgram,
 } from '../../../browser-tests/asAccount';
 import { expectEffect } from '../../../browser-tests/expectEffect';
 import { signIn } from '../../../browser-tests/signIn';
@@ -41,8 +43,7 @@ async function accept(page: Page) {
 /** An account with a program whose routines are in Hevy. Returns the change that made it. */
 async function withProgram(page: Page, user: string): Promise<string> {
   await signIn(page, user);
-  const { change_id } = await acceptDirectly(page, (await proposeSamples(page)).id);
-  return change_id ?? '';
+  return startProgram(page);
 }
 
 /** Counts what is sent to accept, and holds the answers back until `release`. */
@@ -124,7 +125,7 @@ test('a routine that was changed in Hevy is replaced, and the change says so', a
 test('the same program again is not called the first change', async ({ page }) => {
   await withProgram(page, 'repeats-a-program');
   const again = await proposeSamples(page);
-  expect(again.effect).toMatchObject({ tracks: [], routines: [] });
+  expect(again).toMatchObject({ first_change: false, effect: { tracks: [], routines: [] } });
   await open(page, `/proposals/${again.id}`);
   await expect(page.getByText(t('effect.noRoutines')).first()).toBeVisible();
   await expect(page.getByText(t('accept.first'))).toHaveCount(0);
@@ -465,6 +466,19 @@ test('a routine that a newer change writes is not tried again by the older one',
   const newer = await acceptDirectly(page, (await proposeSkip(page, 'squat')).id);
   await open(page, `/changes/${older.change_id}`);
   await expect(page.getByText(t('change.finished'))).toBeVisible();
+  await expect(button(page, 'change.tryAgain')).toHaveCount(0);
+  // The worker, which does not run here, says it in the change itself on its next round.
+  const change = await readChange(page, older.change_id ?? '');
+  const routines = change.routines.map((write) => ({
+    ...write,
+    hevy: 'failed',
+    failure: 'taken_over',
+  }));
+  await page.route(`/api/v1/changes/${older.change_id}`, (route) =>
+    route.fulfill({ json: { ...change, routines } }),
+  );
+  await page.reload();
+  await expect(written(page, 'Squat')).toContainText(t('failure.taken_over'));
   await expect(button(page, 'change.tryAgain')).toHaveCount(0);
   await page.getByRole('link', { name: t('write.takenBy') }).tap();
   await expect(page).toHaveURL(`/changes/${newer.change_id}`);

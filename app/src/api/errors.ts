@@ -44,6 +44,11 @@ export function hasCode(error: unknown, code: ErrorCode): boolean {
   return error instanceof ApiError && (error.body?.codes.includes(code) ?? false);
 }
 
+/** The proposal that has to be decided before the lifts are free, when that is why it was refused. */
+export function waitingProposal(error: unknown): string | null {
+  return error instanceof ApiError ? (error.body?.proposal_id ?? null) : null;
+}
+
 export function errText(error: unknown, t: Translate): string {
   if (error instanceof UnreachableError) return t('error.unreachable');
   const detail = error instanceof ApiError ? error.body?.detail : undefined;

@@ -237,24 +237,11 @@ test('a proposal that waits already is named and linked, and what was typed stay
   await page.route('/api/v1/preview', (route) => route.abort());
   await button(page, t('preview.useSamples')).tap();
   await expect(page.getByRole('alert')).toHaveText([t('error.unreachable')]);
-  await expect(page.getByRole('link', { name: /^New program/ })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: t('setUp.waitingLink') })).toHaveCount(0);
   await submit(page);
   await expect(page.getByRole('alert')).toHaveText([conflict]);
-  await page.getByRole('link', { name: /^New program: Waiting/ }).tap();
+  await page.getByRole('link', { name: t('setUp.waitingLink') }).tap();
   await expect(page).toHaveURL(`/proposals/${id}`);
-});
-
-test("an assistant's proposal is not among those that hold a lift", async ({ page }) => {
-  await open(page, 'conflicts-with-one');
-  const own = await proposeSamples(page);
-  const items = [{ ...own, id: '1', origin: 'assistant', kind: 'skip' }, own];
-  await page.route('/api/v1/proposals?**', (route) =>
-    route.fulfill({ json: { items, next_cursor: null } }),
-  );
-  await enter(page, '95');
-  await submit(page);
-  await expect(page.getByRole('link', { name: /^New program/ })).toHaveCount(1);
-  await expect(page.getByRole('link', { name: /^Skip a week/ })).toHaveCount(0);
 });
 
 /** Holds back the answers to requests for a proposal, and counts the requests. */

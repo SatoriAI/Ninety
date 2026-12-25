@@ -62,10 +62,14 @@ export const en = {
   'failure.hevy_not_connected':
     'Not written. Hevy no longer lets Ninety in. Sign in with Hevy again, then try again.',
   'failure.hevy_refused':
-    'Not written. Hevy refused this routine, and Ninety cannot mend the reason. You can try again, but it may be refused again.',
+    'Not written. Hevy refused this routine, or gave an answer that Ninety cannot read. You can try again.',
   'failure.hevy_routine_limit':
     'Not written. A free Hevy account holds four routines. Remove one in Hevy, then try again.',
   'failure.hevy_unavailable': 'Not written. Hevy did not answer for 24 hours. Try again.',
+  'failure.not_written_by_ninety':
+    'Not written. Ninety did not send it: Hevy has no single built-in exercise for one of the lifts, or a routine or folder there is in a state Ninety will not touch.',
+  'failure.taken_over':
+    'Not written. A newer change writes this routine now, and this one never will.',
   'health.heading': 'API status',
   'health.loading': 'Checking the API',
   'health.privacyLink': 'Privacy',
@@ -170,6 +174,7 @@ export const en = {
   'preview.weight.tested_1rm': 'One-rep max ({unit})',
   'program.531': '5/3/1',
   'proposal.decided': 'Decided on {when}.',
+  'proposal.demo': 'The program in this proposal is a demo, made from sample numbers.',
   'proposal.homeLink': 'Go to the home page',
   'proposal.keep': 'Keep the proposal',
   'proposal.listLink': 'All proposals',
@@ -181,7 +186,7 @@ export const en = {
   'proposal.rejectConfirm': 'Reject for good',
   'proposal.rejectStep': 'Second step: reject this proposal',
   'proposal.replaces':
-    "Accepting replaces the whole routine in Hevy: what you changed there in its title, exercises, sets and pinned notes comes back only by undoing. Rest times, supersets and the routine's own notes may be lost for good.",
+    "As far as Ninety knows, Hevy holds a routine that accepting replaces. It is replaced whole: what you changed there in its title, exercises, sets and pinned notes comes back only by undoing. Rest times, supersets and the routine's own notes may be lost for good. If you deleted it in Hevy, it is created again.",
   'proposalKind.count_anyway': 'Count a workout by hand',
   'proposalKind.preferences': 'New settings',
   'proposalKind.program': 'New program',
@@ -206,6 +211,7 @@ export const en = {
   'proposals.homeLink': 'Go to the home page',
   'proposals.kindOfLifts': '{kind}, {lifts}',
   'proposals.link': '{name}: {status}, {when}',
+  'proposals.linkDemo': '{name}: {status}, {when}, demo program',
   'proposals.loading': 'Loading proposals',
   'proposals.more': 'Show older proposals',
   'proposals.none': 'There are no proposals yet.',
@@ -228,6 +234,7 @@ export const en = {
     'Enter your numbers, then read the whole proposal. Nothing is written into Hevy before you accept it.',
   'setUp.preparing': 'Preparing your proposal. This takes a moment.',
   'setUp.submit': 'Prepare the proposal',
+  'setUp.waitingLink': 'Decide on the proposal that waits',
   'signIn.continue': 'Continue with Hevy',
   'signIn.heading': 'Sign in to Ninety',
   'signIn.intro':
@@ -247,10 +254,6 @@ export const en = {
   'supplemental.fsl': 'First Set Last',
   'supplemental.fsl_amrap': 'First Set Last with an AMRAP set',
   'supplemental.none': 'none',
-  'track.bench_press': 'Bench press',
-  'track.deadlift': 'Deadlift',
-  'track.overhead_press': 'Overhead press',
-  'track.squat': 'Squat',
   'twoSteps.ready': 'Ready to press.',
   'twoSteps.wait': 'Ready in a moment.',
   'undo.confirm': 'Undo it and write into Hevy',

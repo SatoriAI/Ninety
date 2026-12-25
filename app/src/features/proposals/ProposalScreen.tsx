@@ -37,7 +37,8 @@ export function ProposalScreen() {
 }
 
 function ProposalView({ proposal }: { proposal: components['schemas']['Proposal'] }) {
-  const { kind, origin, created_at, decided_at, status, workout_id, change_id, effect } = proposal;
+  const { kind, origin, created_at, decided_at, status, demo, workout_id, change_id, effect } =
+    proposal;
   return (
     <>
       <FocusedHeading>{slugName('proposalKind', kind)}</FocusedHeading>
@@ -47,6 +48,7 @@ function ProposalView({ proposal }: { proposal: components['schemas']['Proposal'
           when: formatMoment(created_at, LOCALE),
         })}
       </Body>
+      {demo && <Body>{t('proposal.demo')}</Body>}
       <Status status={status} />
       {decided_at && (
         <Body>{t('proposal.decided', { when: formatMoment(decided_at, LOCALE) })}</Body>

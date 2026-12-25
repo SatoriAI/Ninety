@@ -2,8 +2,8 @@ import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
-import { hasCode } from '@/api/errors';
-import { Body, Callout } from '@/components/ui';
+import { waitingProposal } from '@/api/errors';
+import { Body, Callout, TextLink } from '@/components/ui';
 import {
   readDraft,
   sampleRequest,
@@ -15,7 +15,6 @@ import { useKeptDraft } from '@/features/preview/keptDraft';
 import { problemsOf, withoutProblemsOf, type Problems } from '@/features/preview/problems';
 import { ProgramForm, type Asker } from '@/features/preview/ProgramForm';
 import { usePreview } from '@/features/preview/usePreview';
-import { HoldingProposals } from '@/features/proposals/HoldingProposals';
 import { t } from '@/i18n/t';
 
 import { useLatestProposing, useProposeProgram } from './useProposeProgram';
@@ -38,6 +37,7 @@ export function SetUpForm({ offer }: { offer: Offer }) {
   const tracks = offer.tracks.map(({ track }) => track);
   const shown = refused ? problemsOf(refused, tracks) : problems;
   const made = earlier?.proposal?.id;
+  const holds = waitingProposal(propose.error ?? refused);
   useEffect(() => {
     if (made) router.replace({ pathname: '/proposals/[id]', params: { id: made } });
   }, [made, router]);
@@ -97,7 +97,11 @@ export function SetUpForm({ offer }: { offer: Offer }) {
         onSubmit={submit}
       />
       <View role="status">{preparing && <Body>{t('setUp.preparing')}</Body>}</View>
-      {hasCode(propose.error ?? earlier?.error, 'proposal_pending') && <HoldingProposals />}
+      {holds && (
+        <TextLink href={{ pathname: '/proposals/[id]', params: { id: holds } }}>
+          {t('setUp.waitingLink')}
+        </TextLink>
+      )}
     </>
   );
 }

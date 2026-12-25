@@ -10,14 +10,14 @@ import { WriteFailure } from '@/features/changes/WriteFailure';
 import { accepting, readProposalInto, useHevyWrite } from '@/features/changes/useHevyWrite';
 import { t } from '@/i18n/t';
 
-import { describeWrites, isFirstChange, replacesRoutines } from './describeEffect';
+import { describeWrites } from './describeEffect';
 import { useRejectProposal } from './useRejectProposal';
 
 type Schemas = components['schemas'];
 
 /** What accepting would do, said before it can be done, and the two ways to decide. */
 export function Decision({ proposal }: { proposal: Schemas['Proposal'] }) {
-  const { id, effect } = proposal;
+  const { id, effect, first_change } = proposal;
   const client = useQueryClient();
   const { write, isPending: isAccepting, error } = useHevyWrite(accepting(id));
   const reject = useRejectProposal(id);
@@ -44,8 +44,8 @@ export function Decision({ proposal }: { proposal: Schemas['Proposal'] }) {
   return (
     <>
       <BulletList items={describeWrites(effect)} />
-      {replacesRoutines(effect) && <Body>{t('proposal.replaces')}</Body>}
-      {isFirstChange(proposal) && <Body>{t('accept.first')}</Body>}
+      {effect.routines.some(({ replaces }) => replaces) && <Body>{t('proposal.replaces')}</Body>}
+      {first_change && <Body>{t('accept.first')}</Body>}
       {(isNew || wasNew) && <Callout>{t('accept.changed')}</Callout>}
       <TwoSteps
         label={t('accept.firstStep')}

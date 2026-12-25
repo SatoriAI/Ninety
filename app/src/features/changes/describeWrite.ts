@@ -21,7 +21,7 @@ export function describeRoutines(
   program: Schemas['Program'] | null | undefined,
 ): RoutineState[] {
   return change.routines.map((write) => {
-    const { session, hevy } = write;
+    const { session, hevy, failure } = write;
     const planned = change.effect.routines.find((routine) => routine.session === session);
     const owner = program?.routines.find((routine) => routine.session === session)?.change_id;
     const takenBy = hevy !== 'written' && owner && owner !== change.id ? owner : null;
@@ -29,7 +29,8 @@ export function describeRoutines(
       session,
       name: planned?.name ?? session,
       sentences: describeWrite(write, change.undoes !== null),
-      owed: hevy !== 'written' && takenBy === null,
+      // Who took it over is not always known here, but the API says that somebody did.
+      owed: hevy !== 'written' && failure !== 'taken_over' && takenBy === null,
       takenBy,
     };
   });
