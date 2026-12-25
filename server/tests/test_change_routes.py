@@ -18,7 +18,7 @@ from server.domain.changes.models import Actor
 from server.domain.changes.undoing import NotUndone
 from server.domain.hevy_routines.gate import WriteGate
 from server.domain.settings.switches import Switches, replace_switches
-from server.hevy.errors import HevyError, HevyUnavailable
+from server.hevy.errors import HevyError, HevyRoutineLimit, HevyUnavailable
 from server.hevy.local_stub import LocalHevy
 from server.tests.test_hevy_access import SEALER, ScriptedHevy, attach
 from server.tests.test_program_routes import LIFTS, Json
@@ -226,6 +226,24 @@ def test_a_routine_whose_content_never_arrived_is_replaced_although_nothing_was_
     accept(user, user.propose(PROGRAM, DEMO))
     [routine] = user.propose(f"{SQUAT}/skip")["effect"]["routines"]
     assert (routine["before"], routine["replaces"]) == (None, True)
+
+
+def test_nothing_is_replaced_where_the_routine_was_refused_or_is_another_accounts(
+    accounts: list[Caller], app: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    mine, theirs = accounts
+    accept(theirs, theirs.propose(PROGRAM, DEMO))
+    proposal = mine.propose(PROGRAM, DEMO)
+    assert [one["replaces"] for one in proposal["effect"]["routines"]] == [False] * 4
+
+    def refuse(*_: object) -> None:
+        raise HevyRoutineLimit("full")
+
+    writes = app.state.hevy_door.gate(app.state.sessions, mine.account)._writes
+    monkeypatch.setattr(writes, "create_routine", refuse)
+    accept(mine, proposal)
+    [routine] = mine.propose(f"{SQUAT}/skip")["effect"]["routines"]
+    assert not routine["replaces"]
 
 
 def test_a_change_that_has_not_read_hevy_says_what_ninety_had_written(
