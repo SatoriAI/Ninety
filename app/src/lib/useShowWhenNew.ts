@@ -3,10 +3,13 @@ import type { View } from 'react-native';
 
 import { showAtTop } from './showAtTop';
 
-/** For an element that says `value`. It gets the focus when that changes while the screen is open. */
-export function useShowWhenNew(value: string | boolean | null) {
+/**
+ * For an element that says `value`. It gets the focus when that changes while the screen is open, or
+ * when the screen opens with something else than `usual`.
+ */
+export function useShowWhenNew(value: string | boolean | null, usual = value) {
   const element = useRef<ComponentRef<typeof View>>(null);
-  const shown = useRef(value);
+  const shown = useRef(usual);
   useEffect(() => {
     if (shown.current === value) return;
     shown.current = value;

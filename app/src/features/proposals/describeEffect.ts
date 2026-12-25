@@ -24,8 +24,7 @@ export function describeWrites({ routines }: Schemas['Effect']): string[] {
 
 /** What became of a lift, with the line of the API where it gives one. */
 export function describeVerdict(verdict: Schemas['Verdict']): string {
-  const { track, outcome, held, explanation } = verdict;
-  const lift = verdict.name ?? track;
+  const { name: lift, outcome, held, explanation } = verdict;
   if (outcome === 'skipped') return t('verdict.skipped', { lift });
   if (outcome !== null) return t('verdict.moved', { lift, outcome: slugName('outcome', outcome) });
   const reason = explanation ?? slugName('held', held ?? '');

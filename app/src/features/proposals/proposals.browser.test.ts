@@ -69,6 +69,23 @@ test('a skip is shown as a skip, and says nothing of a workout', async ({ page }
   await expect(page.getByRole('heading', { name: t('effect.verdicts') })).toHaveCount(0);
 });
 
+test('a routine that was written once and is gone from Hevy is called a new one', async ({
+  page,
+}) => {
+  await signIn(page, 'lost-a-routine');
+  const proposal = afterAWorkout(await proposeSamples(page));
+  const [gone] = proposal.effect.routines;
+  if (!gone?.before) throw new Error('The proposal has no routine that was written before.');
+  const routines = [{ ...gone, replaces: false }];
+  await page.route(`/api/v1/proposals/${proposal.id}`, (route) =>
+    route.fulfill({ json: { ...proposal, effect: { ...proposal.effect, routines } } }),
+  );
+  await open(page, proposal.id);
+  await expect(card(page, `${gone.name}, routine before`)).toBeVisible();
+  await expect(card(page, `${gone.name}, new routine`)).toBeVisible();
+  await expect(card(page, `${gone.name}, routine after`)).toHaveCount(0);
+});
+
 test('two proposals of one kind are told apart by their lifts', async ({ page }) => {
   await signIn(page, 'has-two-of-a-kind');
   const real = await proposeSamples(page);

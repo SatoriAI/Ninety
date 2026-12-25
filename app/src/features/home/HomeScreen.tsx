@@ -46,6 +46,7 @@ export function HomeScreen() {
       <PendingProposals />
       <TextLink href="/proposals">{t('home.proposalsLink')}</TextLink>
       <TextLink href="/changes">{t('home.changesLink')}</TextLink>
+      <TextLink href="/settings">{t('home.settingsLink')}</TextLink>
       <SignOut />
       <TextLink href="/preview">{t('home.previewLink')}</TextLink>
       <TextLink href="/privacy">{t('home.privacyLink')}</TextLink>

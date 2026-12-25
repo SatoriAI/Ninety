@@ -41,3 +41,16 @@ test('a listener hears of a session that starts or ends until it stops listening
   session.startSession('another');
   expect(listener).toHaveBeenCalledTimes(2);
 });
+
+test('a deleted account is remembered until somebody signs in, and not after a sign-out', async () => {
+  const session = await import('./session');
+  session.startSession('token');
+  session.endSession();
+  expect(session.wasAccountDeleted()).toBe(false);
+  session.startSession('token');
+  session.endDeletedAccount();
+  expect(session.isSignedIn()).toBe(false);
+  expect(session.wasAccountDeleted()).toBe(true);
+  session.startSession('another');
+  expect(session.wasAccountDeleted()).toBe(false);
+});

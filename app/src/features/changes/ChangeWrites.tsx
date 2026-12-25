@@ -3,6 +3,7 @@ import { useRef, type ComponentRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { errText, UnreachableError } from '@/api/errors';
+import { LostAnswerError } from '@/api/lostAnswer';
 import { changeQuery, programQuery } from '@/api/queries';
 import type { components } from '@/api/schema';
 import { spacing } from '@/components/tokens';
@@ -15,7 +16,7 @@ import { formatMoment } from '@/lib/formatDate';
 import { gate } from '@/lib/gate';
 
 import { describeRoutines, isWaitingForHevy } from './describeWrite';
-import { accepting, LostAnswerError, undoing, useHevyWrite } from './useHevyWrite';
+import { accepting, undoing, useHevyWrite } from './useHevyWrite';
 import { WriteFailure } from './WriteFailure';
 
 type Schemas = components['schemas'];
@@ -135,7 +136,8 @@ function Writes({ change, program, readAt, onTry }: WritesProps) {
               </Body>
             )}
           </View>
-          {error && <WriteFailure error={error} lost={t('change.lost')} />}
+          {/* The routines above are from a read that came after the try. */}
+          {error && <WriteFailure error={error} lost={t('change.lost')} wasRead />}
         </>
       )}
     </>
