@@ -96,8 +96,7 @@ def try_again(gate: WriteGate, change_id: int, slug: str, clock: Clock) -> None:
 
 def end_what_is_over(sessions: sessionmaker[Session], now: datetime) -> None:
     """Nothing says `pending` that nobody will write any more: what waited for 24 hours, and what a
-    newer change took over. The contract has no word for the second. Hevy did not answer for it as
-    long as it was this change's to write, which is `hevy_unavailable`."""
+    newer change took over."""
     with sessions.begin() as session:
         accounts = session.scalars(
             select(ChangeRoutine.account_id)
@@ -118,9 +117,12 @@ def end_for(session: Session, account_id: int, now: datetime) -> None:
         .where(ChangeRoutine.account_id == account_id, is_over(now))
     )
     for entry, row in over.all():
-        entry.hevy, entry.failure, entry.pending_since = "failed", "hevy_unavailable", None
+        entry.hevy, entry.pending_since = "failed", None
         if row.change_id == entry.change_id:
-            row.hevy, row.failure, row.writing_since = "failed", "hevy_unavailable", None
+            entry.failure = row.failure = "hevy_unavailable"
+            row.hevy, row.writing_since = "failed", None
+        else:
+            entry.failure = "taken_over"
         logger.info("The routine %s of account %s is not tried any more", row.session, account_id)
 
 

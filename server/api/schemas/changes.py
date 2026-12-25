@@ -35,16 +35,18 @@ class RoutineWrite(BaseModel):
     (or the undo is made), the program has moved, and every routine of the change ends as
     `written`, `pending` or `failed`. A refusal of the first or the only routine therefore
     gives a change with a `failed` routine, never an error with nothing recorded. A routine
-    that Ninety itself declines to write counts as refused by Hevy: when Hevy has no single
-    built-in exercise for one of its lifts, or a routine or folder is in a state Ninety will
-    not touch, the change stands with that routine `failed` and `hevy_refused`. Only when
-    Hevy could not be reached before anything was attempted does the operation answer 503
-    `hevy_unavailable` with nothing changed. Nothing is ever in Hevy that no change names.
+    that Ninety itself declines to write ends the same way: when Hevy has no single built-in
+    exercise for one of its lifts, or a routine or folder is in a state Ninety will not
+    touch, the change stands with that routine `failed` and `not_written_by_ninety`. Only
+    when Hevy could not be reached before anything was attempted does the operation answer
+    503 `hevy_unavailable` with the program unchanged. Nothing is ever in Hevy that no change
+    names.
 
     Whose routine it is. Each routine of the program is owed by one change, the newest that
     planned it: `ProgramRoutine.change_id`. When a newer change plans the same routine, the
-    routine is the newer change's to write; the older change keeps the entry as it ended and
-    is no longer retried for it. A change to another track takes nothing over.
+    routine is the newer change's to write and the older change is no longer retried for it.
+    The older one keeps the entry as it ended; one that was still `pending` becomes `failed`
+    with `taken_over`. A change to another track takes nothing over.
 
     Sending it again. Repeating the operation that made a change, `accept_proposal` with its
     `proposal_id` or `undo_last_change` with the ID in its `undoes`, always answers with
@@ -89,13 +91,16 @@ class RoutineWrite(BaseModel):
             description="Why the write failed; `null` unless `hevy` is `failed`. "
             "`hevy_routine_limit`: the routine had to be created and a free Hevy "
             "account holds four; remove one in Hevy. `hevy_not_connected`: Hevy no "
-            "longer accepts the stored tokens; sign in again. `hevy_refused`: the write"
-            " could not be made for a reason Ninety cannot mend. Hevy refused it, Hevy "
-            "has no single built-in exercise for one of the lifts, or a routine or "
-            "folder in Hevy is in a state Ninety will not touch, as when it cannot tell"
-            " which one is its own. `hevy_unavailable`: Hevy did not answer for 24 "
-            "hours. The change that owes the routine is finished by sending its "
-            "operation again, as `RoutineWrite` says."
+            "longer accepts the stored tokens; sign in again. `hevy_refused`: Hevy "
+            "refused the write, or answered in a form Ninety cannot read. "
+            "`not_written_by_ninety`: Ninety itself declined to write it, because "
+            "Hevy has no single built-in exercise for one of the lifts, or because a "
+            "routine or folder in Hevy is in a state Ninety will not touch, as when "
+            "it cannot tell which one is its own. `taken_over`: a newer change owes "
+            "this routine now, and this one will never write it. `hevy_unavailable`: "
+            "Hevy did not answer for 24 hours, or every try in that time was one that"
+            " Ninety itself refused to send. The change that owes the routine is "
+            "finished by sending its operation again, as `RoutineWrite` says."
         ),
     ]
     written_at: datetime | None
@@ -121,21 +126,30 @@ class RoutineWrite(BaseModel):
 
 class Change(BaseModel):
     """One change Ninety made: the program and the routines before and after, and the
-    calculation."""
+    calculation.
+
+    An undo is a change too, of kind `undo`. Its `undoes` names the change it reverted, whose
+    `undone_by` names the undo; its `proposal_id` is `null`, its `workout_id` is that of the
+    reverted change, and its effect leads back to the program before that change. It is
+    never undone itself. Finishing one that has a routine `failed` or `pending` is sending
+    `undo_last_change` again with the ID in its `undoes`."""
 
     id: str
-    kind: ChangeKind
+    kind: Annotated[
+        ChangeKind,
+        Field(description="`undo` for an undo; otherwise the kind of the proposal it came from."),
+    ]
     applied_by: Annotated[
         Actor,
         Field(
             description="Who accepted or undid: `user` in the app, `assistant` through MCP, "
-            "`ninety` in automatic mode."
+            "`ninety` in automatic mode, which never undoes."
         ),
     ]
     created_at: datetime
     proposal_id: Annotated[
         str | None,
-        Field(description="`null` for an undo."),
+        Field(description="`null` for an undo, which no proposal prepares."),
     ]
     workout_id: str | None
     effect: Effect
@@ -159,5 +173,5 @@ class Change(BaseModel):
 
 
 class ChangePage(BaseModel):
-    items: Annotated[list[Change], Field(description="Newest first.")]
+    items: Annotated[list[Change], Field(description="Newest first, by Ninety's own ID.")]
     next_cursor: Annotated[str | None, Field(description="`null` on the last page.")]

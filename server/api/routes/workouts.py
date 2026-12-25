@@ -18,11 +18,12 @@ from server.api.errors import CodedError
 from server.api.routes.program import no_program
 from server.api.routes.programs import BoundedRoute, refuse
 from server.api.routes.proposals import described as described_proposal
-from server.api.routes.proposals import described_effect, read_id
+from server.api.routes.proposals import described_effect, described_verdict, read_id
 from server.api.routes.settings import forbid_storing
 from server.api.schemas import proposals as proposal_schemas
 from server.api.schemas import workouts as schemas
 from server.domain.changes.automatic import ninety_accepts
+from server.domain.changes.replacing import in_hevy
 from server.domain.hevy_routines.connected import HevyAccount
 from server.domain.programs.previewing import Refused
 from server.domain.proposals.calculating import Missing
@@ -66,18 +67,19 @@ def described(workout: WorkoutView) -> schemas.Workout:
         started_at=workout.started_at,
         status=schemas.WorkoutStatus(workout.status),
         held=None if workout.held is None else schemas.WorkoutHeld(workout.held),
-        verdicts=[proposal_schemas.Verdict.model_validate(each) for each in workout.verdicts],
+        verdicts=[described_verdict(each) for each in workout.verdicts],
         proposal_id=None if workout.proposal_id is None else str(workout.proposal_id),
         can_count=workout.can_count,
         can_recalculate=workout.can_recalculate,
     )
 
 
-def pending() -> CodedError:
+def pending(proposal_id: int) -> CodedError:
     return CodedError(
         409,
         "A proposal for this lift or this workout waits for a decision. Accept or reject it first.",
         "proposal_pending",
+        proposal_id=proposal_id,
     )
 
 
@@ -120,10 +122,11 @@ def list_workouts(
     ] = None,
     limit: Annotated[int, Query(ge=1, le=100, description="The most items to return.")] = 20,
 ) -> schemas.WorkoutPage:
-    """List what Ninety decided about each workout it was told of, newest first.
+    """List what Ninety decided about each workout it was told of, newest first: by Ninety's
+    own ID, the last one recorded first, and not by when the workout started.
 
     Hevy: no call.
-    Errors: 401 `unauthorized`, 422 `invalid_request`."""
+    Errors: 401 `unauthorized`, 422 `invalid_request`, 429 `rate_limited`."""
     before = None if cursor is None else read_id(cursor)
     if cursor is not None and before is None:
         refuse("query", {"cursor": ["is not the `next_cursor` of a page"]})
@@ -145,7 +148,7 @@ def read_workout(
     """Read what Ninety decided about one workout.
 
     Hevy: no call.
-    Errors: 401 `unauthorized`, 404 `not_found`."""
+    Errors: 401 `unauthorized`, 404 `not_found`, 429 `rate_limited`."""
     mark_stale(session, current.account_id, datetime.now(UTC))
     workout = rows.one(Workout, Workout.id == read_id(workout_id))
     [answer] = view(session, current.account_id, [workout])
@@ -157,12 +160,15 @@ def propose_count_anyway(
     workout_id: str, current: CurrentSession, asked: schemas.CountRequest, session: SessionDep
 ) -> proposal_schemas.Proposal:
     """Prepare counting a held workout anyway, with the outcome the user chose. The week is
-    then counted by hand: no logged set is stored or quoted.
+    then counted by hand: no logged set is stored or quoted. After such a count was undone,
+    the workout can be counted by hand again while `can_count` is true.
 
     Hevy: no call.
-    Errors: 401 `unauthorized`, 404 `no_program`, 404 `not_found`, 409 `proposal_pending`
-    (a pending proposal of origin `workout` or `user` holds the track), 409 `workout_closed`
-    (`can_count` is false for any other reason), 422 `invalid_request`."""
+    Errors: 401 `unauthorized`, 404 `no_program`, 404 `not_found`, 409 `proposal_pending` (a
+    pending proposal of origin `workout` or `user` holds the track), 409 `workout_closed`
+    (`can_count` is false for any other reason), 413 `content_too_large`, 422
+    `invalid_request` (also for a `track` the workout cannot be counted for: one its routine
+    does not hold), 429 `rate_limited`."""
     answer = propose_count(
         session,
         current.account_id,
@@ -174,15 +180,15 @@ def propose_count_anyway(
     )
     match answer:
         case Proposal():
-            return described_proposal(answer)
+            return described_proposal(session, answer)
         case Refused(fields):
             refuse("body", fields)
         case Missing.PROGRAM:
             raise no_program()
         case NotCounted.CLOSED:
             raise closed()
-        case Conflict.PENDING:
-            raise pending()
+        case Conflict(holder):
+            raise pending(holder)
         case NotCounted.NOT_FOUND | Missing.TRACK:
             raise HTTPException(404)
 
@@ -196,12 +202,16 @@ def recalculate(
     an undo. Without one it asks Hevy for the workouts it has not judged.
 
     Each workout is handled as if Hevy had just announced it: a workout that moves a track
-    gets a proposal, and in automatic mode the server then accepts that proposal.
+    gets a proposal, and in automatic mode the server then accepts that proposal. Never the
+    proposal of a workout that had one the user rejected, or whose change was undone: that
+    one waits for the user, in automatic mode too.
 
     Hevy: reads workouts. In automatic mode the accepted proposals write routines.
-    Errors: 401 `unauthorized`, 403 `assistant_not_allowed`, 403 `hevy_not_connected`,
-    404 `no_program`, 404 `not_found`, 409 `workout_closed` (`can_recalculate` is false),
-    422 `invalid_request`, 503 `hevy_unavailable`."""
+    Errors: 401 `unauthorized`, 403 `assistant_not_allowed`, 403 `hevy_not_connected`, 404
+    `no_program`, 404 `not_found`, 409 `workout_closed` (`can_recalculate` is false), 413
+    `content_too_large`, 422 `invalid_request`, 429 `rate_limited`, 503 `hevy_unavailable`
+    (also when Hevy refuses or answers in a form Ninety cannot read; a workout that was
+    named is `failed` then instead)."""
     now = datetime.now(UTC)
     if asked.workout_id is None:
         judged = recalculate_new(account, now, accept)
@@ -216,23 +226,31 @@ def recalculate(
 def dry_run(account: HevyAccountDep, asked: schemas.DryRunRequest) -> schemas.DryRun:
     """Judge a workout against the program as it stands and return what it would do, without
     storing or writing anything: no workout record, no proposal, no change. A workout that
-    was already counted is judged like any other, so it is usually `stale`.
+    was already counted is judged like any other, so it is usually `stale`. For one whose
+    change was undone it says what `recalculate` would do. Like a workout announced now, it
+    can also be held as `paused` or `awaiting_decision`.
+
+    Without a workout it takes the newest in Hevy, and passes over any it cannot read.
 
     Hevy: reads one workout.
     Errors: 401 `unauthorized`, 403 `hevy_not_connected`, 404 `no_program`, 404 `not_found`,
-    404 `no_workout` (Hevy has none), 422 `invalid_request`, 503 `hevy_unavailable`."""
+    404 `no_workout` (Hevy has none), 413 `content_too_large`, 422 `invalid_request`, 429
+    `rate_limited`, 503 `hevy_unavailable` (also when Hevy refuses or answers in a form
+    Ninety cannot read)."""
     newest = asked.workout_id is None
     workout_id = None if asked.workout_id is None else read_id(asked.workout_id)
     judged = judge_only(account, workout_id, newest, datetime.now(UTC))
     if isinstance(judged, NotAnswered):
         refuse_reading(judged)
     if judged.proposal is None:
-        verdicts = [proposal_schemas.Verdict.model_validate(each) for each in judged.verdicts]
+        verdicts = [described_verdict(each) for each in judged.verdicts]
         effect = proposal_schemas.Effect(
             verdicts=verdicts, tracks=[], preferences=None, routines=[]
         )
     else:
-        effect = described_effect(judged.proposal)
+        with account.sessions.begin() as session:
+            replaced = in_hevy(session, account.account_id)
+        effect = described_effect(judged.proposal, replaced)
     return schemas.DryRun(
         started_at=judged.started_at,
         held=None if judged.held is None else schemas.WorkoutHeld(judged.held),
@@ -254,8 +272,9 @@ def simulate_workout(
     created in Hevy.
 
     Hevy: no call. In automatic mode the accepted proposal writes a routine.
-    Errors: 401 `unauthorized`, 403 `assistant_not_allowed`, 404 `no_program`,
-    404 `not_found` (no such track), 409 `not_demo`, 422 `invalid_request`."""
+    Errors: 401 `unauthorized`, 403 `assistant_not_allowed`, 404 `no_program`, 404
+    `not_found` (no such track), 409 `not_demo`, 413 `content_too_large`, 422
+    `invalid_request`, 429 `rate_limited`."""
     answer = simulating.simulate(
         sessions,
         caller.account_id,

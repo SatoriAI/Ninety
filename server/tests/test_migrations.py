@@ -98,3 +98,40 @@ def test_a_change_from_before_is_taken_for_one_that_may_have_written(
             "squat": False,
         }
         engine.dispose()
+
+
+def test_an_older_version_calls_the_newer_failures_by_the_names_it_knows(
+    database: Engine, development_url: URL, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with empty_database(development_url, f"{database.url.database}_failures") as url:
+        monkeypatch.setenv("DATABASE_URL", url.render_as_string(hide_password=False))
+        command.upgrade(Config(ALEMBIC_INI), "head")
+        engine = create_engine(url)
+        world = World(sessionmaker(engine)).with_program()
+        failures = {
+            "overhead_press": "taken_over",
+            "deadlift": "not_written_by_ninety",
+            "bench_press": "hevy_routine_limit",
+        }
+        reads = {"change_routines": ", written_at = NULL, created = NULL", "program_routines": ""}
+        with world.sessions.begin() as session:
+            for table, emptied in reads.items():
+                for slug, failure in failures.items():
+                    session.execute(
+                        text(
+                            f"UPDATE {table} SET hevy = 'failed', failure = :failure{emptied}"
+                            " WHERE session = :slug"
+                        ),
+                        {"slug": slug, "failure": failure},
+                    )
+        command.downgrade(Config(ALEMBIC_INI), "0010")
+        with world.sessions() as session:
+            for table in reads:
+                rows = session.execute(text(f"SELECT session, failure FROM {table}"))
+                assert dict(rows.tuples().all()) == {
+                    "overhead_press": "hevy_unavailable",
+                    "deadlift": "hevy_refused",
+                    "bench_press": "hevy_routine_limit",
+                    "squat": None,
+                }
+        engine.dispose()

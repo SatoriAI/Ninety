@@ -21,6 +21,7 @@ from server.domain.hevy_routines.creating import (
     own_folder,
     read_or_add,
 )
+from server.domain.hevy_routines.declining import Declined
 from server.domain.hevy_routines.describing import describe, exercises_of, name_of
 from server.domain.hevy_routines.exercises import find_exercises
 from server.domain.hevy_routines.gate import WriteGate
@@ -79,6 +80,9 @@ def write_routine(
         return RoutineResult("failed", "hevy_not_connected")
     except HevyRoutineLimit:
         return RoutineResult("failed", "hevy_routine_limit")
+    except Declined as failure:
+        logger.warning("The routine %s is not written: %s", plan.session, failure)
+        return RoutineResult("failed", "not_written_by_ninety")
     except HevyError as failure:
         logger.warning("Writing the routine %s failed: %s", plan.session, failure)
         return RoutineResult("failed", "hevy_refused")

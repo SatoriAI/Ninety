@@ -69,12 +69,14 @@ class JudgedWorkout:
 
 @dataclass(frozen=True)
 class CountAnyway:
-    """A held workout that is counted by hand, with the outcome that was chosen and no set."""
+    """A held workout that is counted by hand, with the outcome that was chosen and no set. `state`
+    is the program as it stands, with the track opened when that is for this workout."""
 
     workout_id: int
     track: TrackSlug
     outcome: Outcome
     started_at: datetime
+    state: ProgramState
 
 
 type Asked = NewProgram | NewPreferences | NewTrainingMax | Skip | JudgedWorkout | CountAnyway
@@ -125,10 +127,10 @@ def calculate(
 
 
 def _counted(current: CurrentProgram, asked: CountAnyway) -> Calculated | Refused:
-    definition, state, prefs = current.definition, current.state, current.prefs
+    definition, prefs = current.definition, current.prefs
     try:
         result = count_anyway(
-            definition, state, prefs, asked.track, asked.outcome, asked.started_at
+            definition, asked.state, prefs, asked.track, asked.outcome, asked.started_at
         )
     except ValueError as error:
         return Refused({"track": [str(error)]})
