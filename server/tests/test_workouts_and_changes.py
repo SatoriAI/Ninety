@@ -63,11 +63,11 @@ def world(sessions: sessionmaker[Session]) -> Iterator[World]:
 
 
 def done_as_planned(
-    world: World, lift: str, title: str, at: datetime, name: str = ""
+    world: World, lift: str, title: str, at: datetime, name: str = "", sets: str = ""
 ) -> HevyWorkout:
-    """A workout as planned, from the routine in Hevy."""
+    """A workout as planned, or with other `sets`, from the routine in Hevy."""
     routine = world.ours()[title]
-    sets = ", ".join(sets_as_planned(world.gate.account, lift))
+    sets = sets or ", ".join(sets_as_planned(world.gate.account, lift))
     template = {"exercise_template_id": routine.exercises[0].exercise_template_id}
     done = hevy_workout(name or f"w-{lift}", at, sets, lift, routine.id)
     exercises = (*done.exercises[:1], done.exercises[1].model_copy(update=template))

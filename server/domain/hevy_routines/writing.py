@@ -4,6 +4,7 @@ import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
+from enum import Enum
 
 from ninety_engine.plans import RoutinePlan
 from ninety_engine.program import ProgramDefinition
@@ -20,7 +21,7 @@ from server.domain.hevy_routines.creating import (
     own_folder,
     read_or_add,
 )
-from server.domain.hevy_routines.describing import describe, name_of
+from server.domain.hevy_routines.describing import describe, exercises_of, name_of
 from server.domain.hevy_routines.exercises import find_exercises
 from server.domain.hevy_routines.gate import WriteGate
 from server.domain.hevy_routines.models import HevyRoutine
@@ -43,12 +44,21 @@ class RoutineResult:
     created: bool | None = None
 
 
+class LeftAlone(Enum):
+    LEFT_ALONE = "left_alone"
+
+
+# To put back what no write has changed: whatever Hevy holds is right.
+LEFT_ALONE = LeftAlone.LEFT_ALONE
+
+
 def write_routine(
     gate: WriteGate,
     definition: ProgramDefinition,
     plan: RoutinePlan,
     now: datetime,
     keep: Callable[[Routine | None], None],
+    put_back: Routine | LeftAlone | None = None,
 ) -> RoutineResult:
     """Write the routine that Ninety owns for this session of the program, or create it first. Safe
     to call again after any end, and after none: it goes on where the last call stopped.
@@ -56,9 +66,12 @@ def write_routine(
     A write replaces the whole routine. `keep` is given what Hevy holds immediately before, or None
     when that is nothing, and has to have stored it when it returns.
 
+    With `put_back`, the content of that routine is written instead of the plan's.
+
     Like signing in, it commits by itself: no transaction is open while Hevy answers."""
     try:
-        return RoutineResult("written", created=bring_to_hevy(gate, definition, plan, now, keep))
+        created = bring_to_hevy(gate, definition, plan, now, keep, put_back)
+        return RoutineResult("written", created=created)
     except HevyUnavailable as failure:
         logger.warning("Writing the routine %s stays pending: %s", plan.session, failure)
         return RoutineResult("pending")
@@ -77,6 +90,7 @@ def bring_to_hevy(
     plan: RoutinePlan,
     now: datetime,
     keep: Callable[[Routine | None], None],
+    put_back: Routine | LeftAlone | None,
 ) -> bool:
     account = gate.account
     # Before anything is created, so that a lift Hevy does not have leaves nothing behind.
@@ -84,12 +98,14 @@ def bring_to_hevy(
     copy_once(account, now)
     folder_id = own_folder(gate, now)
     content = describe(plan, name_of(definition, plan), folder_id, templates)
+    if isinstance(put_back, Routine):
+        content = RoutineContent(put_back.title, folder_id, exercises_of(put_back))
     row = read_or_add(
         account, HevyRoutine(account_id=account.account_id, session=plan.session, code=new_code())
     )
     held = None if row.hevy_id is None else read_routine(gate, row.hevy_id, now)
     keep(held)
-    if held is not None and holds(held, content):
+    if held is not None and (put_back is LEFT_ALONE or holds(held, content)):
         # An earlier write got there, and its answer or our record of it was lost.
         return mark_named(gate, row, held.id, now)
     if row.hevy_id is not None:

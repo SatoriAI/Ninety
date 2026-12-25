@@ -9,7 +9,7 @@ from pydantic import SecretStr
 
 from server.domain.hevy_routines.describing import exercises_of
 from server.hevy.api import Routine, exactly
-from server.hevy.contents import ExerciseContent, RoutineContent, SetContent
+from server.hevy.contents import ExerciseContent, RepRangeContent, RoutineContent, SetContent
 from server.hevy.errors import (
     HevyAccessRefused,
     HevyError,
@@ -153,6 +153,21 @@ def test_whatever_a_user_can_put_in_a_routine_can_be_written_back() -> None:
             ],
         }
     }
+
+
+def test_a_rep_range_with_one_end_is_left_out_of_a_creation_only(hevy: Hevy) -> None:
+    ranges = RepRangeContent(Decimal(8), None), RepRangeContent(Decimal(8), Decimal(12)), None
+    sets = tuple(SetContent("normal", rep_range=one) for one in ranges)
+    content = RoutineContent("x", "42", (ExerciseContent("T", (), sets),))
+    hevy.answer = lambda *_: (201, {"routine": {"id": "routine-1"}})
+    CLIENT.create_routine(ACCESS, content)
+    hevy.answer = lambda *_: (200, {})
+    CLIENT.update_routine(ACCESS, "routine-1", content)
+    both = {"type": "normal", "rep_range": {"start": 8, "end": 12}}
+    half = {"type": "normal", "rep_range": {"start": 8, "end": None}}
+    created, updated = (json.loads(body)["routine"]["exercises"][0]["sets"] for body in hevy.bodies)
+    assert created == [{"type": "normal"}, both, {"type": "normal"}]
+    assert updated == [half, both, {"type": "normal"}]
 
 
 def test_the_body_has_the_digits_of_each_weight_and_of_the_folder() -> None:
