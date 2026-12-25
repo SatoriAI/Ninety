@@ -19,7 +19,7 @@ export const en = {
   'actor.ninety': 'Ninety, in automatic mode',
   'actor.user': 'you',
   'automatic.asks':
-    'Ninety still asks you about everything else: a workout counted by hand, a skipped week, a new training max, new settings, another unit, a new program, and anything an assistant proposes.',
+    'Ninety still asks you about everything else: a workout counted by hand, a skipped week, a new training max, new plates or other settings of the program, another unit, a new program, and anything an assistant proposes.',
   'automatic.confirm': 'Write into Hevy without asking me',
   'automatic.creates': 'If a Ninety routine is gone from Hevy, this creates it again.',
   'automatic.does':
@@ -420,7 +420,7 @@ export const en = {
   'privacy.stored.pushTokens':
     'Later, when there are iPhone and Android apps: a push token, which is needed to send notifications to your phone.',
   'privacy.stored.browser':
-    'In your browser, and only in the tab you use: your Ninety token, and the numbers you type into the form until you use them. Signing out removes both, and so does closing the tab.',
+    'In your browser, and only in the tab you use: your Ninety token, the numbers you type into the form until you use them, and what signing in needs while it is under way. Signing out removes the token and the numbers, and closing the tab removes everything.',
   'privacy.notStored.heading': 'What Ninety does not store',
   'privacy.notStored.workouts':
     'Your workouts and the sets you logged. Ninety reads a workout to calculate from it, and the workout itself stays in Hevy. The few weights and reps that Ninety does keep are listed above.',
@@ -434,7 +434,7 @@ export const en = {
     'Ninety keeps what it stores for as long as you have an account, except for this:',
   'privacy.retention.notifications': 'A notification from Hevy: {notificationDays} days.',
   'privacy.retention.otherWorkouts':
-    'The record of a workout that was not from a Ninety routine, or that is older than your program: {otherWorkoutDays} days, unless a proposal was made from it.',
+    'The record of a workout that was not from a Ninety routine, that is older than your program, or that Ninety could not read: {otherWorkoutDays} days, unless a proposal was made from it.',
   'privacy.retention.copy':
     'The copy of your routines and folders in Hevy: {copyDays} days. Their IDs stay.',
   'privacy.retention.lostAccess':
