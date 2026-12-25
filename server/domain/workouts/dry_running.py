@@ -77,6 +77,7 @@ def dry_run(
         )
         session.add(imagined)
         session.flush()
+        # The account is for the index, and nothing can show it: a workout in Hevy is one user's.
         same = select(Workout.id).where(
             Workout.account_id == account_id, Workout.hevy_id == workout.id
         )

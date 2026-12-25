@@ -12,7 +12,7 @@ from pydantic import SecretStr
 from sqlalchemy import Engine, delete, func, inspect, select, text, update
 from sqlalchemy.orm import Session, sessionmaker
 
-from server.domain.accounts import signing_in
+from server.domain.accounts import removing, signing_in
 from server.domain.accounts.locking import AccountGone
 from server.domain.accounts.models import Account, AccountSession, HevyConnection, SignIn
 from server.domain.accounts.removing import delete_account, remove_account
@@ -241,6 +241,34 @@ def test_two_writes_for_one_account_do_not_wait_for_each_other(
     assert world.ended(proposal) == {SQUAT: ("written", None)}
 
 
+def test_a_write_that_finds_a_deletion_under_way_waits_for_how_it_ends(
+    sessions: sessionmaker[Session],
+) -> None:
+    world = World(sessions).with_program()
+    proposal = world.propose(Skip(SQUAT))
+    with sessions() as deletion:
+        name = {"name": removing.lock_name(world.account)}
+        deletion.execute(removing.NO_WRITE_IS_SENT, name)
+        assert world.accept(proposal) is None
+        deletion.rollback()
+    assert (world.writes.calls, world.ended(proposal)) == ([], {SQUAT: ("pending", None)})
+    assert world.accept(proposal) is None
+    assert world.ended(proposal) == {SQUAT: ("written", None)}
+
+
+def test_a_write_for_one_account_holds_up_the_deletion_of_no_other(
+    sessions: sessionmaker[Session],
+) -> None:
+    writing, leaving = World(sessions), World(sessions, "user-2")
+    with (
+        ThreadPoolExecutor(1) as threads,
+        removing.sending_a_write(sessions, writing.account),
+    ):
+        threads.submit(delete_account, sessions, leaving.account).result(5)
+    with sessions() as session:
+        assert session.scalars(select(Account.id)).all() == [writing.account]
+
+
 def test_a_delivery_that_is_being_recorded_goes_with_the_account(
     sessions: sessionmaker[Session], database: Engine
 ) -> None:
@@ -310,6 +338,28 @@ def test_the_clean_up_deletes_an_account_30_days_after_access_was_lost(
         left = session.scalars(select(Account.id).order_by(Account.id)).all()
     assert left == [world.account for world in worlds[1:]]
     assert f"Account {worlds[0].account} was deleted: Hevy access was lost" in caplog.text
+
+
+def test_an_account_that_is_gone_does_not_keep_the_clean_up_from_the_others(
+    sessions: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    now = datetime.now(UTC)
+    worlds = [World(sessions, f"user-{number}") for number in range(2)]
+    nothing = {"sealed_tokens": None, "key_id": None, "access_expires_at": None}
+    with sessions.begin() as session:
+        session.execute(update(HevyConnection).values(**nothing, lost_at=now - 31 * DAY))
+    left = [world.account for world in worlds]
+
+    def deleted_just_before(session: Session, account_id: int, **asked: Any) -> None:
+        if len(left) == 2:
+            left.remove(account_id)
+            delete_account(sessions, account_id)
+        remove_account(session, account_id, **asked)
+
+    monkeypatch.setattr(removing, "remove_account", deleted_just_before)
+    removing.delete_abandoned_accounts(sessions, now)
+    with sessions() as session:
+        assert session.scalars(select(Account.id)).all() == []
 
 
 def test_an_account_that_signs_in_while_it_is_cleaned_up_stays(

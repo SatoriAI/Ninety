@@ -357,6 +357,20 @@ def test_another_routine_that_hevy_does_not_hold_says_nothing_about_this_one(
     assert world.held()["My squat"] == exercises_of(theirs)
 
 
+def test_what_hevy_refused_somebody_else_says_nothing_about_this_account(
+    world: UndoWorld, sessions: sessionmaker[Session]
+) -> None:
+    theirs = world.change_routine("Squat", made_their_own)
+    other = UndoWorld(sessions, "user-2")
+    other.with_program()
+    refused = other.propose(Skip(SQUAT))
+    other.writes.fail_at[0] = ("before", REFUSED)
+    other.accept(refused)
+    assert other.ended(refused) == {SQUAT: ("failed", "hevy_refused")}
+    world.undone(world.made(Skip(SQUAT)))
+    assert world.held()["My squat"] == exercises_of(theirs)
+
+
 def test_a_release_that_words_plans_differently_does_not_lose_what_the_user_had(
     world: UndoWorld,
 ) -> None:
