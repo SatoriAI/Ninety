@@ -79,13 +79,13 @@ const wait = (page: Page, milliseconds: number) =>
   milliseconds > 0 ? page.waitForTimeout(milliseconds) : Promise.resolve();
 
 for (const { what, first, keep, confirm, sends, open, done } of ACTIONS) {
-  for (const width of WIDTHS) {
-    for (const hand of EACH_HAND) {
-      test(`${what} at ${width} px by ${hand}: whatever moves the acting button under the hand, no double or triple press sends`, async ({
-        page,
-      }) => {
-        test.setTimeout(90_000);
-        await page.setViewportSize({ width, height: 844 });
+  for (const hand of EACH_HAND) {
+    test(`${what} by ${hand}, at every width: whatever moves the acting button under the hand, no double or triple press sends`, async ({
+      openScreen,
+    }) => {
+      test.setTimeout(90_000);
+      const atWidth = async (width: number) => {
+        const page = await openScreen(width, 844);
         await signIn(page, `${what}-${width}-${hand}-moving`.replaceAll(' ', '-'));
         await open(page);
         const { sent, allow } = await countSent(page, sends);
@@ -117,7 +117,7 @@ for (const { what, first, keep, confirm, sends, open, done } of ACTIONS) {
             await expect(button(page, confirm)).toBeVisible();
             expect(await isUnder(button(page, confirm), at)).toBe(true);
             await page.waitForTimeout(150);
-            expect(sent(), `${times} presses ${gap} ms apart`).toBe(0);
+            expect(sent(), `${width} px, ${times} presses ${gap} ms apart`).toBe(0);
             await button(page, keep).evaluate((element: HTMLElement) => element.click());
             await expect(button(page, first)).toBeEnabled();
           }
@@ -133,8 +133,9 @@ for (const { what, first, keep, confirm, sends, open, done } of ACTIONS) {
         await HANDS[hand](page, at.x, at.y);
         await done(page);
         expect(sent()).toBe(1);
-      });
-    }
+      };
+      await Promise.all(WIDTHS.map(atWidth));
+    });
   }
 }
 
@@ -158,12 +159,12 @@ const readAgain = (page: Page) =>
   page.evaluate(() => void window.dispatchEvent(new Event('visibilitychange')));
 
 for (const { what, first, keep, confirm, sends } of ACTIONS.slice(0, 2)) {
-  for (const width of WIDTHS) {
-    test(`${what} at ${width} px: the notice of a changed effect stays, and a double press sends nothing`, async ({
-      page,
-    }) => {
-      test.setTimeout(60_000);
-      await page.setViewportSize({ width, height: 844 });
+  test(`${what}, at every width: the notice of a changed effect stays, and a double press sends nothing`, async ({
+    openScreen,
+  }) => {
+    test.setTimeout(60_000);
+    const atWidth = async (width: number) => {
+      const page = await openScreen(width, 844);
       await signIn(page, `${what}-${width}-after-the-notice`);
       const { sent } = await countSent(page, sends);
       await openChanged(page);
@@ -178,20 +179,21 @@ for (const { what, first, keep, confirm, sends } of ACTIONS.slice(0, 2)) {
           await wait(page, gap);
           await HANDS[hand](page, at.x, at.y);
           await page.waitForTimeout(150);
-          expect(sent(), `${hand}, ${gap} ms`).toBe(0);
+          expect(sent(), `${width} px, ${hand}, ${gap} ms`).toBe(0);
           await expect(button(page, confirm)).toHaveCount(0);
         }
       }
-    });
-  }
+    };
+    await Promise.all(WIDTHS.map(atWidth));
+  });
 }
 
-for (const width of WIDTHS) {
-  test(`signing out everywhere at ${width} px: near the bottom edge nothing scrolls, and a double press sends nothing`, async ({
-    page,
-  }) => {
-    test.setTimeout(90_000);
-    await page.setViewportSize({ width, height: width === 320 ? 568 : 844 });
+test('signing out everywhere, at every width: near the bottom edge nothing scrolls, and a double press sends nothing', async ({
+  openScreen,
+}) => {
+  test.setTimeout(90_000);
+  const atWidth = async (width: number) => {
+    const page = await openScreen(width, width === 320 ? 568 : 844);
     await signIn(page, `signs-out-at-the-edge-${width}`);
     await acceptDirectly(page, (await proposeSamples(page)).id);
     await page.reload();
@@ -218,13 +220,14 @@ for (const width of WIDTHS) {
           await wait(page, gap);
           await HANDS[hand](page, at.x, at.y);
           await page.waitForTimeout(150);
-          expect(sent(), `${above} px, ${hand}, ${gap} ms`).toBe(0);
+          expect(sent(), `${width} px, ${above} px above, ${hand}, ${gap} ms`).toBe(0);
           await expect(first).toBeVisible();
         }
       }
     }
-  });
-}
+  };
+  await Promise.all(WIDTHS.map(atWidth));
+});
 
 for (const hand of EACH_HAND) {
   test(`a row that a read takes away between two presses by ${hand} does not sign out everywhere`, async ({
