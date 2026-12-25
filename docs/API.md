@@ -98,7 +98,7 @@ Every `propose_*` is open to an assistant, because none writes to Hevy and an as
 
 ## Connecting an assistant
 
-The authorization endpoints are served; the MCP endpoint is not yet, so a token has nowhere to be used until it is. An assistant gets a token of its own through an OAuth authorization that Ninety itself answers. Signing in with Hevy only says who the user is; a Hevy token is never what an assistant holds. The OAuth endpoints answer in the shapes of their RFCs and are not part of this contract. The consent is in this contract: four operations, all open to a user's session only, so that an assistant can never widen its own access or see another assistant.
+The authorization endpoints and the MCP endpoint are served. An assistant gets a token of its own through an OAuth authorization that Ninety itself answers. Signing in with Hevy only says who the user is; a Hevy token is never what an assistant holds. The OAuth endpoints answer in the shapes of their RFCs and are not part of this contract. The consent is in this contract: four operations, all open to a user's session only, so that an assistant can never widen its own access or see another assistant.
 
 1. The assistant sends the browser to Ninety's authorization endpoint. The server checks the request, stores it for 10 minutes and sends the browser to the app's `/connect` with a random handle in the fragment. There is no cookie, so only the app knows who the user is; it signs the user in first when it has to.
 2. `look_up_assistant_request` gives the consent screen what it shows: the name the assistant gives itself, the host it identifies itself from, the host the answer goes to and the whole address with its port, whether that is a program on the user's own device, and the scopes. The name is the one text on that screen Ninety did not write, which is why the hosts are always beside it.
@@ -121,6 +121,8 @@ The OAuth endpoints, as served. All addresses are under `PUBLIC_URL`, which is a
 - **The code** is spent by the first exchange that presents it with all its parameters, right or wrong.
 - **Limits.** Each endpoint has the rate limit of the sign-in operations and answers 429 with `Retry-After`; the token endpoint says it as `temporarily_unavailable`. A body over 8 KiB is 413.
 - **From a browser.** The metadata and the token endpoint can be read by a script of any origin (`Access-Control-Allow-Origin: *`); the authorization endpoint cannot.
+
+The MCP endpoint, as served. `POST /mcp` speaks Streamable HTTP with one JSON answer per request and no session. `GET /.well-known/oauth-protected-resource/mcp` says where its authorization server is. Without a valid token of Ninety for this resource the answer is 401 with `WWW-Authenticate: Bearer`, which names that metadata and the scope to ask for; a tool whose scope the token lacks answers 403 `insufficient_scope` with the scope. A tool is an operation of this contract and answers its schema: `get_program` is `read_program`, `read_settings` is `read_settings`. What the operation refuses is a tool error that begins with the operation's code, such as `no_program`.
 
 `list_assistants` is the record of what the user approved and `delete_assistant` ends one. `delete_all_sessions` ends them all, with every approval whose code was not exchanged yet, and `delete_account` removes them with everything else. Access lasts 30 days from the approval and is never extended; after it the assistant asks again.
 

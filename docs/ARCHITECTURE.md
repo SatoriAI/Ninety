@@ -302,11 +302,27 @@ With `automatic` on, Ninety accepts the proposal a workout leads to, through the
 
 ## MCP server (`server/mcp/`, path `/mcp`)
 
-- Official MCP Python SDK, Streamable HTTP transport, same service as the REST API.
+- Official MCP Python SDK (`mcp`, pinned), Streamable HTTP transport, same service as the REST API.
 - Read the current specification before writing code. As of December 2026 the latest stable revision is 2026-07-28: no protocol-level sessions, no `initialize` handshake, Dynamic Client Registration deprecated. The server is stateless.
-- Authorization per the specification: the server is a resource server with Protected Resource Metadata (RFC 9728); tokens are issued by our backend, which delegates user login to Hevy. The authorization server is served: see [Authorizing an assistant](#authorizing-an-assistant). The MCP endpoint itself is not yet.
+- Authorization per the specification: the server is a resource server with Protected Resource Metadata (RFC 9728); tokens are issued by our backend, which delegates user login to Hevy. See [Authorizing an assistant](#authorizing-an-assistant).
+
+**As served.** `POST /mcp` answers each request with one JSON body and keeps nothing between two, so any process answers any request. The SDK serves the protocol, for clients of revision 2026-07-28 and of the handshake revisions alike; `create_app` runs its task group in the application's lifespan. The endpoint is a route of the API's own router (`server/api/routes/mcp.py`), never a mount, which would answer in the web app's place. What comes before the SDK is `McpEndpoint`, in the order that costs least first:
+
+1. **Host and origin.** Only the host of `PUBLIC_URL` is answered (421 otherwise; a local run also answers at loopback names). A request that names any `Origin` is refused with 403, also a preflight: no client that runs in a page is supported, and the specification asks a server to refuse an origin it does not know. Behind a proxy that rewrites `Host`, every request would be 421. The switch for that is `validate_host=False` of the SDK's `TransportSecuritySettings`, built in `transport_security`; the origin is still checked then. It is not a variable of the environment today.
+2. **A token at all.** Without `Authorization: Bearer` the answer is 401 with `WWW-Authenticate: Bearer resource_metadata="...", scope="ninety:read"`, before anything is read or looked up.
+3. **The body,** at most 64 KiB, else 413.
+4. **A place,** on the lane of the signed-in requests, as for the REST API: an account's assistant and its app share the account's five places, and waiting ends with 429 and `Retry-After`. The place is given back when the answer begins.
+5. **Whose token it is:** `find_access` with exactly `Settings.mcp_resource`, in a thread and a transaction of its own. A user's session, a token for another resource, an expired or ended one: 401 with `error="invalid_token"`.
+6. **The scope of the tool that is called.** A token that lacks it gets 403 with `error="insufficient_scope"` and the scope to ask for. The tool checks the same again, since it is the tool that must not run. The list of tools is the same for every token.
+
+`GET /.well-known/oauth-protected-resource/mcp` names `Settings.mcp_resource` and `Settings.issuer`, the strings of the authorization server's own metadata. It is served at the path of the endpoint only: the specification asks for one of that, the root form and the challenge, and Ninety has the first and the last. The 413 and the 429 are the API's own error body, the 401 and the 403 of a scope are RFC 6750's, and what the SDK's check of the host and the origin refuses is a line of text. Every answer of `/mcp` says `Cache-Control: no-store`, except an error of ours. Nothing of a token is logged at any level, and nothing of a request's body above the SDK's debug level.
+
+**A tool is the REST operation.** `server/mcp/tools.py` gives each tool the route function of the operation and returns the contract's model, which is also the tool's output schema. `answer` runs it in one transaction with the assistant's session row, which it loads by the ID the endpoint found; the token is never passed on. A refusal the contract names is a tool error that begins with its code; a session or an account that ended meanwhile is a protocol error, and the next request is 401; anything else is the SDK's neutral error. Served today: `get_program` (`read_program`) and `read_settings`.
+
 - Which revision and which client registration method Claude and ChatGPT support today is checked in a spike before the authorization is built. The result is recorded in `docs/DECISIONS.md`.
 - The server has no model of its own. The user's own assistant answers.
+
+The tools the project committed to, of which the first is served:
 
 | Tool | Kind | Returns |
 | --- | --- | --- |

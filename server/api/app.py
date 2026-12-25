@@ -1,6 +1,9 @@
 from base64 import b64decode
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from starlette.routing import Route
 
 from server.api.admission import CONNECTIONS
 from server.api.client_documents import ClientDocuments
@@ -13,6 +16,7 @@ from server.api.routes import (
     changes,
     health,
     hevy_stub,
+    mcp,
     oauth,
     program,
     programs,
@@ -31,6 +35,7 @@ from server.domain.hevy_routines.opening import HevyDoor, door_to_hevy, door_to_
 from server.hevy.local_stub import LocalHevy
 from server.hevy.oauth import HevyOAuth, HevyOAuthClient
 from server.hevy.oauth_stub import HevyOAuthStub
+from server.mcp.tools import assistant_tools
 
 
 def hevy_for(settings: Settings) -> HevyOAuth:
@@ -52,7 +57,23 @@ def hevy_door_for(oauth: HevyOAuth, sealer: TokenSealer) -> HevyDoor:
 
 def create_app() -> FastAPI:
     settings = Settings()  # A missing secret stops the process here, before it accepts a request.
+    tools = assistant_tools()
+    # One answer of JSON for each request and nothing kept between two, so any process answers.
+    tools.streamable_http_app(
+        json_response=True,
+        stateless_http=True,
+        transport_security=mcp.transport_security(settings),
+        max_request_body_size=mcp.MAX_BODY_BYTES,
+    )
+
+    @asynccontextmanager
+    async def running_tools(_: FastAPI) -> AsyncIterator[None]:
+        # The SDK runs each request in a task group, which lives as long as the service does.
+        async with tools.session_manager.run():
+            yield
+
     app = GuardedApi(
+        lifespan=running_tools,
         title="Ninety API",
         version="1",
         generate_unique_id_function=lambda route: route.name,
@@ -82,6 +103,10 @@ def create_app() -> FastAPI:
     app.include_router(webhooks.router)
     app.include_router(oauth.router)
     app.include_router(oauth.slashed)
+    app.include_router(mcp.router)
+    # Routes of the API's own router, and not a mount, which would answer in the web app's place.
+    endpoint = mcp.McpEndpoint(tools.session_manager.handle_request, settings)
+    app.router.routes.append(Route(mcp.MCP_PATH, endpoint=endpoint))
     if isinstance(app.state.hevy, HevyOAuthStub):
         app.include_router(hevy_stub.router)
     if settings.web_app_directory is not None:
