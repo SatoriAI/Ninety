@@ -17,6 +17,7 @@ from server.domain.changes.opening_anew import open_anew, tracks_planned
 from server.domain.changes.waiting import ONE_WRITE_AT_MOST, is_due
 from server.domain.hevy_routines.comparing import holds_plan
 from server.domain.hevy_routines.gate import WriteGate
+from server.domain.hevy_routines.models import HevyRoutine
 from server.domain.hevy_routines.writing import RoutineResult, write_routine
 from server.domain.programs.catalogue import PROGRAMS
 from server.domain.programs.models import Program, ProgramRoutine
@@ -36,6 +37,8 @@ class OwedRoutine:
     definition: ProgramDefinition
     plan: RoutinePlan
     last_written: RoutinePlan | None
+    # `ChangeRoutine.may_have_written` before this try.
+    had_written: bool
     began: datetime
 
 
@@ -91,7 +94,12 @@ def begin(
     change = session.get_one(Change, change_id)
     [planned] = [one for one in change.result["plans"] if one["session"] == slug]
     row.writing_since = now
-    session.get_one(ChangeRoutine, (change_id, slug)).tried_at = now
+    entry = session.get_one(ChangeRoutine, (change_id, slug))
+    entry.tried_at = now
+    if entry.hevy == "failed":
+        # Asked for again, so it waits from now on: if this process dies, the worker goes on.
+        entry.hevy, entry.failure, entry.pending_since = "pending", None, now
+        row.hevy, row.failure = "pending", None
     return OwedRoutine(
         account_id=account_id,
         change_id=change_id,
@@ -99,6 +107,7 @@ def begin(
         definition=PROGRAMS[change.result["state"]["program"]],
         plan=from_json(RoutinePlan, planned),
         last_written=row.written_plan and from_json(RoutinePlan, row.written_plan),
+        had_written=entry.may_have_written,
         began=now,
     )
 
@@ -115,6 +124,9 @@ def waits_and_is_due(session: Session, change_id: int, slug: str, now: datetime)
 def keep_replaced(session: Session, owed: OwedRoutine, held: Routine | None, now: datetime) -> None:
     """Record what the write is about to replace.
 
+    What Hevy holds is the user's until a write of this change can have arrived. From then on
+    the reading before that write stays in `held_before`.
+
     Each reading is stored right before a write is sent. When an earlier try has read and Hevy now
     holds the whole plan, nothing is left to replace, whoever brought it there, and the reading
     before that stays. Anything less is replaced now, whatever the earlier try may have done."""
@@ -126,13 +138,12 @@ def keep_replaced(session: Session, owed: OwedRoutine, held: Routine | None, now
 
     content = held and held.model_dump(mode="json")
     entry = session.get_one(ChangeRoutine, (owed.change_id, owed.session))
-    first = entry.read_at is None
-    if not first and holds(owed.plan):
+    if entry.read_at is not None and holds(owed.plan):
         return
     # Of a routine that is gone, or never was, nothing differed: `created` says that.
     differed = held is not None and owed.last_written is not None and not holds(owed.last_written)
-    entry.held_before = content if first else entry.held_before
-    entry.replaced = content
+    entry.held_before = entry.held_before if entry.may_have_written else content
+    entry.replaced, entry.may_have_written = content, True
     entry.read_at, entry.differed = now, differed
 
 
@@ -145,6 +156,9 @@ def end(session: Session, owed: OwedRoutine, result: RoutineResult, now: datetim
     row.writing_since = None
     written_at = now if result.hevy == "written" else None
     entry = session.get_one(ChangeRoutine, (owed.change_id, owed.session))
+    if result.hevy == "failed" and not left_a_creation(session, entry):
+        # Hevy refused it or was not asked, so this try changed nothing.
+        entry.may_have_written = owed.had_written
     entry.hevy, entry.failure = result.hevy, result.failure
     entry.pending_since = (entry.pending_since or now) if result.hevy == "pending" else None
     entry.written_at = written_at
@@ -159,6 +173,14 @@ def end(session: Session, owed: OwedRoutine, result: RoutineResult, now: datetim
     session.flush()
     if written_at is not None:
         reopen(session, owed, written_at)
+
+
+def left_a_creation(session: Session, entry: ChangeRoutine) -> bool:
+    """Whether Hevy took the creation of the routine and refused only what came after it."""
+    if entry.read_at is None or entry.replaced is not None:
+        return False
+    routine = session.get_one(HevyRoutine, (entry.account_id, entry.session))
+    return routine.hevy_id is not None
 
 
 def reopen(session: Session, owed: OwedRoutine, written_at: datetime) -> None:

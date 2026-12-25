@@ -1,26 +1,42 @@
 """What Ninety puts into a routine, before it takes the shape Hevy wants."""
 
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Literal
 
 from ninety_engine.weights import Unit, Weight
 
 
 @dataclass(frozen=True)
-class SetContent:
-    type: Literal["warmup", "normal"]
-    weight: Weight
-    reps: int
+class RepRangeContent:
+    start: Decimal | None
+    end: Decimal | None
 
-    def __post_init__(self) -> None:
-        if self.weight.unit is not Unit.KG:
+
+@dataclass(frozen=True)
+class SetContent:
+    """Everything Hevy lets a set say. `None` says nothing. Most of it only the user writes, and
+    Ninety puts it back. Whole numbers where Hevy documents that it takes no other."""
+
+    type: str
+    weight_kg: Decimal | None = None
+    reps: int | None = None
+    rep_range: RepRangeContent | None = None
+    distance_meters: int | None = None
+    duration_seconds: int | None = None
+    custom_metric: Decimal | None = None
+
+    @classmethod
+    def planned(cls, kind: Literal["warmup", "normal"], weight: Weight, reps: int) -> "SetContent":
+        if weight.unit is not Unit.KG:
             raise ValueError("Hevy takes kilograms")
+        return cls(kind, Decimal(weight.digits), reps)
 
 
 @dataclass(frozen=True)
 class ExerciseContent:
     template_id: str
-    note: str
+    notes: tuple[str, ...]
     sets: tuple[SetContent, ...]
 
 

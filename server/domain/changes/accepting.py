@@ -182,6 +182,7 @@ def owe_routines(session: Session, change: Change, sessions: list[str], now: dat
                 account_id=change.account_id,
                 hevy="pending",
                 pending_since=now,
+                may_have_written=False,
             )
         )
         owed = {"change_id": change.id, "hevy": "pending", "failure": None}
