@@ -2,6 +2,13 @@
 
 One dated entry per decision: the decision, why, and what was rejected. Newest first.
 
+## 2026-12-25: Answers about an account stay out of caches, refusals included
+
+- **Every answer of the routers that hold something of an account carries `Cache-Control: no-store`,** an error like a success: the program, proposals, workouts, changes, settings, assistants and the session. It is set by a route class, `UnstoredRoute`. A dependency could not do it, because an exception replaces the response the dependency wrote to. Without it, as before: `read_health`, `list_programs`, `preview_program`, `delete_account`, and an error of the server's own, which is one neutral sentence.
+- **`AssistantDecision.approve` is a JSON boolean and nothing else.** A string or a number in its place is 422 and leaves the request undecided: the field grants access, so nothing is read into it.
+
+Tasks affected: none has to change. The app sends a boolean.
+
 ## 2026-12-25: The contract requires what is always sent, and a 503 says what it left alone
 
 - **`Verdict.name` and `RoutineChange.replaces` are in `required`.** They were always sent, and the app's fixtures carry them now.
