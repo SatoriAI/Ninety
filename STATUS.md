@@ -1,6 +1,6 @@
 # STATUS
 
-Ostatnia aktualizacja: 24.12.2026 (sesja 1 trwa). Scalone PR-y: #1-#5, #7-#20 (21, w tym #21 i #22). Otwarte: #40. Scalone 38 PR-ów (#1-#5, #7-#39). Następna migracja: 0005. Na `Ninety-API` ustawione też `PUBLIC_URL` i `BEHIND_PROXY=true`.
+Ostatnia aktualizacja: 24.12.2026 (sesja 1 trwa). Scalone PR-y: #1-#5, #7-#20 (21, w tym #21 i #22). Otwarte: #40, #41, #42. Scalone 38 PR-ów (#1-#5, #7-#39). Następna migracja: 0005. Na `Ninety-API` ustawione też `PUBLIC_URL` i `BEHIND_PROXY=true`.
 
 ## Stan względem bramki
 
@@ -63,7 +63,7 @@ Uzupełniona 23.12 z odpowiedzi Dawida: testu technicznego nie było; Hevy Pro j
 | 031 | Aplikacja: konfiguracja programu, ekran propozycji, odrzucenie, lista propozycji (bez przyjęcia) | D | Opus | **scalone** 24.12, PR #36, `Review 2/3: APPROVED` (reviewer), CI zielone na 04f983d. Zostaje: fokus po przygotowaniu/odrzuceniu; powrót do formularza w trakcie oczekiwania nic nie mówi (propozycja jest na stronie głównej); nowe zrzuty; strona prywatności o liczbach w karcie. Lista „co musi wiedzieć ekran przyjęcia” w komentarzu rundy 2 na PR #36 |
 | 032 | Ocena treningów czekających w kolejce przed zmianą ręczną / zmianą jednostki (funkcja dla jednego konta, 503 gdy nie da się odczytać) | B | Opus | w toku (`briefs/032-judge-before-a-change.md`) |
 | 033 | Worker ponowień zapisów (026 b2): 24 h, pierwszy odczyt rutyny, migracja 0008 | B | Opus | **scalone** 24.12, PR #39, `Review 1/3: APPROVED` (critical-reviewer), CI zielone na 0ece374. **Wdrożenie: trzecia usługa `python -m server.worker.finish_changes`.** Downgrade 0008 gubi pierwsze odczyty. Do zmiany kontraktu: słowa dla rutyny przejętej i dla odmowy własnej bramki (dziś `hevy_unavailable`) |
-| 034 | Aplikacja: przyjęcie propozycji, ekran zmiany, stan rutyn na stronie głównej, lista zmian (bez cofnięcia) | D | Opus | w toku (`briefs/034-app-accepting.md`) |
+| 034 | Aplikacja: przyjęcie propozycji, ekran zmiany, stan rutyn na stronie głównej, lista zmian (bez cofnięcia) | D | Opus | PR #40 (head 8d280b6), CI zielone; 758 linii źródeł; `Review 1/3` u reviewer (Opus) w toku. Do następnej zmiany kontraktu: pole mówiące, że propozycja to pierwsza zmiana konta (dziś aplikacja wnioskuje: rodzaj `program` bez `before`). Nieprodukowalne w testach przeglądarkowych: `hevy_unavailable` po 24 h, prawdziwa odmowa tokenu, worker ponowień |
 | 035 | `undo_last_change` (026 c): program wstecz, zapis `held_before`, szerszy kształt rutyny, migracja 0009 | B | Opus | w toku (`briefs/035-undo.md`); review krytyczne |
 | 022 | `set_training_max`, `change_unit` w silniku | A | Opus | **scalone** 24.12, PR #24, `Review 1/3: APPROVED` (critical-reviewer), CI zielone na 5048427. Silnik kompletny dla 5/3/1. Dla serwera (`accept_proposal`): przesunąć `opened_at` przy zapisie; ocenić oczekujące treningi przed zastosowaniem zmiany; test na oba. Do decyzji Dawida: ostrzeżenie przy zmianie jednostki (tam i z powrotem zawsze zabiera 0,5 kg albo 1-2 lb). Porządki: README silnika (round trip nigdy nie jest tożsamością), linia >80 pod D11 (b), jedna funkcja na powtórzone kontrole |
 | 023 | Stan programu, ustawienia i propozycje w bazie (migracja 0004), dziesięć operacji bez zapisu do Hevy | C | Opus | **scalone** 24.12: (a) PR #25, (b) PR #28 (`Review 2/3: APPROVED`, reviewer, CI zielone na 7e79c70). Seria żądań: zadanie 027, warunek wdrożenia |
@@ -201,7 +201,7 @@ PR #35 **scalony** 24.12 (CI zielone na 590139b, `main` zawarty). #37 i #38 musz
 
 PR #37 **scalony** 24.12 (`Review 2/3: APPROVED`, reviewer; CI zielone na b131329). #38: autor wciąga `main`, zmienia bazę na `main`, `drain` dostaje tylko `door.account`; potem krytyczne review.
 
-24.12 wieczór: PR #38 (head 8d93f08, baza `main`, CI zielone) w krytycznym review, runda 1 (a08ed0a). PR #39 (zadanie 033, head efee1cf, CI zielone) czeka na raport autora, potem krytyczne review. Zadanie 034 w toku. Zlecenia: 76, Fable 22.
+24.12 wieczór: PR #38 (head 8d93f08, baza `main`, CI zielone) w krytycznym review, runda 1 (a08ed0a). PR #39 (zadanie 033, head efee1cf, CI zielone) czeka na raport autora, potem krytyczne review. Zadanie 034 w toku. Zlecenia: 77, Fable 22.
 
 ### 24.12, PR #38 runda 1 (critical-reviewer): CHANGES REQUESTED, tylko testy
 
