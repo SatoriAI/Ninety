@@ -88,7 +88,8 @@ Accepting a proposal records a change. `can_undo` is true for one change at most
 
 The MCP tools call these same operations with a token of their own kind. What the server refuses by that kind:
 
-- `accept_proposal` and `undo_last_change` unless the user has switched `mcp_writes` on: 403 `mcp_writes_off`. It is off for a new account. With it on, an assistant may accept any proposal that exists, whatever its origin, and undo the last change.
+- `accept_proposal` and `undo_last_change` unless the user has switched `mcp_writes` on: 403 `mcp_writes_off`. It is off for a new account. With it on, an assistant may accept any proposal that exists, whatever its origin, except the first change of the account, and undo the last change.
+- `accept_proposal` for the first change of the account (`Proposal.first_change`) also with `mcp_writes` on: 403 `assistant_not_allowed`. It cannot be undone, so only the user accepts it, in the app, and only the user sends it again to finish it.
 - `reject_proposal` for a proposal whose origin is not `assistant`: 403 `assistant_not_allowed`, whether `mcp_writes` is on or off. A workout's proposal and the user's are rejected by the user.
 - `update_settings`, `delete_all_sessions`, `recalculate`, `simulate_workout` and `delete_account` always: 403 `assistant_not_allowed`. Each either changes what an assistant may do, removes the account, or can end in a write that no prepared proposal stands behind.
 

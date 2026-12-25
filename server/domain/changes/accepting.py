@@ -36,6 +36,7 @@ type Clock = Callable[[], datetime]
 class NotAccepted(Enum):
     NOT_FOUND = "not_found"
     MCP_WRITES_OFF = "mcp_writes_off"
+    FOR_THE_USER = "assistant_not_allowed"
     NOT_BY_NINETY = "not_by_ninety"
     REJECTED = "rejected"
     STALE = "stale"
@@ -85,6 +86,9 @@ def look_up(
         return NotAccepted.NOT_FOUND
     if applied_by == "assistant" and not read_switches(session, account_id).mcp_writes:
         return NotAccepted.MCP_WRITES_OFF
+    if applied_by == "assistant" and proposal.first_change:
+        # Nothing takes it back. Also not to finish it: what is left of it creates routines.
+        return NotAccepted.FOR_THE_USER
     if proposal.status == "rejected":
         return NotAccepted.REJECTED
     if proposal.status == "stale":

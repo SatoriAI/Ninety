@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from server.domain.accounts.hevy_access import NotConnected
 from server.domain.accounts.locking import AccountGone, lock_account
-from server.domain.accounts.models import Account
+from server.domain.accounts.models import Account, SessionKind
 from server.domain.base import Base
 from server.domain.changes.accepting import NotAccepted, accept
 from server.domain.changes.finishing import finish_routine
@@ -31,7 +31,7 @@ from server.domain.changes.models import Actor, Change, ChangeRoutine
 from server.domain.changes.opening_anew import open_anew
 from server.domain.hevy_routines.connected import HevyAccount
 from server.domain.hevy_routines.gate import WriteGate, WriteRefused
-from server.domain.hevy_routines.models import HevyRoutine
+from server.domain.hevy_routines.models import HevyBefore, HevyRoutine
 from server.domain.programs.models import Program, ProgramRoutine
 from server.domain.proposals.calculating import (
     Asked,
@@ -854,38 +854,87 @@ def test_a_proposal_rejected_while_hevy_is_reached_is_not_applied(world: World) 
 # Who may
 
 
+def let_assistants(world: World, on: bool) -> None:
+    with world.sessions.begin() as session:
+        replace_switches(session, world.account, Switches(mcp_writes=on))
+
+
 def test_an_assistant_accepts_only_while_the_user_lets_it(world: World) -> None:
-    proposal = world.propose(DEMO)
+    world.with_program()
+    proposal = world.propose(Skip(SQUAT))
     assert world.accept(proposal, "assistant") is NotAccepted.MCP_WRITES_OFF
-
-    def switch(on: bool) -> None:
-        with world.sessions.begin() as session:
-            replace_switches(session, world.account, Switches(mcp_writes=on))
-
-    switch(True)
+    let_assistants(world, True)
     # Asked again after Hevy answered.
-    world.hevy.before = lambda: switch(False)
+    world.hevy.before = lambda: let_assistants(world, False)
     assert world.accept(proposal, "assistant") is NotAccepted.MCP_WRITES_OFF
-    assert (world.writes.calls, world.counted(Program)) == ([], 0)
+    assert (world.writes.calls, world.state().track(SQUAT).week) == ([], 1)
     world.hevy.before = lambda: None
-    switch(True)
+    let_assistants(world, True)
     assert world.accept(proposal, "assistant") is None
     assert world.change(proposal).applied_by == "assistant"
-    switch(False)
+    let_assistants(world, False)
     assert world.accept(proposal, "assistant") is NotAccepted.MCP_WRITES_OFF
 
 
 def test_what_an_assistant_was_let_to_accept_is_written_to_the_end(world: World) -> None:
-    def switch(on: bool) -> None:
-        with world.sessions.begin() as session:
-            replace_switches(session, world.account, Switches(mcp_writes=on))
-
-    switch(True)
-    proposal = world.propose(DEMO)
-    world.writes.meanwhile = lambda _: switch(False)
+    world.with_program()
+    let_assistants(world, True)
+    proposal = world.propose(WITHOUT_WARMUP)
+    world.writes.meanwhile = lambda _: let_assistants(world, False)
     assert world.accept(proposal, "assistant") is None
     assert world.ended(proposal) == dict.fromkeys(LIFTS, WRITTEN)
     assert world.accept(proposal, "assistant") is NotAccepted.MCP_WRITES_OFF
+
+
+@pytest.mark.parametrize("by", ["user", "assistant"])
+def test_only_the_user_accepts_the_first_change_whoever_proposed_it(
+    world: World, by: SessionKind
+) -> None:
+    let_assistants(world, True)
+    proposal = world.propose(DEMO, by)
+    assert world.proposal(proposal).first_change
+    before, folders = world.stored(), list(world.hevy.folders)
+    world.hevy.before = lambda: pytest.fail("Hevy must not be asked")
+    assert world.accept(proposal, "assistant") is NotAccepted.FOR_THE_USER
+    assert (world.stored(), world.writes.calls, world.hevy.folders) == (before, [], folders)
+    assert (world.counted(Program), world.counted(HevyBefore)) == (0, 0)
+    world.hevy.before = lambda: None
+    assert world.accept(proposal) is None
+    assert world.ended(proposal) == dict.fromkeys(LIFTS, WRITTEN)
+
+
+def test_only_the_user_finishes_a_first_change_that_failed(world: World) -> None:
+    let_assistants(world, True)
+    world.writes.most_routines = 1
+    proposal = world.propose(DEMO)
+    assert world.accept(proposal) is None
+    full = ("failed", "hevy_routine_limit")
+    assert world.ended(proposal) == dict.fromkeys(LIFTS, full)
+    world.writes.most_routines = 5
+    before, calls = world.stored(), list(world.writes.calls)
+    assert world.accept(proposal, "assistant") is NotAccepted.FOR_THE_USER
+    assert (world.stored(), world.writes.calls) == (before, calls)
+    assert world.accept(proposal) is None
+    assert world.ended(proposal) == dict.fromkeys(LIFTS, WRITTEN)
+
+
+def test_after_a_first_change_that_wrote_nothing_the_next_one_still_takes_the_copy_first(
+    world: World,
+) -> None:
+    """Here `first_change` and the copy that automatic mode asks for say different things."""
+    let_assistants(world, True)
+    templates, world.hevy.templates = world.hevy.templates, []
+    first = world.propose(DEMO)
+    assert world.accept(first) is None
+    assert world.ended(first) == dict.fromkeys(LIFTS, ("failed", "not_written_by_ninety"))
+    world.hevy.templates = templates
+    second = world.propose(Skip(SQUAT))
+    assert not world.proposal(second).first_change
+    assert world.counted(HevyBefore) == 0
+    copied: list[int] = []
+    world.writes.meanwhile = lambda _: copied.append(world.counted(HevyBefore))
+    assert world.accept(second, "assistant") is None
+    assert (world.writes.calls, copied) == (["folder", "create", "update"], [1, 1, 1])
 
 
 def test_a_proposal_of_somebody_else_is_not_there(

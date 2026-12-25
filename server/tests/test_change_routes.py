@@ -126,6 +126,7 @@ def test_a_routine_that_waits_says_nothing_it_does_not_know_yet(
 REASONS = {
     NotAccepted.NOT_FOUND: (404, "not_found"),
     NotAccepted.MCP_WRITES_OFF: (403, "mcp_writes_off"),
+    NotAccepted.FOR_THE_USER: (403, "assistant_not_allowed"),
     NotAccepted.REJECTED: (409, "proposal_rejected"),
     NotAccepted.STALE: (409, "proposal_stale"),
     NotAccepted.HEVY_NOT_CONNECTED: (403, "hevy_not_connected"),
@@ -262,13 +263,17 @@ def accept_and_write_nothing(gate: WriteGate, number: int, by: Actor, clock: Clo
 
 
 def test_an_assistant_accepts_as_itself_once_the_user_allows_it(user: Caller) -> None:
-    proposal = user.propose(PROGRAM, DEMO)
+    first = user.propose(PROGRAM, DEMO)
     assistant = user.assistant()
-    path = f"{PROPOSALS}/{proposal['id']}/accept"
+    path = f"{PROPOSALS}/{first['id']}/accept"
     assert refusal(assistant.post(path)) == (403, ["mcp_writes_off"], [])
     with Session(user.database) as session, session.begin():
         replace_switches(session, user.account, Switches(mcp_writes=True))
-    accepted = accept(assistant, proposal)
+    # The first change is the user's alone, before and after it was made.
+    assert refusal(assistant.post(path)) == (403, ["assistant_not_allowed"], [])
+    accept(user, first)
+    assert refusal(assistant.post(path)) == (403, ["assistant_not_allowed"], [])
+    accepted = accept(assistant, user.propose(f"{SQUAT}/skip"))
     assert user.read(f"{CHANGES}/{accepted['change_id']}")["applied_by"] == "assistant"
 
 

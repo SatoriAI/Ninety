@@ -2,6 +2,10 @@
 
 One dated entry per decision: the decision, why, and what was rejected. Newest first.
 
+## 2026-12-25: Only the user accepts the first change of an account
+
+The change that makes the first program (`Proposal.first_change`) is accepted by the user in the app, never by an assistant, whatever `mcp_writes` says, and never by automatic mode; `accept_proposal` answers an assistant 403 `assistant_not_allowed`. It is the one change that cannot be undone, and with it Ninety takes its copy of what the user had in Hevy and creates its folder and routines.
+
 ## 2026-12-25: The contract gives the clients the facts they had to infer
 
 Fields, enum values and sentences are added to `server/openapi.yaml`; nothing is removed or renamed, and no operation is added.

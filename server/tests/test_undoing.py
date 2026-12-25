@@ -545,6 +545,15 @@ def test_an_assistant_undoes_only_while_the_user_lets_it(world: UndoWorld) -> No
     assert world.undo(change, "assistant") is NotUndone.MCP_WRITES_OFF
 
 
+def test_an_assistant_does_not_undo_the_first_change_either(world: UndoWorld) -> None:
+    with world.sessions.begin() as session:
+        replace_switches(session, world.account, Switches(mcp_writes=True))
+    stored = world.stored()
+    first = world.change(world.first_proposal()).id
+    assert world.undo(first, "assistant") is NotUndone.NOT_UNDOABLE
+    assert (world.stored(), world.writes.calls) == (stored, [])
+
+
 def test_a_change_of_somebody_else_is_not_there(
     world: UndoWorld, sessions: sessionmaker[Session]
 ) -> None:
