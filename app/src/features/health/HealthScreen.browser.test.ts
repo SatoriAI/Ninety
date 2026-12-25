@@ -1,6 +1,7 @@
-import { expect, test, type Page, type Route } from '@playwright/test';
+import { expect, type Page, type Route } from '@playwright/test';
 
 import { t } from '@/i18n/t';
+import { test } from '../../../browser-tests/test';
 
 const refusal = { detail: 'The API is being updated.', codes: ['updating'], fields: {} };
 

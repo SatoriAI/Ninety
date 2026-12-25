@@ -1,7 +1,11 @@
+from pathlib import Path
+
 from starlette.exceptions import HTTPException
 from starlette.responses import Response
 from starlette.staticfiles import StaticFiles
 from starlette.types import Scope
+
+from server.api.response_headers import page_headers
 
 # First path segments that belong to machines: an unknown path below one is an error, not a page.
 API_ROOTS = ("api", "mcp", "webhooks")
@@ -11,6 +15,10 @@ HASHED_DIRECTORIES = ("_expo/static/", "assets/")
 
 class WebApp(StaticFiles):
     """The exported web app. The router calls it for a request that no route matched."""
+
+    def __init__(self, directory: Path) -> None:
+        super().__init__(directory=directory)
+        self._headers = page_headers(directory / "index.html")
 
     async def get_response(self, path: str, scope: Scope) -> Response:
         if scope["method"] not in ("GET", "HEAD") or path.split("/")[0] in API_ROOTS:
@@ -26,6 +34,5 @@ class WebApp(StaticFiles):
         response.headers["cache-control"] = (
             "public, max-age=31536000, immutable" if hashed else "no-cache"
         )
-        # The browser returns from signing in to a page here, with a code in its address.
-        response.headers["referrer-policy"] = "no-referrer"
+        response.headers.update(self._headers)
         return response
