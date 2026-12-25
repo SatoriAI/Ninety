@@ -3,12 +3,16 @@ from alembic import command
 from alembic.config import Config
 from alembic.script import ScriptDirectory
 from sqlalchemy import URL, Engine, create_engine, inspect, text
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.orm import Session, sessionmaker
 
+from server.domain.accounts.assistant_grants import find_access
+from server.domain.accounts.secret_values import digest
 from server.domain.proposals.calculating import Skip
 from server.hevy.errors import HevyError
+from server.tests.accounts import NOW, add_account, add_token
 from server.tests.conftest import ALEMBIC_INI, empty_database
 from server.tests.test_accepting import DEMO, SQUAT, World
+from server.tests.test_assistants import RESOURCE, approved, connected
 
 
 def test_the_migrations_apply_to_an_empty_database(database: Engine) -> None:
@@ -135,3 +139,35 @@ def test_an_older_version_calls_the_newer_failures_by_the_names_it_knows(
                     "squat": None,
                 }
         engine.dispose()
+
+
+def test_the_grants_can_be_taken_away_and_take_the_tokens_for_mcp_with_them(
+    database: Engine, development_url: URL, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with empty_database(development_url, f"{database.url.database}_grants") as url:
+        monkeypatch.setenv("DATABASE_URL", url.render_as_string(hide_password=False))
+        command.upgrade(Config(ALEMBIC_INI), "head")
+        engine = create_engine(url)
+        sessions = sessionmaker(engine)
+        with sessions.begin() as session:
+            account = add_account(session)
+            user = add_token(session, account)
+        token = connected(sessions, account)
+        approved(sessions, account)
+        command.downgrade(Config(ALEMBIC_INI), "0011")
+        # Without the binding the assistant's token would be a session of the REST API.
+        with sessions() as session:
+            left = session.scalars(text("SELECT token_digest FROM sessions")).all()
+        assert left == [digest(user)] != [digest(token)]
+        command.upgrade(Config(ALEMBIC_INI), "head")
+        with sessions() as session:
+            assert session.scalar(text("SELECT count(*) FROM assistant_grants")) == 0
+            assert session.scalars(text("SELECT grant_id FROM sessions")).all() == [None]
+        assert find_access_of(sessions, connected(sessions, account)) == account
+        engine.dispose()
+
+
+def find_access_of(sessions: sessionmaker[Session], token: str) -> int | None:
+    with sessions() as session:
+        found = find_access(session, token, RESOURCE, NOW)
+        return None if found is None else found.account_id

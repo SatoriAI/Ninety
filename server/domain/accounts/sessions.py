@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from server.domain.accounts.models import AccountSession
+from server.domain.accounts.models import AccountSession, AssistantGrant, AssistantRequest
 from server.domain.accounts.secret_values import digest
 
 # From its creation. Using a session does not extend it.
@@ -11,9 +11,13 @@ SESSION_LIFETIME = timedelta(days=30)
 
 
 def find_session(session: Session, token: str, now: datetime) -> AccountSession | None:
+    """For the REST API. A token that is bound to a grant was issued for `/mcp` and is nobody's
+    here: see `find_access` for the other direction."""
     return session.scalar(
         select(AccountSession).where(
-            AccountSession.token_digest == digest(token), AccountSession.expires_at > now
+            AccountSession.token_digest == digest(token),
+            AccountSession.expires_at > now,
+            AccountSession.grant_id.is_(None),
         )
     )
 
@@ -23,6 +27,12 @@ def end_session(session: Session, session_id: int) -> None:
 
 
 def end_all_sessions(session: Session, account_id: int) -> None:
+    """Every token there is for the account, and every approval that could still become one.
+
+    The approvals first: one whose code is being exchanged right now makes this wait, and the
+    statements after it then see the grant it became."""
+    session.execute(delete(AssistantRequest).where(AssistantRequest.account_id == account_id))
+    session.execute(delete(AssistantGrant).where(AssistantGrant.account_id == account_id))
     session.execute(delete(AccountSession).where(AccountSession.account_id == account_id))
 
 
