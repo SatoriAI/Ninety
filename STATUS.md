@@ -1,6 +1,6 @@
 # STATUS
 
-Ostatnia aktualizacja: 24.12.2026 (sesja 1 trwa). Scalone PR-y: #1-#5, #7-#20 (21, w tym #21 i #22). Otwarte: #55. Scalone 53 PR-y (#1-#5, #7-#54). Następna migracja: 0005. Na `Ninety-API` ustawione też `PUBLIC_URL` i `BEHIND_PROXY=true`.
+Ostatnia aktualizacja: 24.12.2026 (sesja 1 trwa). Scalone PR-y: #1-#5, #7-#20 (21, w tym #21 i #22). Otwarte: brak. Scalone 54 PR-y (#1-#5, #7-#55). Następna migracja: 0005. Na `Ninety-API` ustawione też `PUBLIC_URL` i `BEHIND_PROXY=true`.
 
 ## Stan względem bramki
 
@@ -341,3 +341,10 @@ Do B2 (zlecone autorowi): `state` tylko widoczne ASCII, port > 65535 odrzucany, 
 Do zadania OAuth: `store_request(resource=...)`, `NotStorable` z nazwą pola → właściwy błąd OAuth; wymagać `code_challenge_method=S256`; nie normalizować adresu z dokumentu klienta; sprawdzić na pierwszych prawdziwych żądaniach, że adresy Claude i ChatGPT przechodzą bramę; commit przy odmowie `redeem_code`; limit zapytań; jeden `iss`.
 Wdrożenie: migracje teraz do 0012.
 Zlecenia: 114, Fable 41.
+
+### 25.12 wieczór: PR #55 scalony, serwer znów obsługuje cały kontrakt
+
+`Review 1/3: APPROVED` (critical-reviewer), CI zielone na d7cac0e; przeczytałem `routes/assistants.py`. Zmierzone przez HTTP: dwie decyzje naraz 40×, decyzja vs wylogowanie 60×, decyzja vs usunięcie konta 40× - nigdy kodu do wymiany, bez 500, bez zakleszczeń; 50 mutacji, 46 wykrytych.
+**Moja decyzja:** `no-store` jest tylko na odpowiedziach udanych, nie na błędach. Scalam (błędy nie niosą danych konta ani kodu), poprawka w zadaniu 048 razem z: `approve` tylko jako JSON boolean, testy czterech mutantów (`client_host` ≠ host przekierowania, DEL w `state`, wygasłe granty na liście, `created_at`).
+Do briefu ekranu zgody (aplikacja): lista „co ekran musi wiedzieć” w komentarzu PR #55.
+Zlecenia: 118, Fable 43.
