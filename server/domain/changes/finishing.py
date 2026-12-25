@@ -36,7 +36,10 @@ class OwedRoutine:
     session: str
     definition: ProgramDefinition
     plan: RoutinePlan
-    last_written: RoutinePlan | None
+    # What Ninety last wrote: a plan, or what an undo put back.
+    last_written: RoutinePlan | Routine | None
+    # The routine in Hevy when this try began.
+    routine_id: str | None
     # `ChangeRoutine.may_have_written` before this try.
     had_written: bool
     # For an undo, what Hevy held before the change it undoes. `None` writes the plan.
@@ -108,11 +111,18 @@ def begin(
         session=slug,
         definition=PROGRAMS[change.result["state"]["program"]],
         plan=from_json(RoutinePlan, planned),
-        last_written=row.written_plan and from_json(RoutinePlan, row.written_plan),
+        last_written=last_written(row),
+        routine_id=routine_id(session, account_id, slug),
         had_written=entry.may_have_written,
         put_back=None if change.undoes is None else to_put_back(session, change, slug),
         began=now,
     )
+
+
+def last_written(row: ProgramRoutine) -> RoutinePlan | Routine | None:
+    if row.written_routine is not None:
+        return Routine.from_stored(row.written_routine)
+    return row.written_plan and from_json(RoutinePlan, row.written_plan)
 
 
 def to_put_back(session: Session, undo: Change, slug: str) -> Routine | LeftAlone | None:
@@ -151,20 +161,17 @@ def keep_replaced(session: Session, owed: OwedRoutine, held: Routine | None, now
     before that stays. Anything less is replaced now, whatever the earlier try may have done. An
     undo writes what the routine was, so that takes the place of the plan."""
 
-    def holds(plan: RoutinePlan) -> bool:
-        return held is not None and holds_plan(
-            session, owed.account_id, held, owed.definition, plan
-        )
+    def holds(written: RoutinePlan | Routine) -> bool:
+        if held is None:
+            return False
+        if isinstance(written, Routine):
+            return holds_routine(session, owed.account_id, held, owed.session, written)
+        return holds_plan(session, owed.account_id, held, owed.definition, written)
 
     content = held and held.model_dump(mode="json")
     entry = session.get_one(ChangeRoutine, (owed.change_id, owed.session))
-    if isinstance(owed.put_back, Routine):
-        arrived = held is not None and holds_routine(
-            session, owed.account_id, held, owed.session, owed.put_back
-        )
-    else:
-        arrived = holds(owed.plan)
-    if entry.read_at is not None and arrived:
+    sent = owed.put_back if isinstance(owed.put_back, Routine) else owed.plan
+    if entry.read_at is not None and holds(sent):
         return
     # Of a routine that is gone, or never was, nothing differed: `created` says that.
     differed = held is not None and owed.last_written is not None and not holds(owed.last_written)
@@ -182,8 +189,10 @@ def end(session: Session, owed: OwedRoutine, result: RoutineResult, now: datetim
     row.writing_since = None
     written_at = now if result.hevy == "written" else None
     entry = session.get_one(ChangeRoutine, (owed.change_id, owed.session))
-    if result.hevy == "failed" and not left_a_creation(session, entry):
-        # Hevy refused it or was not asked, so this try changed nothing.
+    created = routine_id(session, owed.account_id, owed.session) not in (None, owed.routine_id)
+    if result.hevy == "failed" and not created:
+        # Hevy refused it or was not asked, so this try changed nothing. It can also have taken the
+        # creation of the routine and refused what came after.
         entry.may_have_written = owed.had_written
     entry.hevy, entry.failure = result.hevy, result.failure
     entry.pending_since = (entry.pending_since or now) if result.hevy == "pending" else None
@@ -192,6 +201,10 @@ def end(session: Session, owed: OwedRoutine, result: RoutineResult, now: datetim
     entry.created = None if written_at is None else bool(result.created or entry.replaced is None)
     if written_at is not None:
         row.written_plan, row.written_at = to_json(owed.plan), written_at
+        # What was left alone is what it was before the undone change.
+        if owed.put_back is not LEFT_ALONE or result.created:
+            restored = owed.put_back if isinstance(owed.put_back, Routine) else None
+            row.written_routine = restored and restored.model_dump(mode="json")
     if row.change_id != owed.change_id:
         # A newer change planned the routine meanwhile. It is that one's to write now.
         return
@@ -201,12 +214,12 @@ def end(session: Session, owed: OwedRoutine, result: RoutineResult, now: datetim
         reopen(session, owed, written_at)
 
 
-def left_a_creation(session: Session, entry: ChangeRoutine) -> bool:
-    """Whether Hevy took the creation of the routine and refused only what came after it."""
-    if entry.read_at is None or entry.replaced is not None:
-        return False
-    routine = session.get_one(HevyRoutine, (entry.account_id, entry.session))
-    return routine.hevy_id is not None
+def routine_id(session: Session, account_id: int, slug: str) -> str | None:
+    """The ID in Hevy of the routine Ninety owns."""
+    owned = select(HevyRoutine.hevy_id).where(
+        HevyRoutine.account_id == account_id, HevyRoutine.session == slug
+    )
+    return session.scalar(owned)
 
 
 def reopen(session: Session, owed: OwedRoutine, written_at: datetime) -> None:

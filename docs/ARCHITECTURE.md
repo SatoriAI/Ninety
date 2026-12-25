@@ -72,7 +72,7 @@ Every table hangs off `accounts` through foreign keys that cascade, so deleting 
 | --- | --- | --- |
 | `account_settings` | account that changed a switch | `automatic`, `mcp_writes`, `paused`. No row means all off. |
 | `programs` | account | The state, the preferences, whether it is a demo, and `version`, which every write of the state or the preferences raises. The program slug and the definition revision are generated from the state. |
-| `program_routines` | routine of the program | The change that owes it, how its last write ended, and the plan Hevy last took. Accepting a program makes a row for every routine, also for one Hevy never answered for: `read_program` expects it. |
+| `program_routines` | routine of the program | The change that owes it, how its last write ended, and the plan Hevy last took. After an undo also the routine that was put back in place of the plan. Accepting a program makes a row for every routine, also for one Hevy never answered for: `read_program` expects it. |
 | `proposals` | proposal | Kind, origin, status and expiry; the workout it was calculated from; what was asked; the program before; and the whole program after, with the routines to write and the verdicts. |
 | `changes` | change that was made | Like a proposal: the program before, the whole program after, the routines, the verdicts. Written once and never changed. An undo is a row of its own, which names the change it undoes. |
 | `change_routines` | routine of a change | What became of its write, since when it is pending, and the whole routine as Hevy held it twice: before the change first wrote to it (`held_before`), and immediately before the last write (`replaced`). |
@@ -139,15 +139,15 @@ Every table hangs off `accounts` through foreign keys that cascade, so deleting 
 5. **For each routine** what accepting does.
 
 - **`opened_at`.** Every track whose routine the undo writes is opened at the undo and again at the write, like after any change, and no track is opened earlier than it was. So what was done on the undone plan is `stale`. The undone workout is the exception, in `state_to_judge_by` of `server/domain/workouts/judging.py`: it is judged by the `opened_at` its lift had before the change, while the lift is in the same cycle and week with the same training max. The value is read from `changes.state_before`. For a workout that was counted and undone twice it is the one from before the first time.
-- **What is written.** `held_before` of the undone change: the title, the exercises, their sets and their pinned notes. In three cases it is something else:
+- **What is written.** `held_before` of the undone change: the title, the exercises, their sets and their pinned notes. In three cases it is something else, and the first that applies counts:
 
   | The undone change | What the undo writes |
   | --- | --- |
+  | came when Hevy did not hold the plan from before it, because an earlier change was never written | the engine's plan for the program before the change, or Hevy would hold older numbers than the program |
+  | never read this routine, or read it and wrote nothing | nothing: whatever Hevy holds is the user's |
   | found no routine (`held_before` is null) | the engine's plan for the program before the change; the routine stays |
-  | may not have written this routine at all | nothing: whatever Hevy holds is the user's |
-  | found a routine that did not have the plan from before it, because an earlier change was never written | the engine's plan for the program before the change, or Hevy would hold older numbers than the program |
 
-- **`written_plan`** is the plan from before the change after each of these. When the user had edited the routine, the next change says `differed`, as it would have without the change and its undo.
+- **What Ninety last wrote** is two facts after an undo. `program_routines.written_plan` is the plan from before the change: the numbers the routine stands for, which `routines_before` and the `before` of an effect show. `written_routine` is the content the undo wrote, the user's version of that plan. It is null whenever the plan itself was written. `differed` compares with the content when there is one, so an undo does not make the next change say that the user changed something. Whether Hevy holds a write already is asked of the content that is being sent.
 - **What follows, in the same transaction.** Pending proposals that touch a track of the undone change end as `stale`, and the workouts behind them are queued. The others are calculated again and go on. The workout behind the change is `undone`, and nothing but the user's `recalculate` judges it again. Its lift was opened after it, so it cannot be counted by hand, also when it is held as `partial` then.
 - **When a new program is undone,** `programs.created_at` goes back to the acceptance of the program before.
 

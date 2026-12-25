@@ -292,6 +292,59 @@ def test_a_routine_that_hevy_held_with_older_numbers_gets_the_plan_before_the_ch
     assert note.content.startswith("Cycle 1, week 2")
 
 
+def test_a_change_that_never_read_the_routine_leaves_it_alone(world: UndoWorld) -> None:
+    theirs = world.change_routine("Squat", made_their_own)
+    proposal = world.propose(Skip(SQUAT))
+
+    def answer_once() -> None:
+        world.hevy.before = fail
+
+    def fail() -> None:
+        raise SILENT
+
+    world.hevy.before = answer_once
+    world.accept(proposal)
+    world.hevy.before = lambda: None
+    [entry] = world.results(proposal).values()
+    assert (entry.hevy, entry.read_at) == ("pending", None)
+    world.writes.calls.clear()
+    made = world.undone(world.change(proposal).id)
+    assert (world.writes.calls, world.ends(made)) == ([], {SQUAT: WRITTEN})
+    assert world.held()["My squat"] == exercises_of(theirs)
+
+
+def test_a_change_after_an_undo_compares_with_what_the_undo_wrote(world: UndoWorld) -> None:
+    world.change_routine("Squat", made_their_own)
+    first = world.made(Skip(SQUAT))
+    assert world.entries(first)[SQUAT].differed
+    world.undone(first)
+    plan = world.owed(SQUAT).written_plan
+    start = world.stands(), world.held()
+    # Nobody has touched it since.
+    second = world.made(HEAVIER)
+    assert not world.entries(second)[SQUAT].differed
+    with world.sessions() as session:
+        assert session.get_one(Change, second).routines_before == {SQUAT: plan}
+    # The plan of the second change took the place of what the undo wrote.
+    third = world.made(Skip(SQUAT))
+    assert not world.entries(third)[SQUAT].differed
+    world.undone(third)
+    world.undone(second)
+    assert (world.stands(), world.held()) == start
+    world.train("My squat")
+    assert world.entries(world.made(HEAVIER))[SQUAT].differed
+
+
+def test_what_an_undo_left_alone_is_still_what_was_written_before(world: UndoWorld) -> None:
+    world.change_routine("Squat", made_their_own)
+    world.undone(world.made(Skip(SQUAT)))
+    refused = world.propose(HEAVIER)
+    world.writes.fail_at[len(world.writes.calls)] = ("before", REFUSED)
+    world.accept(refused)
+    world.undone(world.change(refused).id)
+    assert not world.entries(world.made(Skip(SQUAT)))[SQUAT].differed
+
+
 def test_a_routine_removed_after_the_change_is_created_as_it_was(world: UndoWorld) -> None:
     theirs = world.change_routine("Squat", made_their_own)
     change = world.made(Skip(SQUAT))
