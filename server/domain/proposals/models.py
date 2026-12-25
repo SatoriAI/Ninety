@@ -104,6 +104,12 @@ class Proposal(OwnedByAccount, Base):
     preferences_after: Mapped[Any] = mapped_column(JSONB)
     demo_after: Mapped[bool]
 
+    @property
+    def first_change(self) -> bool:
+        """It makes the first program of the account, also once it is applied. Before that there is
+        nothing an undo could go back to."""
+        return self.state_before is None
+
 
 class ProposalTrack(OwnedByAccount, Base):
     """A track a proposal touches. It has the status of its proposal, kept equal by the database,
