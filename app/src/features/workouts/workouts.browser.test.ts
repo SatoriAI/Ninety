@@ -554,16 +554,16 @@ const SENDERS = [
 const senders = (page: Page) =>
   page.getByRole('button', { name: new RegExp(`^(${SENDERS.map((key) => t(key)).join('|')})$`) });
 
-/** Where every control that sends stands, from the top to the bottom. */
+/** Where every control that sends stands on the page, however far that is scrolled. */
 async function places(page: Page) {
-  const all = await senders(page).evaluateAll((every) =>
-    every.map((one) => {
+  await expect(senders(page).first()).toBeVisible();
+  return senders(page).evaluateAll((every) => {
+    const top = document.querySelector('h1, [role="heading"]')?.getBoundingClientRect().y ?? NaN;
+    return every.map((one) => {
       const { x, y, width, height } = one.getBoundingClientRect();
-      return { x, y, width, height };
-    }),
-  );
-  expect(all.length).toBeGreaterThan(0);
-  return all;
+      return { x, y: y - top, width, height };
+    });
+  });
 }
 
 for (const width of [390, 1280]) {
