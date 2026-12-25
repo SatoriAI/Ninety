@@ -6,14 +6,25 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from functools import partial
 
+from sqlalchemy import and_, exists, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from server.domain.accounts.hevy_access import NotConnected
+from server.domain.accounts.models import HevyConnection
 from server.domain.hevy_routines.connected import HevyAccount
 from server.domain.proposals.proposing import mark_all_stale
+from server.domain.workouts.asking import NotAnswered
 from server.domain.workouts.judging import judge_workout
 from server.domain.workouts.models import Workout
-from server.domain.workouts.queueing import Claimed, claim, defer, fail, queue_deliveries
+from server.domain.workouts.queueing import (
+    Claimed,
+    claim,
+    claim_for,
+    defer,
+    fail,
+    queue_deliveries,
+    waits_for,
+)
 from server.hevy import api
 from server.hevy.errors import HevyError, HevyUnavailable
 
@@ -21,6 +32,8 @@ logger = logging.getLogger(__name__)
 
 # Each can take a connection from the pool, and one outside it while its token is refreshed.
 ACCOUNTS_AT_ONCE = 4
+# How many workouts one request waits for. What is beyond stays for the worker and the next request.
+MOST_BEFORE_A_CHANGE = 10
 
 
 def drain(
@@ -42,6 +55,30 @@ def drain(
     with ThreadPoolExecutor(ACCOUNTS_AT_ONCE) as pool:
         for account_id, workouts in by_account.items():
             pool.submit(judge_claimed, account_of(sessions, account_id), workouts, now)
+
+
+def judge_waiting(account: HevyAccount, now: datetime) -> NotAnswered | None:
+    """Judge what one account still has in the queue, as `drain` does, before a change moves its
+    program. `None` when nothing is left that a change could make stale unjudged.
+
+    One that could not be read has left the queue as `failed`. It counts as unjudged this once, and
+    does not stand in the way of the next request."""
+    account_id, sessions = account.account_id, account.sessions
+    queue_deliveries(sessions, now, account_id)
+    with sessions.begin() as session:
+        claimed = claim_for(session, account_id, now, MOST_BEFORE_A_CHANGE)
+    if not claimed:
+        return None
+    judge_claimed(account, claimed, now)
+    failed = and_(Workout.id.in_([one.id for one in claimed]), Workout.status == "failed")
+    with sessions.begin() as session:
+        unjudged = session.scalar(select(waits_for(account_id).exists() | exists().where(failed)))
+        if not unjudged:
+            return None
+        lost = session.scalar(
+            select(HevyConnection.lost_at).where(HevyConnection.account_id == account_id)
+        )
+    return NotAnswered.HEVY_NOT_CONNECTED if lost else NotAnswered.HEVY_UNAVAILABLE
 
 
 def judge_claimed(account: HevyAccount, claimed: Sequence[Claimed], now: datetime) -> None:
