@@ -72,6 +72,7 @@ export function PrivacyScreen() {
           say('privacy.retention.sessions'),
           say('privacy.retention.signIns'),
           say('privacy.retention.assistantRequests'),
+          say('privacy.retention.assistantProposals'),
         ]}
       />
       <Body>{say('privacy.retention.daily')}</Body>

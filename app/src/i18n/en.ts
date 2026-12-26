@@ -491,7 +491,7 @@ export const en = {
   'privacy.stored.changeLog':
     'A list of changes: each change Ninety made, with your program before and after it, the calculation behind it, and each routine as Hevy held it just before Ninety wrote to it. You need it to check a change and to undo it. The first change, which creates the folder and the routines in Hevy, cannot be undone, because Hevy offers no way to delete them. Every later change can be undone, the newest first. Hevy copies the values of a finished workout into its routine, so the saved routine can contain the weights and reps of your last workout. The calculation can contain them too.',
   'privacy.stored.proposals':
-    'Proposals: the changes prepared for you to accept or reject, each with your routine and program before and after it and the calculation behind it. The calculation can contain weights and reps from your workouts. Ninety keeps a proposal after it is accepted, rejected or out of date.',
+    'Proposals: the changes prepared for you to accept or reject, each with your routine and program before and after it and the calculation behind it. The calculation can contain weights and reps from your workouts. Ninety keeps a proposal after it is accepted, rejected or out of date, except for some that an assistant prepared.',
   'privacy.stored.copy':
     'A copy of all your routines and folders in Hevy, taken once, right before Ninety writes there for the first time. It is there so that you can have them back if something goes wrong. Of the routines and folders in it, Ninety keeps the IDs for as long as you have an account, so that it never changes them.',
   'privacy.stored.identifiers':
@@ -536,6 +536,8 @@ export const en = {
     'A sign-in that you do not finish, with the encrypted Hevy tokens that belong to it: {signInMinutes} minutes.',
   'privacy.retention.assistantRequests':
     'The request of an assistant: until you refuse it or the assistant is connected. One that is not finished is out of date after minutes.',
+  'privacy.retention.assistantProposals':
+    'A proposal that an assistant prepared and that is out of date: until enough newer ones like it have come. Only the newest are kept.',
   'privacy.retention.daily':
     'Ninety clears old data once a day, so something can be there up to a day longer than this list says.',
   'privacy.retention.deletion':
