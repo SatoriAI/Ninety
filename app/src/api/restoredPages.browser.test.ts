@@ -154,22 +154,27 @@ test('while the page is loaded anew, a press on what stood there does nothing', 
   await forgetSession(page);
   await signIn(page, 'is-not-touched');
   const { promise: held, resolve: release } = Promise.withResolvers<void>();
+  const { promise: isLoading, resolve: begin } = Promise.withResolvers<void>();
   await page.route('**/settings', async (route) => {
-    if (route.request().resourceType() === 'document') await held;
-    await route.continue();
+    if (route.request().resourceType() !== 'document') return route.continue();
+    begin();
+    await held;
+    return route.continue();
   });
   const changed: string[] = [];
   page.on('request', (request) => {
     if (request.method() === 'PUT') changed.push(request.url());
   });
-  await goBackTo(page, marked);
-  expect(await isStillThePage(page)).toBe(true);
+  // Nothing can be asked of the page now until it is loaded, only pressed.
+  const isBack = goBackTo(page, marked);
+  await isLoading;
   // Longer than a press is taken for the rest of another.
   await page.waitForTimeout(600);
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await page.waitForTimeout(300);
   expect(changed).toEqual([]);
   release();
+  await isBack;
   await expect.poll(() => isStillThePage(page)).toBe(false);
   await expect(pause).toBeEnabled();
 });
