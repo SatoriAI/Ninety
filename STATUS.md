@@ -421,3 +421,4 @@ Sprawdzone: https → `http://127.0.0.1` w Chromium 159 działa bez pytania. **N
 - **PR #61** (bc7dea1): poprawki po rundzie 1, CI zielone, `app` 8 min 50 s; krytyczne `Review 2/3` u ae019f2. Znaleziony przy okazji starszy błąd (strona z bfcache trzyma stary token, 401 wylogowuje nową sesję) → punkt 8 zadania 051.
 - **Do zapamiętania przy każdym nowym narzędziu z `ninety:propose`:** zdanie na ekranie zgody mówi tylko o nowym TM; nowe narzędzie wymaga zmiany zdania i decyzji o istniejących dostępach (30 dni).
 - Punkt 8 zadania 051 (stary token po „wstecz”) ma pierwszeństwo: w rzadkim przypadku strona działa na poprzednim koncie.
+- **PR #64** (051, część 1: „Look for new workouts” i drobiazgi; acf64cb): CI zielone; `Review 1/3` u a5071ea. Część 2 (punkty 5, 6, 8, 9: strony z „wstecz”) w osobnym PR-ze tego samego autora, w toku.
