@@ -48,8 +48,8 @@ function sayFound(count: number, at: number): string {
 
 /** What came of it, as the API answered, below every action so that it moves none of them. */
 export function FoundWorkouts() {
-  const { isPending, made, madeAt, error } = useHevyWrite(lookingForNew());
-  if (isPending) return null;
+  // Of the last look only, so there is nothing while Ninety looks again.
+  const { made, madeAt, error } = useHevyWrite(lookingForNew());
   if (error) return <LookFailure error={error} />;
   if (!made?.length || madeAt === null) return null;
   return (
