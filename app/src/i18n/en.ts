@@ -139,6 +139,7 @@ export const en = {
   'effect.settingsAfter': 'Settings after',
   'effect.settingsBefore': 'Settings before',
   'effect.verdicts': 'What the workout did',
+  'effect.wouldDo': 'What judging it would do',
   'error.unexpected': 'Something went wrong on our side. Try again in a moment.',
   'error.unreachable': 'The server cannot be reached. Check your connection and try again.',
   'failure.hevy_not_connected':

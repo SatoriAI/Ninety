@@ -385,6 +385,9 @@ test('a look at a workout that would be held says why', async ({ page }) => {
   await act(page, 'dryRun.act');
   const looked = page.getByText(/^Looked at on .*moved no lift, because the weights were not/);
   await expect(looked).toBeVisible();
+  // Nothing was done, so nothing says that it was.
+  await expect(page.getByRole('heading', { name: t('effect.wouldDo') })).toBeVisible();
+  await expect(page.getByRole('heading', { name: t('effect.verdicts') })).toHaveCount(0);
   await act(page, 'recalculate.act');
   await expect(page.getByText(/^Judged again, /)).toBeVisible();
   await expect(page.getByText(t('recalculate.same'))).toBeVisible();

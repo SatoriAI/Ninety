@@ -89,7 +89,7 @@ export function LookAnswer({ workout, rests }: LookAnswerProps) {
           </Callout>
         )}
       </View>
-      {seen && !isOld && <EffectView effect={seen.run.effect} judged />}
+      {seen && !isOld && <EffectView effect={seen.run.effect} judged imagined />}
     </>
   );
 }
