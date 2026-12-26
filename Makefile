@@ -1,5 +1,6 @@
 .PHONY: install db migrate dev worker worker-judge worker-finish clean-up client hooks check docker-build
 .PHONY: secrets lint test-engine contract-check migrations-check test-server build-web test-app
+.PHONY: test-app-logic test-app-browser list-app-browser-tests
 
 # Run from the repository root, because `server/` is itself the package.
 SERVER := uv run --project server --locked
@@ -98,11 +99,21 @@ build-web: $(APP_INSTALLED)
 
 # Empty, so the build under test calls the address it is served from: the API of this checkout, on a
 # Postgres database of its own.
-test-app: export EXPO_PUBLIC_API_URL :=
+test-app test-app-browser list-app-browser-tests: export EXPO_PUBLIC_API_URL :=
 test-app: $(APP_INSTALLED)
+	$(MAKE) test-app-logic
+	$(MAKE) test-app-browser
+
+# The parts of `test-app`, for CI, which runs the browser tests in shards: APP_TEST_SHARD=2/3 is the
+# second of three.
+test-app-logic: $(APP_INSTALLED)
 	cd app && npm test
-	$(MAKE) build-web
-	cd app && npm run test:browser
+
+test-app-browser: build-web
+	cd app && npm run test:browser $(if $(APP_TEST_SHARD),-- --shard=$(APP_TEST_SHARD))
+
+list-app-browser-tests: $(APP_INSTALLED)
+	cd app && npm run test:browser -- --list
 
 # What the host builds: the API and the web app in one image.
 docker-build:
