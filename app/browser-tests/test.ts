@@ -5,7 +5,9 @@ let addressesOfThisWorker = 0;
 /** An address nobody else is counted under. */
 function newAddress(workerIndex: number) {
   addressesOfThisWorker += 1;
-  return { 'X-Real-IP': `10.0.${workerIndex}.${addressesOfThisWorker}` };
+  // One worker runs more than 255 tests, and what is no address is counted with everybody else's.
+  const [high, low] = [addressesOfThisWorker >> 8, addressesOfThisWorker & 255];
+  return { 'X-Real-IP': `10.${workerIndex}.${high}.${low}` };
 }
 
 const ABOUT_A_HEADER = /Content.Security.Policy|Permissions-Policy/i;
