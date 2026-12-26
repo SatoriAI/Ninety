@@ -215,6 +215,8 @@ export const en = {
   'effect.settingsBefore': 'Settings before',
   'effect.verdicts': 'What the workout did',
   'effect.wouldDo': 'What judging it would do',
+  'error.superseded':
+    'Nothing was sent, because the sign-in of this tab has changed. The page is loaded again.',
   'error.unexpected': 'Something went wrong on our side. Try again in a moment.',
   'error.unreachable': 'The server cannot be reached. Check your connection and try again.',
   'failure.hevy_not_connected':

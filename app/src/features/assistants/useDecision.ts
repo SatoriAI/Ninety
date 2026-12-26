@@ -2,6 +2,7 @@ import { api } from '@/api/client';
 import { ApiError, isNotFound } from '@/api/errors';
 import { isRefusal, LostAnswerError } from '@/api/lostAnswer';
 import { keys, type ShownRequest } from '@/api/queries';
+import { isPageOfTheTab } from '@/api/restoredPages';
 import type { components } from '@/api/schema';
 import { unwrap } from '@/api/unwrap';
 import { useLastingMutation } from '@/api/useLastingMutation';
@@ -49,6 +50,8 @@ async function decide({ shown: { request, asked }, approve }: Decided): Promise<
   const redirectTo = await ask({ request, approve });
   if (redirectTo === null) return 'gone';
   if (!leadsTo(redirectTo, asked.redirect_uri)) return 'elsewhere';
+  // Approved for the account before, and the tab has another by now. The code is out of date soon.
+  if (!isPageOfTheTab()) return 'gone';
   // Followed here, so that the address and the code in it are kept by nothing. This page gives its
   // place in the history to it.
   location.replace(redirectTo);

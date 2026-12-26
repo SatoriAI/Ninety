@@ -1,4 +1,10 @@
-import type { Browser, BrowserType, LaunchOptions, Page } from '@playwright/test';
+import {
+  expect,
+  type Browser,
+  type BrowserType,
+  type LaunchOptions,
+  type Page,
+} from '@playwright/test';
 
 import { test as base } from './test';
 
@@ -14,6 +20,17 @@ function launchKeeping(chromium: BrowserType, given: LaunchOptions): Promise<Bro
     .catch(() => chromium.launch({ ...options, channel: 'chrome' }));
 }
 
+/**
+ * Runs in the page, before the app, which could keep the event from it. It notes in the tab, which
+ * outlives the page, that it was woken and what could be seen then.
+ */
+function noteWaking() {
+  window.addEventListener('pageshow', ({ persisted }) => {
+    if (!persisted) return;
+    sessionStorage.setItem('woken', getComputedStyle(document.documentElement).opacity);
+  });
+}
+
 /** A browser that keeps the pages it leaves, as people's do. Playwright turns that off. */
 export const test = base.extend<{ keeping: Page }>({
   keeping: async ({ playwright, launchOptions, baseURL, extraHTTPHeaders }, use) => {
@@ -26,7 +43,35 @@ export const test = base.extend<{ keeping: Page }>({
       hasTouch: true,
       isMobile: true,
     });
-    await use(await context.newPage());
+    const page = await context.newPage();
+    await page.addInitScript(noteWaking);
+    await use(page);
     await browser.close();
   },
 });
+
+export const markPage = (page: Page): Promise<number> =>
+  page.evaluate(() => {
+    document.documentElement.dataset.was = 'here';
+    return history.length;
+  });
+
+/** Goes back to the page that was marked, which the browser has to have kept. */
+export async function goBackTo(page: Page, marked: number) {
+  await page.evaluate((at) => history.go(at - history.length), marked);
+  const woken = () => page.evaluate(() => sessionStorage.getItem('woken')).catch(() => null);
+  await expect.poll(woken).not.toBeNull();
+}
+
+export const isStillThePage = (page: Page) =>
+  page.evaluate(() => document.documentElement.dataset.was === 'here').catch(() => false);
+
+/**
+ * The tab forgets the session with the next page it opens; on this one the app would notice. The
+ * server does not forget, as when the request that ends a session is lost.
+ */
+export const forgetSession = (page: Page) =>
+  page.evaluate(() => {
+    for (const key of ['ninety.session', 'ninety.connect'])
+      window.addEventListener('pagehide', () => sessionStorage.removeItem(key), { once: true });
+  });

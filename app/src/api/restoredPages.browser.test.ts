@@ -10,7 +10,13 @@ import {
   storeRequest,
 } from '../../browser-tests/assistants';
 import { askAsAccount, readSettings, startProgram } from '../../browser-tests/asAccount';
-import { test } from '../../browser-tests/keeping';
+import {
+  forgetSession,
+  goBackTo,
+  isStillThePage,
+  markPage,
+  test,
+} from '../../browser-tests/keeping';
 import { signIn, token } from '../../browser-tests/signIn';
 
 /** A page out of the browser's cache, in a tab that holds another session by now. */
@@ -22,42 +28,6 @@ async function stateOf(page: Page, bearer: string | null) {
   const headers = { Authorization: `Bearer ${bearer}` };
   return (await page.request.get('/api/v1/session', { headers })).status();
 }
-
-/**
- * Notes in the tab, which outlives the page, that it was woken and what could be seen then. Before
- * the app starts, or the app could keep the event from it.
- */
-test.beforeEach(async ({ keeping: page }) => {
-  await page.addInitScript(() => {
-    window.addEventListener('pageshow', ({ persisted }) => {
-      if (!persisted) return;
-      sessionStorage.setItem('woken', getComputedStyle(document.documentElement).opacity);
-    });
-  });
-});
-
-const markPage = (page: Page): Promise<number> =>
-  page.evaluate(() => {
-    document.documentElement.dataset.was = 'here';
-    return history.length;
-  });
-
-/** Goes back to the page that was marked, which the browser has to have kept. */
-async function goBackTo(page: Page, marked: number) {
-  await page.evaluate((at) => history.go(at - history.length), marked);
-  const woken = () => page.evaluate(() => sessionStorage.getItem('woken')).catch(() => null);
-  await expect.poll(woken).not.toBeNull();
-}
-
-const isStillThePage = (page: Page) =>
-  page.evaluate(() => document.documentElement.dataset.was === 'here').catch(() => false);
-
-/** The tab forgets the session. The server does not, as when the request that ends it is lost. */
-const forgetSession = (page: Page) =>
-  page.evaluate(() => {
-    sessionStorage.removeItem('ninety.session');
-    sessionStorage.removeItem('ninety.connect');
-  });
 
 async function endAtTheServer(page: Page, bearer: string | null) {
   const headers = { Authorization: `Bearer ${bearer}` };
@@ -139,6 +109,53 @@ test('an assistant is given access to the account of the tab, and not to the one
   const before = await page.request.get('/api/v1/assistants', { headers });
   expect(await before.json()).toMatchObject({ items: [] });
 });
+
+for (const [how, delay] of [
+  ['never', null],
+  ['late', 40],
+] as const) {
+  test(`a page that is ${how} told that it is visible is loaded anew all the same`, async ({
+    keeping: page,
+  }) => {
+    await page.addInitScript((wait) => {
+      let isOurs = false;
+      const holdBack = (event: Event) => {
+        if (isOurs) return;
+        event.stopImmediatePropagation();
+        if (wait === null) return;
+        setTimeout(() => {
+          isOurs = true;
+          document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
+          isOurs = false;
+        }, wait);
+      };
+      window.addEventListener('visibilitychange', holdBack, true);
+    }, delay);
+    await signIn(page, `is-${how}-told`);
+    await page.goto('/settings');
+    await expect(button(page, 'paused.turnOn')).toBeVisible();
+    const older = await token(page);
+    const marked = await markPage(page);
+    await page.goto('/status');
+    await goBackTo(page, marked);
+    // With the same session it is shown as it was left.
+    expect(await isStillThePage(page)).toBe(true);
+    const opacity = () => page.evaluate(() => getComputedStyle(document.documentElement).opacity);
+    expect(await opacity()).toBe('1');
+    await page.goto('/status');
+    await forgetSession(page);
+    await signIn(page, `is-${how}-told-later`);
+    const asOlder: string[] = [];
+    page.on('request', (request) => {
+      if (request.headers().authorization === `Bearer ${older}`) asOlder.push(request.url());
+    });
+    await page.evaluate(() => sessionStorage.removeItem('woken'));
+    await goBackTo(page, marked);
+    await expect.poll(() => isStillThePage(page)).toBe(false);
+    await expect(button(page, 'paused.turnOn')).toBeEnabled();
+    expect(asOlder).toEqual([]);
+  });
+}
 
 test('while the page is loaded anew, a press on what stood there does nothing', async ({
   keeping: page,
