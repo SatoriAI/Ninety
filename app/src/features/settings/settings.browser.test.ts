@@ -154,6 +154,18 @@ test('deleting is offered once the switches above it stand, or cannot be read', 
   await page.reload();
   await expect(page.getByRole('alert')).toHaveText('Later.');
   await expect(button(page, 'delete.delete')).toBeEnabled();
+  // Read later, the switches come below, and what was pressed for them stays where it is.
+  const readAgain = button(page, 'settings.readAgain');
+  const places = async () => [
+    await button(page, 'delete.delete').boundingBox(),
+    await readAgain.boundingBox(),
+  ];
+  const stood = await places();
+  await page.unroute(SETTINGS);
+  // Without moving the page, which a tap could scroll.
+  await readAgain.evaluate((element: HTMLElement) => element.click());
+  await expect(button(page, 'automatic.turnOn')).toBeVisible();
+  expect(await places()).toEqual(stood);
 });
 
 test('pausing and going on take one step each', async ({ page }) => {
