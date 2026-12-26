@@ -36,9 +36,10 @@ export function SettingsScreen() {
       <TextLink href="/">{t('settings.homeLink')}</TextLink>
       {areLate && (
         <>
-          {deletion}
-          {/* It stays when they were read, so that no switch comes to stand where it was. */}
+          {/* Above what acts, and it stays when they were read: nothing comes where it stands. */}
+          <Body>{t('settings.late')}</Body>
           <Button onPress={() => void settings.refetch()}>{t('settings.readAgain')}</Button>
+          {deletion}
         </>
       )}
       <Switches />

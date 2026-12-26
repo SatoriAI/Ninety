@@ -83,8 +83,16 @@ test('one workout that Hevy never announced is found, and its proposal waits', a
   await expect(page.getByText(/^Ninety asked Hevy on .+ This is what became/)).toBeVisible();
   await expect(rows(page)).toHaveCount(1);
   expect(await readHevy(page)).toEqual(inHevy);
-  // It is not found twice, and what was said of it goes with the next answer.
+  // It is not found twice, and what was said of it goes as soon as Ninety looks again.
+  const { promise: held, resolve: release } = Promise.withResolvers<void>();
+  await count(page, async (route) => {
+    await held;
+    await route.continue();
+  });
   await look(page);
+  await expect(form(page).getByText(t('newWorkouts.pending'))).toBeVisible();
+  await expect(found(page)).toHaveCount(0);
+  release();
   await expect(form(page).getByText(NOTHING)).toBeVisible();
   await expect(found(page)).toHaveCount(0);
   await expect(rows(page)).toHaveCount(1);
@@ -292,6 +300,9 @@ for (const width of [390, 1280]) {
     await heading.scrollIntoViewIfNeeded();
     await look(page);
     await expect(form(page).getByText(NOTHING)).toBeVisible();
+    // Of a single line, whichever sentence it is.
+    const line = form(page).getByRole('status');
+    expect((await line.boundingBox())?.height).toBeLessThanOrEqual(24);
     const stood = await place();
     await trainUnseen(page, { lift: 'Squat' });
     await look(page);
@@ -301,8 +312,6 @@ for (const width of [390, 1280]) {
     await look(page);
     await expect(alert(page)).toBeVisible();
     expect(await place()).toEqual(stood);
-    // Of a single line, whichever of them it is.
-    const line = form(page).getByRole('status');
     expect((await line.boundingBox())?.height).toBeLessThanOrEqual(24);
     await page.reload();
     await expect(button(page, 'newWorkouts.act')).toBeEnabled();

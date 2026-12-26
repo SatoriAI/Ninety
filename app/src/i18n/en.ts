@@ -316,7 +316,7 @@ export const en = {
   'newWorkouts.act': 'Look for new workouts',
   'newWorkouts.confirm': 'Look and write what counts',
   'newWorkouts.does':
-    'Hevy normally tells Ninety about each workout. If it did not, Ninety can ask Hevy for the workouts it has not judged yet.',
+    'Hevy normally tells Ninety about each workout. If it did not, Ninety can ask Hevy for the workouts it has no record of, or has not judged yet.',
   'newWorkouts.found': 'Found: {count}. See below.',
   'newWorkouts.foundHeading': 'What Ninety found',
   'newWorkouts.full':
@@ -484,6 +484,8 @@ export const en = {
   'settings.homeLink': 'Go to the home page',
   'settings.ignored':
     'That press came right after another one, so it did nothing. Press again if you mean it.',
+  'settings.late':
+    'Your settings could not be read when you opened this page. Once they are read, they stand at its end.',
   'settings.loading': 'Loading your settings',
   'settings.lost':
     'There was no answer. The settings were read again, and you see how they stand now.',

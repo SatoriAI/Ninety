@@ -5,7 +5,7 @@ import { StyleSheet, View } from 'react-native';
 import { OneStepButton } from '@/components/OneStepButton';
 import { StatusLine } from '@/components/StatusLine';
 import { spacing } from '@/components/tokens';
-import { TwoSteps } from '@/components/TwoSteps';
+import { SecondStepRoom, TwoSteps } from '@/components/TwoSteps';
 import { Body } from '@/components/ui';
 import { t } from '@/i18n/t';
 import { focusInPlace, rescueFocus } from '@/lib/focusInPlace';
@@ -82,18 +82,22 @@ export function JudgingAction(props: JudgingActionProps) {
           <StatusLine>{(pending && t('judging.long')) ?? says ?? undefined}</StatusLine>
         </>
       ) : (
-        <OneStepButton
-          disabled={busy}
-          onPress={() => {
-            // It is disabled while it waits, which would drop the focus.
-            focusInPlace(group.current);
-            onAct(waits ? () => Promise.resolve(true) : () => isStillAsked(client));
-          }}
-          ignored={t('judging.ignored')}
-          says={pending ?? says}
-        >
-          {t(`${name}.act`)}
-        </OneStepButton>
+        <>
+          <OneStepButton
+            disabled={busy}
+            onPress={() => {
+              // It is disabled while it waits, which would drop the focus.
+              focusInPlace(group.current);
+              onAct(waits ? () => Promise.resolve(true) : () => isStillAsked(client));
+            }}
+            ignored={t('judging.ignored')}
+            says={pending ?? says}
+          >
+            {t(`${name}.act`)}
+          </OneStepButton>
+          {/* One step can become two, which moves nothing below it. */}
+          <SecondStepRoom />
+        </>
       )}
     </View>
   );
