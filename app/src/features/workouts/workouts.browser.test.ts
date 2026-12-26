@@ -214,6 +214,7 @@ test('counting for a lift that a proposal holds leads to that proposal', async (
   await begin(page, 'counts-what-is-held');
   const { id } = await train(page, { lift: 'Squat', freely: true });
   await open(page, `/workouts/${id}`);
+  await expect(button(page, 'count.act')).toBeEnabled();
   const { id: waiting } = await proposeSkip(page, 'squat');
   await option(page, 'Squat').tap();
   await act(page, 'count.act');
@@ -774,6 +775,7 @@ test('three presses at once on three actions send one request', async ({ page })
   await begin(page, 'presses-everything');
   const { id } = await train(page, { lift: 'Squat', logged: 'one_set' });
   await open(page, `/workouts/${id}`);
+  await expect(button(page, 'dryRun.act')).toBeEnabled();
   const sent: string[] = [];
   page.on('request', (request) => {
     if (request.method() === 'POST') sent.push(new URL(request.url()).pathname);
