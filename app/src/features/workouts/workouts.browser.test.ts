@@ -16,6 +16,7 @@ import {
   train,
   undoDirectly,
 } from '../../../browser-tests/asAccount';
+import { comeBack } from '../../../browser-tests/comeBack';
 import { expectEffect } from '../../../browser-tests/expectEffect';
 import { signIn } from '../../../browser-tests/signIn';
 import { test } from '../../../browser-tests/test';
@@ -24,6 +25,7 @@ type Schemas = components['schemas'];
 
 const RECALCULATE = '/api/v1/recalculations';
 const SIMULATE = '/api/v1/demo/workouts';
+const SETTINGS = '/api/v1/settings';
 
 const button = (page: Page, key: MessageKey) =>
   page.getByRole('button', { name: t(key), exact: true });
@@ -407,7 +409,7 @@ test('a look that is asked for is answered, whatever is being read', async ({ pa
   await act(page, 'dryRun.act');
   await expect(looked).toBeVisible();
   await page.unroute('/api/v1/settings');
-  await comeBack(page);
+  await comeBack(page, SETTINGS);
   await expect(page.getByText(t('judging.off'))).toBeVisible();
   await expect(looked).toBeVisible();
 
@@ -443,14 +445,14 @@ test('a look whose ground has changed says so instead, and can be asked again', 
     page,
     (await read<Schemas['Workout']>(page, `/workouts/${id}`)).proposal_id ?? '',
   );
-  await comeBack(page);
+  await comeBack(page, '/api/v1/program');
   await expect(page.getByText(t('dryRun.changed'))).toBeVisible();
   await expect(looked).toHaveCount(0);
   await act(page, 'dryRun.act');
   await expect(looked).toBeVisible();
   // Ninety is paused, so there is no button to look again with.
   await setDirectly(page, { paused: true });
-  await comeBack(page);
+  await comeBack(page, SETTINGS, `/api/v1/workouts/${other.id}`);
   await expect(page.getByText(t('workout.pausedNow'))).toBeVisible();
   await expect(page.getByText(t('dryRun.changedForGood'))).toBeVisible();
   await expect(button(page, 'dryRun.act')).toHaveCount(0);
@@ -465,7 +467,7 @@ test('a look is answered also when nothing is left to do with the workout', asyn
   const release = await holdBack(page, '/api/v1/dry-runs');
   await act(page, 'dryRun.act');
   await askAsAccount(page, 'POST', '/recalculations', { workout_id: id });
-  await comeBack(page);
+  await comeBack(page, `/api/v1/workouts/${id}`);
   await expect(page.getByText(t('workoutStatus.proposed'))).toBeVisible();
   release();
   await expect(page.getByText(t('dryRun.changedForGood'))).toBeVisible();
@@ -588,13 +590,6 @@ test('the actions are those the API opens, and a workout that waits is not a fai
     await expect(button(page, key)).toHaveCount(0);
 });
 
-/** What the browser says when somebody comes back to the tab, which reads everything again. */
-async function comeBack(page: Page) {
-  const answered = page.waitForResponse('/api/v1/settings');
-  await page.evaluate(() => void window.dispatchEvent(new Event('visibilitychange')));
-  await answered;
-}
-
 /** Holds back the answers to reads at an address until `release`. */
 async function holdBack(page: Page, path: string) {
   const { promise: held, resolve: release } = Promise.withResolvers<void>();
@@ -658,7 +653,7 @@ for (const width of [390, 1280]) {
       const stood = await places(page);
       await page.unroute('/api/v1/settings');
       const release = await holdBack(page, '/api/v1/settings');
-      const isBack = comeBack(page);
+      const isBack = comeBack(page, SETTINGS);
       await page.waitForTimeout(300);
       expect(await places(page)).toEqual(stood);
       release();
@@ -682,7 +677,7 @@ for (const width of [390, 1280]) {
     await setDirectly(page, { automatic: true, paused: true });
     // Paused would take the action away, and that is another test.
     await setDirectly(page, { paused: false });
-    await comeBack(page);
+    await comeBack(page, SETTINGS);
     await expect(page.getByText(t('judging.turnedOn'), { exact: true })).toBeVisible();
     expect(await places(page)).toEqual(stood);
     await expect(page.getByRole('group', { name: t('recalculate.heading') })).toBeFocused();
@@ -715,7 +710,7 @@ for (const width of [390, 1280]) {
     }
     await expect(page.getByText(/^Looked at on /)).toBeVisible();
     await setDirectly(page, { paused: true });
-    await comeBack(page);
+    await comeBack(page, SETTINGS, `/api/v1/workouts/${id}`);
     await expect(page.getByText(t('workout.pausedNow'))).toBeVisible();
     await expect(page.getByText(t('workout.differs'), { exact: true })).toHaveCount(0);
     await expect(senders(page)).toHaveCount(0);
@@ -728,7 +723,7 @@ for (const width of [390, 1280]) {
     await page.reload();
     await expect(button(page, 'count.act')).toBeEnabled();
     await proposeSkip(page, 'squat');
-    await comeBack(page);
+    await comeBack(page, `/api/v1/workouts/${id}`);
     await expect(page.getByText(t('workout.actionsDiffer'))).toBeVisible();
     await expect(page.getByText(t('workout.differs'), { exact: true })).toHaveCount(0);
   });
@@ -755,7 +750,7 @@ test('neither a pause nor a demo that comes later puts anything above the list',
   await open(page, '/workouts');
   const stood = await places(page);
   await setDirectly(page, { paused: true });
-  await comeBack(page);
+  await comeBack(page, SETTINGS);
   await page.waitForTimeout(300);
   expect(await places(page)).toEqual(stood);
   await expect(page.getByText(t('workouts.paused'))).toHaveCount(0);
@@ -767,9 +762,7 @@ test('neither a pause nor a demo that comes later puts anything above the list',
   await page.reload();
   await expect(page.getByRole('link', { name: /^Simulated, / })).toBeVisible();
   await page.unroute('/api/v1/program');
-  const isRead = page.waitForResponse('/api/v1/program');
-  await comeBack(page);
-  await isRead;
+  await comeBack(page, '/api/v1/program');
   await page.waitForTimeout(300);
   await expect(senders(page)).toHaveCount(0);
 });
@@ -864,10 +857,10 @@ test('settings that cannot be read again are not taken for the old ones', async 
   await page.route('/api/v1/settings', (route) =>
     route.fulfill({ status: 429, json: { detail: 'Later.', codes: ['rate_limited'], fields: {} } }),
   );
-  await comeBack(page);
+  await comeBack(page, SETTINGS);
   await expect(page.getByText(t('judging.unknown'))).toBeVisible();
   await page.unroute('/api/v1/settings');
-  await comeBack(page);
+  await comeBack(page, SETTINGS);
   await expect(page.getByText(t('judging.off'))).toBeVisible();
   // Without a connection a read does not even begin.
   await page.context().setOffline(true);

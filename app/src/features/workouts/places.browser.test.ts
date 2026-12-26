@@ -11,6 +11,7 @@ import {
   train,
   undoDirectly,
 } from '../../../browser-tests/asAccount';
+import { comeBack } from '../../../browser-tests/comeBack';
 import { signIn } from '../../../browser-tests/signIn';
 import { test } from '../../../browser-tests/test';
 
@@ -97,9 +98,6 @@ async function direct(page: Page, reads: readonly string[]) {
   };
 }
 
-const comeBack = (page: Page) =>
-  page.evaluate(() => void window.dispatchEvent(new Event('visibilitychange')));
-
 const inEveryOrder = (reads: readonly string[]): string[][] =>
   reads.length < 2
     ? [[...reads]]
@@ -139,7 +137,7 @@ async function walk(page: Page, { where, first, reads, needed, actions, links }:
     }
     await reading.stop();
     if (refused !== null) {
-      await comeBack(page);
+      await comeBack(page, refused);
       await page.waitForTimeout(400);
     }
     // A list that did not know at first whether there is a form does not get one later.
@@ -212,7 +210,7 @@ for (const width of [390, 1280]) {
     await expect(page.getByRole('button', { name: t('count.act') })).toBeVisible();
     // The actions go, and come back only when they are asked for.
     await setDirectly(page, { paused: true });
-    await comeBack(page);
+    await comeBack(page, `/api/v1/workouts/${id}`);
     const show = page.getByRole('button', { name: t('workout.showActions') });
     await expect(show).toBeVisible();
     await page.evaluate(() => void (window as unknown as { seen: Seen[] }).seen.splice(0));
@@ -239,12 +237,10 @@ for (const width of [390, 1280]) {
     const simulate = page.getByRole('button', { name: t('simulate.act') });
     await expect(simulate).toBeVisible();
     isDemo.now = false;
-    await comeBack(page);
+    await comeBack(page, PROGRAM);
     await expect(simulate).toHaveCount(0);
     isDemo.now = true;
-    const isRead = page.waitForResponse('/api/v1/program');
-    await comeBack(page);
-    await isRead;
+    await comeBack(page, PROGRAM);
     await page.waitForTimeout(200);
     await expect(simulate).toHaveCount(0);
   });
