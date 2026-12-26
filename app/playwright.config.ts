@@ -15,6 +15,10 @@ export default defineConfig({
   testMatch: '**/*.browser.test.ts',
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
+  // CI counts what each shard ran, and compares the sum with what there is.
+  reporter: process.env.CI
+    ? [['dot'], ['json', { outputFile: 'test-results/browser-tests.json' }]]
+    : 'list',
   // The app retries a failed request for seven seconds before it shows the error.
   expect: { timeout: 15_000 },
   use: {
