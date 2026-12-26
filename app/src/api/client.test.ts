@@ -106,6 +106,8 @@ test('a session that nobody took is ended by its name, whatever the tab holds', 
   const { deleteUnused } = await import('./deleteSession');
   await deleteUnused('unused');
   expect(bearersSent()).toEqual(['Bearer unused']);
+  // The page that asks for it can be gone before it is sent.
+  expect(vi.mocked(fetch).mock.calls[0]?.[0]).toMatchObject({ keepalive: true });
 });
 
 const refuse = () => {

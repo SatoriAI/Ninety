@@ -26,7 +26,7 @@ export class UnreachableError extends Error {
   }
 }
 
-/** Nothing was sent, because somebody else signed in or out in this tab. The page is loaded anew. */
+/** This request was not sent, because somebody else signed in or out in this tab. The page is loaded anew. */
 export class SupersededError extends Error {
   constructor() {
     super('The tab holds another session than this page');

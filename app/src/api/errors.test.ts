@@ -35,7 +35,7 @@ test('the proposal that holds a lift is known only when the API names it', () =>
   expect(waitingProposal(new UnreachableError(null))).toBeNull();
 });
 
-test('a request that was never sent is not a lost answer, and says that nothing was sent', () => {
+test('a request that was never sent is not a lost answer, and has a sentence of its own', () => {
   expect(isRefusal(new SupersededError())).toBe(true);
   expect(isRefusal(new UnreachableError(null))).toBe(false);
   expect(errText(new SupersededError(), t)).toBe(t('error.superseded'));

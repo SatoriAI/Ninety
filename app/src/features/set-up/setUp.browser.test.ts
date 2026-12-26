@@ -167,6 +167,7 @@ for (const [how, path, answer, buttons] of [
         route.request().method() === 'DELETE' ? answer(route) : route.continue(),
       );
     }
+    await page.getByRole('link', { name: t('home.accessLink'), exact: true }).tap();
     // A press right after the one that led here would be taken for the rest of it.
     await page.waitForTimeout(500);
     for (const label of buttons) await button(page, t(label)).tap();
@@ -181,6 +182,7 @@ test('signing out everywhere that did not work keeps the numbers only when that 
   await open(page, 'stays-signed-in');
   await enter(page, '95');
   await page.getByRole('link', { name: t('setUp.homeLink') }).tap();
+  await page.getByRole('link', { name: t('home.accessLink'), exact: true }).tap();
   await page.route('/api/v1/sessions', lost);
   for (const label of everywhere) await button(page, t(label)).tap();
   await expect(page.getByRole('alert')).toContainText('you are still signed in');

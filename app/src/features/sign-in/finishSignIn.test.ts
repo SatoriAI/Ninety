@@ -110,6 +110,14 @@ test('starting another sign-in takes the mark of the one that is being finished'
   expect(finishing.isStillThis()).toBe(false);
 });
 
+test('ending an older sign-in leaves the mark of the one that is being finished', async () => {
+  const { markFinishing } = await import('./verifier');
+  const older = markFinishing();
+  const present = markFinishing();
+  older.end();
+  expect(present.isStillThis()).toBe(true);
+});
+
 test('a finished sign-in leaves only the session in the tab', async () => {
   await finish(null, issued, issued);
   expect([...stored.keys()]).toEqual(['ninety.session']);

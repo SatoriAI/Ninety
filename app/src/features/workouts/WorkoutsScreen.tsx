@@ -1,4 +1,5 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 
 import { programQuery, settingsQuery, workoutsQuery } from '@/api/queries';
 import type { components } from '@/api/schema';
@@ -10,6 +11,7 @@ import { isAnswered } from '@/lib/isAnswered';
 import { useOnce } from '@/lib/useOnce';
 
 import { describeState, nameWorkout } from './describeWorkout';
+import { FoundWorkouts, LookForNew } from './NewWorkouts';
 import { PausedNote } from './PausedNote';
 import { Simulate } from './Simulate';
 
@@ -19,7 +21,7 @@ export function WorkoutsScreen() {
   const program = useQuery(programQuery());
   const settings = useQuery(settingsQuery());
   const list = useInfiniteQuery(workoutsQuery());
-  // The form stands above the list, so neither is drawn before it is known whether there is one.
+  // The actions stand above the list, so none is drawn before it is known whether there is one.
   const isReady = useOnce([program, settings, list].every(isAnswered));
   return (
     <Screen>
@@ -30,7 +32,7 @@ export function WorkoutsScreen() {
       {isReady ? (
         <>
           <PausedNote isPaused={settings.data?.paused ?? false} />
-          <Demo program={program.data} />
+          <Actions program={program.data} />
           <PagedList
             list={list}
             row={Row}
@@ -46,15 +48,30 @@ export function WorkoutsScreen() {
   );
 }
 
+type ActionsProps = { program: Schemas['Program'] | null | undefined };
+
+/** Whether there is anything to look for is decided once, or it would come where the rows are. */
+function Actions({ program }: ActionsProps) {
+  const [hasNone] = useState(program === null);
+  if (hasNone) return null;
+  return (
+    <>
+      <LookForNew />
+      <Demo program={program} />
+      <FoundWorkouts />
+      <SectionHeading>{t('workouts.list')}</SectionHeading>
+    </>
+  );
+}
+
 /** For a program that is a demo. One that becomes a demo later, or again, puts no form there. */
-function Demo({ program }: { program: Schemas['Program'] | null | undefined }) {
+function Demo({ program }: ActionsProps) {
   const isGone = useOnce(!program?.demo);
   if (isGone || !program) return null;
   return (
     <>
       <SectionHeading>{t('simulate.heading')}</SectionHeading>
       <Simulate tracks={program.tracks} />
-      <SectionHeading>{t('workouts.list')}</SectionHeading>
     </>
   );
 }

@@ -5,7 +5,7 @@ import { t } from '@/i18n/t';
 import { focusInPlace } from '@/lib/focusInPlace';
 
 import { QuietButton } from './QuietButton';
-import { spacing } from './tokens';
+import { bodyLineHeight, controlHeight, spacing } from './tokens';
 import { Body, Button } from './ui';
 
 type Action<Name extends string> = {
@@ -34,7 +34,8 @@ type TwoStepsProps<Name extends string> = {
  * Every action that takes two steps. One gesture must never make both, whatever moves on the page
  * meanwhile, so the button that acts is a `QuietButton`, which waits until the gesture is over.
  * Until something moves, it is not under the hand either: the button that goes back stands where
- * the first one was pressed, and the one that acts stands after all of them, where no button was.
+ * the first one was pressed, and the one that acts stands after all of them, in the place that is
+ * kept for it from the start. Nothing can be pressed there before, and nothing below it moves.
  */
 export function TwoSteps<Name extends string>(props: TwoStepsProps<Name>) {
   const { label, actions, armed, onArm, busy } = props;
@@ -67,7 +68,7 @@ export function TwoSteps<Name extends string>(props: TwoStepsProps<Name>) {
           </Button>
         ),
       )}
-      {asked && (
+      {asked ? (
         <Confirm
           key={asked.name}
           disabled={busy}
@@ -79,9 +80,16 @@ export function TwoSteps<Name extends string>(props: TwoStepsProps<Name>) {
         >
           {asked.confirm}
         </Confirm>
+      ) : (
+        <SecondStepRoom />
       )}
     </View>
   );
+}
+
+/** The place of a second step that is not asked yet. A label of two lines still fits its button. */
+export function SecondStepRoom() {
+  return <View style={styles.room} />;
 }
 
 type ConfirmProps = { children: string; disabled: boolean; onConfirm: () => void };
@@ -104,4 +112,5 @@ function Confirm({ children, disabled, onConfirm }: ConfirmProps) {
 const styles = StyleSheet.create({
   // The ring belongs to the buttons in it.
   steps: { gap: spacing.row, outlineStyle: 'solid', outlineWidth: 0 },
+  room: { height: controlHeight + spacing.row + bodyLineHeight },
 });

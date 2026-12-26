@@ -340,3 +340,30 @@ for (const width of [390, 1280, 1920]) {
     expect(main?.width).toBe(Math.min(width, 1008));
   });
 }
+
+for (const [how, first, confirm] of [
+  ['accepted', 'accept.accept', 'accept.confirm'],
+  ['rejected', 'proposal.reject', 'proposal.rejectConfirm'],
+] as const) {
+  test(`a proposal that is gone when it is ${how} says so, and leads on`, async ({ page }) => {
+    await signIn(page, `is-gone-when-${how}`);
+    const { id } = await proposeSamples(page);
+    await page.goto(`/proposals/${id}`);
+    await expect(button(page, t(first))).toBeEnabled();
+    // Ninety deletes old proposals of an assistant. The API answers as for any that is not there.
+    await page.route(new RegExp(`/api/v1/proposals/${id}(/|$)`), (route) =>
+      route.continue({
+        url: route.request().url().replace(`/proposals/${id}`, '/proposals/99999999'),
+      }),
+    );
+    await button(page, t(first)).tap();
+    await button(page, t(confirm)).tap();
+    await expect(page.locator(':focus')).toHaveText(t('proposal.gone'));
+    await expect(page.getByText(t('proposal.goneHint'))).toBeVisible();
+    await expect(page.getByText('Not Found')).toHaveCount(0);
+    await expect(page.getByText(t('proposalState.pending'))).toHaveCount(0);
+    await expect(button(page, t(first))).toHaveCount(0);
+    await page.getByRole('link', { name: t('proposal.listLink') }).tap();
+    await expect(page).toHaveURL('/proposals');
+  });
+}

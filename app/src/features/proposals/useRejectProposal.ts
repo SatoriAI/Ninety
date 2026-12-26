@@ -7,6 +7,7 @@ import { unwrap } from '@/api/unwrap';
 export function useRejectProposal(id: string) {
   const client = useQueryClient();
   return useMutation({
+    mutationKey: keys.rejecting(id),
     mutationFn: () => {
       const params = { path: { proposal_id: id } };
       return unwrap(api.POST('/api/v1/proposals/{proposal_id}/reject', { params }));

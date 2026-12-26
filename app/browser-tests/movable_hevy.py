@@ -47,6 +47,8 @@ class Trained(BaseModel):
     logged: Literal["as_planned", "missed_reps", "one_set", "too_light"] = "as_planned"
     # Started from no routine.
     freely: bool = False
+    # Started long before the user had a program.
+    before_program: bool = False
 
 
 def log_workout(routine: Routine, trained: Trained, number: int) -> Workout:
@@ -72,11 +74,12 @@ def log_workout(routine: Routine, trained: Trained, number: int) -> Workout:
         for exercise in exercises:
             normal = [one for one in exercise["sets"] if one["type"] == "normal"]
             exercise["sets"] = normal[:1]
+    started = datetime(2020, 1, 1, tzinfo=UTC) if trained.before_program else datetime.now(UTC)
     return Workout.model_validate(
         {
             "id": f"workout-{number}",
             "routine_id": None if trained.freely else routine.id,
-            "start_time": datetime.now(UTC).isoformat(),
+            "start_time": started.isoformat(),
             "exercises": exercises,
         }
     )
@@ -90,6 +93,11 @@ class MovableReads(HevyApiStub):
         if self.moods.reads != "fine":
             raise FAILURES[self.moods.reads]
         return super().routines(access)
+
+    def newest_workouts(self, access: SecretStr) -> list[Workout]:
+        if self.moods.reads != "fine":
+            raise FAILURES[self.moods.reads]
+        return super().newest_workouts(access)
 
     def workout(self, access: SecretStr, workout_id: str) -> Workout | None:
         if self.moods.reads != "fine":

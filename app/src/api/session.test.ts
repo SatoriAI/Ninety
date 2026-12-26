@@ -41,6 +41,17 @@ test('without storage the session lasts as long as the page', async () => {
   expect(session.sessionToken()).toBe('token');
 });
 
+test('a page that could not store its session compares again once that has ended', async () => {
+  const session = await import('./session');
+  const write = vi.spyOn(sessionStorage, 'setItem').mockImplementation(() => {});
+  session.startSession('token');
+  expect(session.isSessionOfTheTab()).toBe(true);
+  write.mockRestore();
+  session.endSession();
+  stored.set('ninety.session', 'newer');
+  expect(session.isSessionOfTheTab()).toBe(false);
+});
+
 test('a listener hears of a session that starts or ends until it stops listening', async () => {
   const session = await import('./session');
   const listener = vi.fn<() => void>();

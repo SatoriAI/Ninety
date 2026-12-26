@@ -3,8 +3,10 @@ import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
-import { changeQuery, proposalQuery, type ProposalStatus } from '@/api/queries';
+import { hasCode } from '@/api/errors';
+import { changeQuery, keys, proposalQuery, type ProposalStatus } from '@/api/queries';
 import type { components } from '@/api/schema';
+import { useLastError } from '@/api/useLastingMutation';
 import { FocusedHeading } from '@/components/FocusedHeading';
 import { OneRecord } from '@/components/OneRecord';
 import { Body, Callout, Screen, TextLink } from '@/components/ui';
@@ -20,16 +22,27 @@ import { EffectView } from './EffectView';
 
 export function ProposalScreen() {
   const id = String(useLocalSearchParams().id);
+  const record = useQuery(proposalQuery(id));
+  // One that went out of date can be deleted while somebody still reads it.
+  const failures = [useLastError(keys.accepting(id)), useLastError(keys.rejecting(id))];
+  const isGone = failures.some((error) => hasCode(error, 'not_found'));
   return (
     <Screen>
-      <OneRecord
-        record={useQuery(proposalQuery(id))}
-        loading={t('proposal.loading')}
-        notFound={t('proposal.notFound')}
-        notFoundHint={t('proposal.notFoundHint')}
-      >
-        {(proposal) => <ProposalView key={proposal.id} proposal={proposal} />}
-      </OneRecord>
+      {isGone ? (
+        <>
+          <FocusedHeading>{t('proposal.gone')}</FocusedHeading>
+          <Body>{t('proposal.goneHint')}</Body>
+        </>
+      ) : (
+        <OneRecord
+          record={record}
+          loading={t('proposal.loading')}
+          notFound={t('proposal.notFound')}
+          notFoundHint={t('proposal.notFoundHint')}
+        >
+          {(proposal) => <ProposalView key={proposal.id} proposal={proposal} />}
+        </OneRecord>
+      )}
       <TextLink href="/proposals">{t('proposal.listLink')}</TextLink>
       <TextLink href="/">{t('proposal.homeLink')}</TextLink>
     </Screen>

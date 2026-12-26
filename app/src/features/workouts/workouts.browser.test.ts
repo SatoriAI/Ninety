@@ -74,8 +74,11 @@ test('each kind of simulated workout is in the list, on its screen, and leads on
   await expect(page.getByText(t('workouts.none'))).toBeVisible();
   await page.getByRole('link', { name: t('home.workoutsLink') }).tap();
   await expect(page.getByText(say('workouts.kept'))).toBeVisible();
-  for (const key of ['simulate.does', 'simulate.real', 'judging.means', 'judging.off'] as const)
+  for (const key of ['simulate.does', 'simulate.real'] as const)
     await expect(page.getByText(t(key))).toBeVisible();
+  const form = page.getByRole('group', { name: t('simulate.heading') });
+  for (const key of ['judging.means', 'judging.off'] as const)
+    await expect(form.getByText(t(key))).toBeVisible();
 
   for (const [lift, result, says, verdict] of [
     ['Squat', 'as_planned', t('workoutStatus.proposed'), 'Squat: week completed'],
@@ -122,7 +125,8 @@ test('with automatic mode on, a simulated workout takes two steps and is written
   await setDirectly(page, { automatic: true });
   const held = await readHevy(page);
   await open(page, '/workouts');
-  await expect(page.getByText(t('judging.on'))).toBeVisible();
+  const form = page.getByRole('group', { name: t('simulate.heading') });
+  await expect(form.getByText(t('judging.on'))).toBeVisible();
   const sent = await count(page, SIMULATE, (route) => route.continue());
   await option(page, 'Squat').tap();
   await act(page, 'simulate.act');
@@ -654,6 +658,9 @@ const SENDERS = [
   'simulate.act',
   'simulate.keep',
   'simulate.confirm',
+  'newWorkouts.act',
+  'newWorkouts.keep',
+  'newWorkouts.confirm',
 ] as const;
 const senders = (page: Page) =>
   page.getByRole('button', { name: new RegExp(`^(${SENDERS.map((key) => t(key)).join('|')})$`) });
@@ -684,10 +691,12 @@ for (const width of [390, 1280]) {
     for (const [where, name] of [
       [`/workouts/${id}`, 'recalculate'],
       ['/workouts', 'simulate'],
+      ['/workouts', 'newWorkouts'],
     ] as const) {
       await page.route('/api/v1/settings', refuse);
       await page.goto(where);
-      await expect(page.getByText(t('judging.unknown'))).toBeVisible();
+      const form = page.getByRole('group', { name: t(`${name}.heading`) });
+      await expect(form.getByText(t('judging.unknown'))).toBeVisible();
       await button(page, `${name}.act`).tap();
       await expect(page.getByText(t('twoSteps.ready'))).toBeVisible();
       const steps = page.getByRole('group', { name: t(`${name}.step`) });
@@ -700,7 +709,7 @@ for (const width of [390, 1280]) {
       expect(await places(page)).toEqual(stood);
       release();
       await isBack;
-      await expect(page.getByText(t('judging.off'))).toBeVisible();
+      await expect(form.getByText(t('judging.off'))).toBeVisible();
       await expect(button(page, `${name}.confirm`)).toBeEnabled();
       await expect(steps).toBeFocused();
       expect(await places(page)).toEqual(stood);
@@ -806,7 +815,7 @@ test('neither a pause nor a demo that comes later puts anything above the list',
   await page.unroute('/api/v1/program');
   await comeBack(page, '/api/v1/program');
   await page.waitForTimeout(300);
-  await expect(senders(page)).toHaveCount(0);
+  await expect(senders(page)).toHaveText([t('newWorkouts.act')]);
 });
 
 test('three presses at once on three actions send one request', async ({ page }) => {
@@ -933,6 +942,7 @@ for (const [hand, press] of [
       ['/workouts', /^From Hevy, Squat, /, `/workouts/${id}`, 'count.act'],
       ['/workouts', /^From Hevy, Squat, /, `/workouts/${id}`, 'dryRun.act'],
       ['/', /^All workouts$/, '/workouts', 'simulate.act'],
+      ['/', /^All workouts$/, '/workouts', 'newWorkouts.act'],
     ] as const) {
       await test.step(key, async () => {
         await page.goto(to);
@@ -1000,6 +1010,7 @@ for (const width of [390, 1280]) {
     await setDirectly(page, { automatic: true });
     for (const [path, key] of [
       ['/workouts', 'simulate.act'],
+      ['/workouts', 'newWorkouts.act'],
       [`/workouts/${id}`, 'recalculate.act'],
     ] as const) {
       await open(page, path);

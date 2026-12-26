@@ -15,41 +15,46 @@ import {
 import { t } from '@/i18n/t';
 import { gate } from '@/lib/gate';
 import { isAnswered } from '@/lib/isAnswered';
+import { useOnce } from '@/lib/useOnce';
 
 import { DeleteAccount } from './DeleteAccount';
 import { SwitchControl } from './SwitchControl';
 
 export function SettingsScreen() {
-  // It stands below the switches, which would push it away from under a hand when they come.
-  const isRead = isAnswered(useQuery(settingsQuery()));
+  const settings = useQuery(settingsQuery());
+  // Switches that come late stand below everything, where they push nothing away.
+  const areLate = useOnce(isAnswered(settings) && !settings.data);
+  const deletion = (
+    <>
+      <SectionHeading>{t('delete.heading')}</SectionHeading>
+      <DeleteAccount />
+    </>
+  );
   return (
     <Screen>
       <Heading>{t('settings.heading')}</Heading>
-      <Switches />
-      {isRead && (
+      <TextLink href="/">{t('settings.homeLink')}</TextLink>
+      {areLate && (
         <>
-          <SectionHeading>{t('delete.heading')}</SectionHeading>
-          <DeleteAccount />
+          {/* Above what acts, and it stays when they were read: nothing comes where it stands. */}
+          <Body>{t('settings.late')}</Body>
+          <Button onPress={() => void settings.refetch()}>{t('settings.readAgain')}</Button>
+          {deletion}
         </>
       )}
-      <TextLink href="/">{t('settings.homeLink')}</TextLink>
+      <Switches />
+      {!areLate && settings.data && deletion}
     </Screen>
   );
 }
 
 function Switches() {
-  const settings = useQuery(settingsQuery());
-  const view = gate(settings);
+  const view = gate(useQuery(settingsQuery()));
   switch (view.state) {
     case 'loading':
       return <Body>{t('settings.loading')}</Body>;
     case 'error':
-      return (
-        <>
-          <ErrorNote>{errText(view.error, t)}</ErrorNote>
-          <Button onPress={() => void settings.refetch()}>{t('record.tryAgain')}</Button>
-        </>
-      );
+      return <ErrorNote>{errText(view.error, t)}</ErrorNote>;
     case 'content':
       return (
         <>

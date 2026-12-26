@@ -154,6 +154,18 @@ test('deleting is offered once the switches above it stand, or cannot be read', 
   await page.reload();
   await expect(page.getByRole('alert')).toHaveText('Later.');
   await expect(button(page, 'delete.delete')).toBeEnabled();
+  // Read later, the switches come below, and what was pressed for them stays where it is.
+  const readAgain = button(page, 'settings.readAgain');
+  const places = async () => [
+    await button(page, 'delete.delete').boundingBox(),
+    await readAgain.boundingBox(),
+  ];
+  const stood = await places();
+  await page.unroute(SETTINGS);
+  // Without moving the page, which a tap could scroll.
+  await readAgain.evaluate((element: HTMLElement) => element.click());
+  await expect(button(page, 'automatic.turnOn')).toBeVisible();
+  expect(await places()).toEqual(stood);
 });
 
 test('pausing and going on take one step each', async ({ page }) => {
@@ -371,6 +383,8 @@ test('deleting the account signs out, and signing in again makes an empty one', 
   const { items } = await (await askAsAccount(page, 'GET', '/changes')).json();
   expect(items).toEqual([]);
   // It was said about the old account.
+  await page.getByRole('link', { name: t('home.accessLink'), exact: true }).tap();
+  await page.waitForTimeout(500);
   await button(page, 'home.signOut').tap();
   await expect(page).toHaveURL('/sign-in');
   await expect(page.getByText(t('signIn.deleted'))).toHaveCount(0);
@@ -479,6 +493,7 @@ test('a deletion that is answered after signing out is still said', async ({ pag
   await deleteAccount(page);
   await expect(page.getByText(t('delete.deleting'))).toBeVisible();
   await page.getByRole('link', { name: t('settings.homeLink') }).tap();
+  await page.getByRole('link', { name: t('home.accessLink'), exact: true }).tap();
   await page.waitForTimeout(500);
   await button(page, 'home.signOut').tap();
   await expect(page).toHaveURL('/sign-in');
