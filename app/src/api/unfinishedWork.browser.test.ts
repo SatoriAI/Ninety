@@ -176,6 +176,8 @@ test('a sign-out that is answered late leaves the numbers that the next person t
   keeping: page,
 }) => {
   await signIn(page, 'signs-out-and-leaves');
+  await page.goto('/access');
+  await expect(button(page, 'home.signOut')).toBeEnabled();
   const { isAsked, release } = await holdAnswer(page, asks('DELETE', '/session'));
   await button(page, 'home.signOut').tap();
   await isAsked;
@@ -268,6 +270,7 @@ test('a sign-in that is answered after another one was over does not sign in', a
 }) => {
   const { issued, release, marked } = await leaveWhileFinishing(page, 'is-answered-much-later');
   await signIn(page, 'came-and-went');
+  await page.goto('/access');
   await button(page, 'home.signOut').tap();
   await expect(page).toHaveURL('/sign-in');
   release();
