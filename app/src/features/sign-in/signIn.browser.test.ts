@@ -258,7 +258,6 @@ test('the code is out of the address and of history before it is sent', async ({
 test('no address, log or other storage key ever holds the code, the verifier or the token', async ({
   page,
 }) => {
-  expect('this proof').toBe('undone in the next commit');
   const seen: string[] = [];
   page.on('console', (message) => seen.push(message.text()));
   page.on('request', (request) => {
