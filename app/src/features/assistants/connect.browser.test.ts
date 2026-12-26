@@ -431,6 +431,8 @@ test('a decision whose answer is lost is not sent again, and the list is where t
   await expect(heading(page)).toHaveText(t('connect.lostHeading'));
   // What became of one request is not said about the next.
   await page.getByRole('link', { name: t('connect.listLink') }).tap();
+  await expect(page).toHaveURL('/settings/assistants');
+  await expect(heading(page)).toHaveText(t('assistants.heading'));
   await keepInstead(page, await storeRequest(page, LOOPBACK));
   await page.goBack();
   await expect(page.getByText(LOOPBACK.client_name, { exact: true })).toBeVisible();
