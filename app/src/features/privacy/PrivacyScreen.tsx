@@ -43,6 +43,8 @@ export function PrivacyScreen() {
           say('privacy.stored.copy'),
           say('privacy.stored.identifiers'),
           say('privacy.stored.sessions'),
+          say('privacy.stored.assistants'),
+          say('privacy.stored.assistantRequests'),
           say('privacy.stored.addresses'),
           say('privacy.stored.logs'),
           say('privacy.stored.notifications'),
@@ -69,6 +71,8 @@ export function PrivacyScreen() {
           say('privacy.retention.copy'),
           say('privacy.retention.sessions'),
           say('privacy.retention.signIns'),
+          say('privacy.retention.assistantRequests'),
+          say('privacy.retention.assistantProposals'),
         ]}
       />
       <Body>{say('privacy.retention.daily')}</Body>
@@ -92,7 +96,6 @@ export function PrivacyScreen() {
       <SectionHeading>{say('privacy.assistants.heading')}</SectionHeading>
       <Body>{say('privacy.assistants.noModel')}</Body>
       <Body>{say('privacy.assistants.optional')}</Body>
-      <Body>{say('privacy.assistants.dryRun')}</Body>
       <Body>{say('privacy.assistants.proposals')}</Body>
       <Body>{say('privacy.assistants.writes')}</Body>
       <Body>{say('privacy.assistants.never')}</Body>

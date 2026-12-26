@@ -34,6 +34,10 @@ export const keys = {
   simulating: ['simulating'],
   changingSettings: ['changing settings'],
   deletingAccount: ['deleting account'],
+  assistants: ['assistants'],
+  assistantRequest: (request: string) => ['assistant request', request],
+  decidingRequest: ['deciding request'],
+  endingAccess: ['ending access'],
 } as const;
 
 export function healthQuery() {
@@ -158,5 +162,40 @@ export function workoutQuery(id: string) {
   return queryOptions({
     queryKey: keys.workout(id),
     queryFn: ({ signal }) => readWorkout(id, signal),
+  });
+}
+
+/** The assistants the account connected, newest first, page by page. */
+export function assistantsQuery() {
+  return infiniteQueryOptions({
+    queryKey: keys.assistants,
+    queryFn: ({ signal, pageParam }) => {
+      const query = { cursor: pageParam };
+      return unwrap(api.GET('/api/v1/assistants', { params: { query }, signal }));
+    },
+    initialPageParam: null as string | null,
+    getNextPageParam: ({ next_cursor }) => next_cursor,
+    select: ({ pages }) => pages.flatMap(({ items }) => items),
+  });
+}
+
+const ASKED_AGAIN_MS = 60_000;
+
+/** What is on the consent screen, with the handle it was read by, so that no other is decided. */
+export type ShownRequest = { request: string; asked: components['schemas']['AssistantRequest'] };
+
+/**
+ * What an assistant asks for. It is asked again while it is on the screen, because only the API
+ * knows when it is out of date: the clock of the device can be wrong.
+ */
+export function assistantRequestQuery(request: string) {
+  return queryOptions({
+    queryKey: keys.assistantRequest(request),
+    queryFn: async ({ signal }): Promise<ShownRequest> => {
+      const body = { request };
+      const asked = await unwrap(api.POST('/api/v1/assistant-requests/lookup', { body, signal }));
+      return { request, asked };
+    },
+    refetchInterval: ASKED_AGAIN_MS,
   });
 }

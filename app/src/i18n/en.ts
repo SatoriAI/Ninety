@@ -18,10 +18,37 @@ export const en = {
   'actor.assistant': 'your AI assistant',
   'actor.ninety': 'Ninety, in automatic mode',
   'actor.user': 'you',
+  'assistants.access': 'Access of {name}, from {host}',
+  'assistants.confirm': 'End access and stop its token',
+  'assistants.end': 'End access',
+  'assistants.ended': 'The access of the assistant from {host} was ended.',
+  'assistants.ending':
+    'Ending access stops the token of the assistant at once. The proposals that it prepared stay.',
+  'assistants.heading': 'Connected assistants',
+  'assistants.keep': 'Keep it connected',
+  'assistants.late':
+    'An assistant that you have just approved is listed here once it has finished connecting.',
+  'assistants.loading': 'Loading the assistants',
+  'assistants.lost':
+    'There was no answer, so it is unknown whether the access was ended. Ending it again is safe.',
+  'assistants.may': 'It is allowed to:',
+  'assistants.more': 'Show older assistants',
+  'assistants.nameAndHost': '{name}, from {host}',
+  'assistants.none': 'No assistant is connected.',
+  'assistants.notEnded': 'The access was not ended. {reason}',
+  'assistants.sending': 'Ending the access.',
+  'assistants.settingsLink': 'Go to the settings',
+  'assistants.since': 'Connected since {when}.',
+  'assistants.step': 'Second step: end the access of {name}, from {host}',
+  'assistants.until': 'Its access lasts until {when}.',
+  'assistantScope.propose':
+    'Prepare a new training max as a proposal, which waits for your decision.',
+  'assistantScope.read':
+    'Read your program, your settings, the records of your workouts, your proposals and your changes.',
   'automatic.asks':
     'It accepts nothing else. A workout counted by hand, a skipped week, a new training max, new plates or other settings of the program, another unit and a new program still wait for a decision.',
   'automatic.assistants':
-    'It never accepts what an assistant proposes either. While assistant writes are on, an assistant can accept such proposals itself.',
+    'It never accepts what an assistant proposes either. That waits for your decision.',
   'automatic.confirm': 'Write into Hevy without asking me',
   'automatic.creates': 'If a Ninety routine is gone from Hevy, this creates it again.',
   'automatic.does':
@@ -71,6 +98,54 @@ export const en = {
   'changes.loading': 'Loading changes',
   'changes.more': 'Show older changes',
   'changes.none': 'There are no changes yet.',
+  'connect.approve': 'Approve',
+  'connect.approved':
+    'Your browser goes back to {host} now. The assistant is listed in the settings once it has finished connecting.',
+  'connect.approvedHeading': 'You approved the request',
+  'connect.asks': 'What it asks to be allowed',
+  'connect.before': 'Before you approve',
+  'connect.clientHost': 'It identifies itself from',
+  'connect.confirm': 'Connect it and let it read my data',
+  'connect.elsewhere':
+    'The answer named another address than the one that you were shown, so Ninety did not send your browser there. The assistant is not connected. Start again from the assistant.',
+  'connect.elsewhereHeading': 'Your browser was not sent back',
+  'connect.gone':
+    'It was already decided, it is out of date, or its address is not complete. Start again from the assistant.',
+  'connect.goneHeading': 'This request can no longer be shown',
+  'connect.heading': 'Connect an AI assistant',
+  'connect.homeLink': 'Go to the home page',
+  'connect.ignored':
+    'That press came right after another one, so it did nothing. Press again to refuse.',
+  'connect.keep': 'Not yet',
+  'connect.lasts': 'Its access lasts {days} days. You can end it sooner in the settings.',
+  'connect.listLink': 'Connected assistants',
+  'connect.loading': 'Loading the request',
+  'connect.loopback':
+    'The answer goes to a program on this device, and Ninety cannot tell which program that is. Approve only if you have just started it yourself.',
+  'connect.lost':
+    'There was no answer, and Ninety does not send your decision again. If the assistant is connected, the list of connected assistants shows it. If not, start again from the assistant.',
+  'connect.lostHeading': 'It is unknown whether your decision arrived',
+  'connect.name': 'It calls itself',
+  'connect.nameChosen': 'The assistant chose this name itself. Ninety has not checked it.',
+  'connect.notDecided': 'Nothing was decided. {reason}',
+  'connect.noWrites':
+    'Approving does not let it write into Hevy. That would also take assistant writes, a switch in the settings, and the first write into Hevy is always your own.',
+  'connect.privacyLink': 'Privacy',
+  'connect.provider':
+    'What it reads goes to the company that provides the assistant. It can contain weights and reps from your workouts.',
+  'connect.redirectHost': 'The answer goes to',
+  'connect.redirectUri': 'The whole address of the answer',
+  'connect.refuse': 'Refuse',
+  'connect.refused': 'Nothing was connected. Your browser goes back to {host} now.',
+  'connect.refusedHeading': 'You refused the request',
+  'connect.sending': 'Sending your decision.',
+  'connect.signInFirst':
+    'An assistant asks to connect to your Ninety account. Sign in with Hevy to see what it asks for. Nothing is connected before you approve it.',
+  'connect.step': 'Second step: connect this assistant',
+  'connect.unknownScope':
+    'Ninety cannot explain everything that this assistant asks for, so the request cannot be approved.',
+  'connect.whose':
+    'Approving connects whoever began this request. Approve only what you started yourself.',
   'count.act': 'Prepare the proposal',
   'count.does':
     'Counting by hand moves the lift to its next week, although the workout did not do that by itself.',
@@ -110,7 +185,7 @@ export const en = {
     'The routines and the folder that Ninety made stay in Hevy, and they are yours.',
   'delete.step': 'Second step: delete your account',
   'delete.what':
-    'Your account is deleted at once: your program, your settings, the changes, the proposals, the records of your workouts, the copy of your routines, the tokens for your Hevy account and every sign-in. It cannot be brought back.',
+    'Your account is deleted at once: your program, your settings, the changes, the proposals, the records of your workouts, the copy of your routines, the tokens for your Hevy account, the access of every assistant and every sign-in. It cannot be brought back.',
   'delete.writing':
     'A change that Ninety is writing into Hevy right now may be left unfinished, with some routines written and others not. What is already in Hevy stays there.',
   'dryRun.act': 'Only show what would happen',
@@ -215,24 +290,24 @@ export const en = {
   'list.tryAgain': 'Try again',
   'mcp_writes.confirm': 'Let assistants write without asking me',
   'mcp_writes.does':
-    'An assistant that you connect may then accept any proposal that waits, not only its own, and undo the last change. Ninety does not ask you first, and both can write into Hevy.',
+    'While this is on, an assistant that is also allowed to write may accept any proposal that waits, not only its own, and undo the last change. Ninety does not ask you first, and both can write into Hevy.',
   'mcp_writes.first':
     'The first write into Hevy is always your own. Until a change that you accepted has reached Hevy, an assistant can accept and undo nothing.',
   'mcp_writes.heading': 'Assistant writes',
   'mcp_writes.keep': 'Keep deciding myself',
   'mcp_writes.never':
     'An assistant can never change these settings, end all your sign-ins or delete your account.',
-  'mcp_writes.none':
-    'No assistant is connected, because assistants cannot connect to Ninety yet. What you choose here counts once they can.',
   'mcp_writes.off': 'Assistant writes are off.',
   'mcp_writes.on': 'Assistant writes are on.',
   'mcp_writes.step': 'Second step: turn on assistant writes',
   'mcp_writes.stops':
     'Turning it off stops this at once. A change that was already accepted is still finished.',
+  'mcp_writes.today':
+    'Connecting an assistant does not allow it to write yet. Until that can be allowed, an assistant accepts and undoes nothing, also while this is on.',
   'mcp_writes.turnOff': 'Turn off assistant writes',
   'mcp_writes.turnOn': 'Turn on assistant writes',
   'mcp_writes.without':
-    'While this is off, an assistant can still read, prepare proposals for you, and reject or replace its own.',
+    'Whether this is on or off, an assistant can read, and prepare a new training max for you to decide on.',
   'notFound.body': 'The address may be mistyped, or the page may have moved.',
   'notFound.heading': 'Page not found',
   'notFound.homeLink': 'Go to the home page',
@@ -377,6 +452,7 @@ export const en = {
   'setUp.preparing': 'Preparing your proposal. This takes a moment.',
   'setUp.submit': 'Prepare the proposal',
   'setUp.waitingLink': 'Decide on the proposal that waits',
+  'settings.assistantsLink': 'Connected assistants',
   'settings.heading': 'Settings',
   'settings.homeLink': 'Go to the home page',
   'settings.ignored':
@@ -531,23 +607,27 @@ export const en = {
   'privacy.stored.changeLog':
     'A list of changes: each change Ninety made, with your program before and after it, the calculation behind it, and each routine as Hevy held it just before Ninety wrote to it. You need it to check a change and to undo it. The first change, which creates the folder and the routines in Hevy, cannot be undone, because Hevy offers no way to delete them. Every later change can be undone, the newest first. Hevy copies the values of a finished workout into its routine, so the saved routine can contain the weights and reps of your last workout. The calculation can contain them too.',
   'privacy.stored.proposals':
-    'Proposals: the changes prepared for you to accept or reject, each with your routine and program before and after it and the calculation behind it. The calculation can contain weights and reps from your workouts. Ninety keeps a proposal after it is accepted, rejected or out of date.',
+    'Proposals: the changes prepared for you to accept or reject, each with your routine and program before and after it and the calculation behind it. The calculation can contain weights and reps from your workouts. Ninety keeps a proposal after it is accepted, rejected or out of date, except for some that an assistant prepared.',
   'privacy.stored.copy':
     'A copy of all your routines and folders in Hevy, taken once, right before Ninety writes there for the first time. It is there so that you can have them back if something goes wrong. Of the routines and folders in it, Ninety keeps the IDs for as long as you have an account, so that it never changes them.',
   'privacy.stored.identifiers':
     'Your Hevy user ID, and a record of each workout that Hevy tells Ninety about, or that Ninety asks Hevy for when you choose to recalculate: its ID, when it started and what Ninety decided about it, with the reason. The reason can quote weights and reps. This includes workouts that you did not start from a Ninety routine, but those records are kept only for a short time.',
   'privacy.stored.sessions':
     'A record of each sign-in to Ninety. An AI assistant that you connect has a sign-in of its own.',
+  'privacy.stored.assistants':
+    'A record of each AI assistant that you connect: the name that it gave itself, the address that it identifies itself from, what you allowed it, the address of Ninety that its access is for, and from when until when it is connected.',
+  'privacy.stored.assistantRequests':
+    'The request of an assistant to connect, until it is connected: its name, its address, the address that your browser goes back to, what it asks to be allowed, the address of Ninety that it asks for, and two values of its own that belong to the request. Once you approve it, the request also names your account.',
   'privacy.stored.addresses':
     'The address on the internet (IP address) that your requests come from. Ninety uses it to limit how often one client may ask. It is counted by the minute, only in the memory of the server, and is not written to the database.',
   'privacy.stored.logs':
-    'The log of the server. It names your account by its number in Ninety, also in the line that says that it was deleted. These lines are not removed with your account.',
+    'The log of the server. It names your account by its number in Ninety, also in the line that says that it was deleted. When you approve or refuse an assistant, when it is connected and when you end its access, there is a line too, which can name the host of the assistant. These lines are not removed with your account.',
   'privacy.stored.notifications':
     'The notification Hevy sends when you finish a workout. It holds a workout ID and your user ID. Ninety keeps it for a short time so that a failed delivery can be replayed.',
   'privacy.stored.pushTokens':
     'Later, when there are iPhone and Android apps: a push token, which is needed to send notifications to your phone.',
   'privacy.stored.browser':
-    'In your browser, and only in the tab you use: your Ninety token, the numbers you type into the form until you use them, and what signing in needs while it is under way. Signing out removes the token and the numbers, and closing the tab removes everything.',
+    'In your browser, and only in the tab you use: your Ninety token, the numbers you type into the form until you use them, what signing in needs while it is under way, and the key to the request of an assistant until you decide on it. Signing out removes the token and the numbers, and closing the tab removes everything.',
   'privacy.notStored.heading': 'What Ninety does not store',
   'privacy.notStored.workouts':
     'Your workouts and the sets you logged. Ninety reads a workout to calculate from it, and the workout itself stays in Hevy. The few weights and reps that Ninety does keep are listed above.',
@@ -567,13 +647,17 @@ export const en = {
   'privacy.retention.lostAccess':
     'If Ninety loses access to your Hevy account, it keeps your data for {lostAccessDays} more days. Then it deletes your account by itself, unless you sign in again before that.',
   'privacy.retention.sessions':
-    'A sign-in to Ninety: {sessionDays} days, or until you sign out. After that you sign in again.',
+    'A sign-in to Ninety: {sessionDays} days, or until you sign out. After that you sign in again. The access of an assistant, with its record: {sessionDays} days from when it is connected. Signing out does not end it. "End access", "Sign out everywhere" and deleting your account do.',
   'privacy.retention.signIns':
     'A sign-in that you do not finish, with the encrypted Hevy tokens that belong to it: {signInMinutes} minutes.',
+  'privacy.retention.assistantRequests':
+    'The request of an assistant: until you refuse it or the assistant is connected. One that is not finished is out of date after minutes.',
+  'privacy.retention.assistantProposals':
+    'A proposal that an assistant prepared and that is out of date: until enough newer ones like it have come. Only the newest are kept.',
   'privacy.retention.daily':
     'Ninety clears old data once a day, so something can be there up to a day longer than this list says.',
   'privacy.retention.deletion':
-    'You can delete your account yourself with one action in the settings: "Delete account". Either way, this is deleted at once: your program, your settings, the changes, the proposals, the records of your workouts, the copy of your routines and folders with their IDs, the notifications from Hevy, your Hevy user ID, your Hevy tokens and every sign-in. It cannot be undone. The lines in the log of the server stay, with the number of your account.',
+    'You can delete your account yourself with one action in the settings: "Delete account". Either way, this is deleted at once: your program, your settings, the changes, the proposals, the records of your workouts, the copy of your routines and folders with their IDs, the notifications from Hevy, your Hevy user ID, your Hevy tokens, the assistants that you connected with their access, and every sign-in. It cannot be undone. The lines in the log of the server stay, with the number of your account.',
   'privacy.retention.hevyListing':
     "Deleting your account does not end Ninety's access on Hevy's side, and Hevy may still list Ninety among your connected apps. You can remove it there.",
   'privacy.retention.routines':
@@ -592,13 +676,11 @@ export const en = {
   'privacy.assistants.noModel':
     'Ninety runs no AI model of its own. Your weights come from fixed arithmetic that you can repeat by hand.',
   'privacy.assistants.optional':
-    'No assistant can connect to Ninety yet. Once that is possible, you can choose to connect your own. It can then read your settings, your program, your next session, your workout records, the calculations, the proposals and the list of changes, and whether Ninety still has access to your Hevy account. What it reads can contain weights and reps from your workouts.',
-  'privacy.assistants.dryRun':
-    'It can also ask Ninety what one of your workouts would change. Ninety then reads that workout from Hevy, or your newest one if the assistant does not name one. Nothing is changed or stored, but the answer can quote weights and reps from that workout.',
+    'You can choose to connect an assistant of your own. It asks first, and nothing is connected before you approve it. It can then read your settings, your program, your next session, your workout records, the calculations, the proposals and the list of changes, and what of them is in Hevy. What it reads can contain weights and reps from your workouts.',
   'privacy.assistants.proposals':
-    'It can prepare a change as a proposal, and it can reject only the proposals that it prepared itself.',
+    'It can prepare a new training max for one lift as a proposal, and nothing else. The proposal waits for your decision. A newer one from an assistant for the same lift takes its place.',
   'privacy.assistants.writes':
-    'The assistant can accept a proposal or undo the last change only if you switch assistant writes on in the settings. They are off unless you turn them on. While they are on, the assistant can accept any waiting proposal, not only its own. The first write into Hevy is always your own.',
+    'Connecting an assistant does not allow it to write yet, so it cannot accept, reject or undo anything. Once that can be allowed, it will also take the switch for assistant writes in the settings, which is off unless you turn it on, and the first write into Hevy will still be your own.',
   'privacy.assistants.never':
     'An assistant can never change your settings, make Ninety record a workout, end all your sign-ins or delete your account.',
   'privacy.assistants.provider':

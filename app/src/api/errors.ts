@@ -40,6 +40,11 @@ function isErrorBody(body: unknown): body is ErrorBody {
   );
 }
 
+/** The API itself says that there is no such thing. A page of the host in front does not count. */
+export function isNotFound(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 404 && error.body !== null;
+}
+
 export function hasCode(error: unknown, code: ErrorCode): boolean {
   return error instanceof ApiError && (error.body?.codes.includes(code) ?? false);
 }
