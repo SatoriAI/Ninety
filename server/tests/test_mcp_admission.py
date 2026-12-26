@@ -3,6 +3,7 @@ app's, on a server process of its own."""
 
 import asyncio
 import json
+import time
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import Engine
@@ -26,6 +27,7 @@ from server.tests.test_requests_at_once import (
     live_database,
     nothing_is_left_behind,
     sign_in,
+    wait_for,
 )
 
 __all__ = ["live", "live_database", "nothing_is_left_behind"]
@@ -110,7 +112,11 @@ def test_assistants_that_repeat_themselves_leave_the_app_three_of_the_five_place
             calls = asyncio.gather(*(call(live, token) for token in assistants * 5))
             await exactly_blocked(live_database, SHARE_OF_ASSISTANTS)
             # The calls that wait hold nothing of what the app can have.
+            asked = time.monotonic()
             writes = asyncio.gather(*(live.ask("PUT", SETTINGS, user, OFF) for _ in range(3)))
+            await asyncio.to_thread(wait_for, live_database, "wait_event_type = 'Lock'", SHARE)
+            # At once, and not when the calls that wait have given up.
+            assert time.monotonic() - asked < 1
             await exactly_blocked(live_database, SHARE)
             await asyncio.sleep(LONGEST_WAIT + 0.5)
         answers = await calls

@@ -464,7 +464,8 @@ def test_the_clean_up_deletes_what_has_expired_and_nothing_else(
     sessions: sessionmaker[Session], hevy: HevyOAuthStub
 ) -> None:
     sign_in(sessions, hevy)
-    start(sessions, hevy)
+    # Not `NOW`, which is when this file was read: the clean-up has a clock of its own.
+    start(sessions, hevy, now=datetime.now(UTC))
     clean_up.main()
     assert (count(sessions, AccountSession), count(sessions, SignIn)) == (1, 1)
     with sessions.begin() as session:
