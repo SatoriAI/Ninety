@@ -18,6 +18,8 @@ from fastapi.routing import iter_route_contexts
 from fastapi.testclient import TestClient
 from mcp.server.mcpserver import Context
 from mcp.server.mcpserver.exceptions import ToolError
+from ninety_engine.program import TrackSlug
+from ninety_engine.weights import Unit, Weight
 from pydantic import BaseModel
 from sqlalchemy import Engine, delete, func, select, text, update
 from sqlalchemy.orm import Session, sessionmaker
@@ -30,9 +32,13 @@ from server.domain.accounts.assistant_grants import end_grant
 from server.domain.accounts.models import AssistantGrant
 from server.domain.accounts.removing import remove_account
 from server.domain.accounts.sessions import end_all_sessions
+from server.domain.changes.models import Change
 from server.domain.hevy_routines.models import HevyExercise, HevyRoutine
-from server.domain.proposals.models import Proposal
+from server.domain.proposals.calculating import NewTrainingMax
+from server.domain.proposals.models import Proposal, ProposalOrigin
+from server.domain.proposals.proposing import propose
 from server.domain.webhooks.models import WebhookRecording
+from server.domain.workouts.models import Workout
 from server.hevy import transport
 from server.hevy.api import PinnedNote, RoutineExercise
 from server.mcp import tools as tool_module
@@ -377,6 +383,73 @@ def test_the_same_proposal_again_is_a_new_one_and_the_one_before_is_stale(
     assert read(client, user, f"proposals/{second['id']}")["status"] == "pending"
 
 
+def test_only_the_newest_stale_proposals_of_assistants_are_kept_and_nothing_else_is_deleted(
+    client: TestClient, sessions: sessionmaker[Session], assistant: Assistant
+) -> None:
+    account_id, user = user_with_a_program(sessions)
+    other_id, _ = user_with_a_program(sessions)
+
+    def made(by: ProposalOrigin, track: str, of: int = account_id, **after: Any) -> int:
+        """Stored as it is made, and then given what would have become of it."""
+        with sessions.begin() as session:
+            asked = NewTrainingMax(TrackSlug(track), Weight(100, Unit.KG))
+            proposal = propose(session, of, by, asked, datetime.now(UTC))
+            assert isinstance(proposal, Proposal)
+            for name, value in after.items():
+                setattr(proposal, name, value)
+            return proposal.id
+
+    now = datetime.now(UTC)
+    with sessions.begin() as session:
+        workout = Workout(
+            account_id=account_id, source="demo", status="held", held="stale", started_at=now
+        )
+        workout.verdicts, workout.attempts = [], 0
+        session.add(workout)
+        session.flush()
+        judged: Json = {"origin": "workout", "kind": "workout", "workout_id": workout.id}
+    kept = {
+        made("assistant", "bench_press", status="rejected", decided_at=now),
+        made("assistant", "bench_press", status="applied", decided_at=now),
+        made("user", "bench_press", status="stale"),
+        made("user", "bench_press", status="stale", **judged),
+        made("assistant", "bench_press"),
+    }
+    others_stale = made("assistant", "squat", of=other_id, status="stale")
+    kept.add(others_stale)
+    # No code of ours makes one that is stale and named by a change. It would stay.
+    named = made("assistant", "deadlift", status="stale")
+    with sessions.begin() as session:
+        change = session.scalars(select(Change).where(Change.account_id == account_id)).one()
+        first = change.proposal_id
+        assert first is not None
+        change.proposal_id = named
+    repeated = [made("assistant", "squat") for _ in range(25)]
+
+    def stored() -> set[int]:
+        with sessions() as session:
+            return set(session.scalars(select(Proposal.id)))
+
+    others = stored() - {*kept, *repeated, named, first}
+    assert len(others) == 1  # The program of the other account.
+    assert stored() == kept | {named, first} | others | {*repeated[-21:]}
+    # The user's own proposal makes one more of them stale and deletes none. The assistant's does.
+    made("user", "squat")
+    assert set(repeated[-21:]) <= stored()
+    token = connected(client, user)
+    asked = {"track": "overhead_press", "training_max": direct("62.5")}
+    assert call(client, token, "propose_training_max", **asked)["isError"] is False
+    assert set(repeated) & stored() == {*repeated[-20:]}
+    # What is gone was never there, for the user and as the place where a page begins.
+    gone = repeated[-21]
+    assert client.get(f"/api/v1/proposals/{gone}", headers=user).status_code == 404
+    assert refused(client, token, "read_proposal", proposal_id=str(gone)) == "not_found: Not Found"
+    page = read(client, user, "proposals", cursor=str(gone))["items"]
+    assert [one["id"] for one in page] == [
+        str(one) for one in sorted({*kept, named, first} - {others_stale}, reverse=True)
+    ]
+
+
 @pytest.mark.usefixtures("no_hevy")
 def test_an_assistant_can_accept_nothing(
     client: TestClient, sessions: sessionmaker[Session], assistant: Assistant
@@ -472,6 +545,22 @@ def test_a_training_max_the_contract_refuses_is_a_tool_error_that_names_the_fiel
     assert answer.startswith(f"{INVALID}; {said}")
     assert len(answer) < 400 and "errors.pydantic.dev" not in answer
     assert "unexpected exception" not in caplog.text
+
+
+def test_a_refused_argument_is_logged_by_its_field_and_never_with_its_value(
+    client: TestClient,
+    sessions: sessionmaker[Session],
+    assistant: Assistant,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level("INFO")
+    _, user = user_with_a_program(sessions)
+    asked = {"track": "squat", "training_max": direct() | {"method": "marker-method"}}
+    said = refused(client, connected(client, user), "propose_training_max", **asked)
+    # The assistant is told what it sent. The log is not.
+    assert "marker-method" in said
+    assert "Tool 'propose_training_max' rejected arguments: ['training_max']" in caplog.text
+    assert "marker-method" not in caplog.text
 
 
 @pytest.mark.parametrize(

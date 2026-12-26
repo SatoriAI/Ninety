@@ -2,9 +2,14 @@
 
 One dated entry per decision: the decision, why, and what was rejected. Newest first.
 
+## 2026-12-26: What an assistant that repeats itself costs
+
+- **An account keeps the 20 newest stale proposals of its assistants.** The older ones are deleted by the transaction that stores the next. An assistant can propose the same again and again, and each proposal is about 4 KB and a line in the user's list. Nothing refers to a stale one: a change only ever names an applied one. Rejected: the daily clean-up, which bounds nothing within a day; and a limit on proposing, which would refuse the one the user wants.
+- **An account's assistants hold two of its five places.** With four calls looping, accepting a proposal over HTTP took the user this long, as a median on one machine with nothing else running: 3.2 s before and 1.7 s after while they propose, 1.6 s and 0.9 s while they read the program, 0.6 s and 0.4 s while they read the settings, and 0.2 s with no assistant. Reading the program went from 0.39 s to 0.21 s, from 0.19 s to 0.11 s and from 0.08 s to 0.06 s; it is 0.04 s with no assistant. Rejected: one place, with which two assistants of one user would stand in line for each other; and a lane of their own, which would need connections of its own.
+
 ## 2026-12-26: The tools of an assistant
 
-- **Every tool takes the account's lock and holds its session's row, the reads too.** One guard for all, so that none can lack it. The cost is that the calls of one assistant wait for each other and for the user's short transactions. Rejected: a check only where something is stored, which is a flag to forget.
+- **Every tool takes the account's lock and holds its session's row, the reads too.** One guard for all, so that none can lack it. The cost is that the calls of one assistant wait for each other and for the user's short transactions. Rejected: a check only where something is stored, which is a flag to forget; and a lock on the session's row alone for the reads, which deadlocks with signing out everywhere (30 of 40 rounds when measured), because a read then holds the row and waits for the account in `mark_stale`, while the sign-out does the opposite. Nobody should take the lock away from the reads for speed without removing `mark_stale` from them first.
 - **The scopes are checked where every call passes,** in an override of the SDK's `call_tool`, under the name the call named. Rejected: the check in each tool, whose name would be written twice; the SDK's middleware, which its documentation calls provisional.
 - **`preview_next_session` answers a `ProgramRoutine` and `explain_weight` a `SetPlan`,** both as `read_program` has them. A set is named by the `track` and its place in `sets`, because a lift can be trained in two tracks and a role or a weight can occur twice. Rejected: shapes of their own, a second contract.
 - **`propose_training_max` is announced as neither read-only, destructive nor idempotent.** The same call again leaves a new proposal and a `stale` one.
