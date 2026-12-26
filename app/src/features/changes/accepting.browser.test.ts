@@ -260,11 +260,12 @@ for (const [how, fail, reason, mend] of [
     await expect(page.getByText(t('change.unfinished'))).toHaveCount(0);
     await expect(written(page, 'Squat')).toHaveCount(0);
     await mend(page, `/api/v1/changes/${change_id}`);
-    if (await button(page, 'change.readAgain').isVisible())
-      await button(page, 'change.readAgain').tap();
+    // With the connection back it is read by itself, and the button stays where it is.
+    await button(page, 'change.readAgain').tap();
     await expect(page.getByText(t('change.finished'))).toBeVisible();
     await expect(written(page, 'Squat')).toContainText(t('write.created'));
     await expect(page.getByRole('alert')).toHaveCount(0);
+    await expect(button(page, 'change.readAgain')).toBeEnabled();
   });
 }
 

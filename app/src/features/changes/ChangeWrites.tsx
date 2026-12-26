@@ -14,6 +14,7 @@ import { LOCALE, t } from '@/i18n/t';
 import { focusInPlace } from '@/lib/focusInPlace';
 import { formatMoment } from '@/lib/formatDate';
 import { gate } from '@/lib/gate';
+import { useOnce } from '@/lib/useOnce';
 
 import { describeRoutines, isWaitingForHevy } from './describeWrite';
 import { accepting, undoing, useHevyWrite } from './useHevyWrite';
@@ -36,6 +37,8 @@ export function ChangeWrites({ id }: { id: string }) {
   // is kept on the screen. Here it would say what Hevy holds, and nobody knows that any more.
   const isOutdated = query.data && (query.isRefetchError || query.isPaused);
   const view = gate(isOutdated ? { ...query, data: undefined } : query);
+  // The connection can come back by itself, and then the button would go from under a hand.
+  const wasUnread = useOnce(view.state === 'error');
   if (query.data?.routines.length === 0) return null;
   return (
     // It stays through every state, so the focus can wait here while the buttons cannot hold it.
@@ -47,22 +50,22 @@ export function ChangeWrites({ id }: { id: string }) {
       style={styles.section}
     >
       <SectionHeading>{t('change.writes')}</SectionHeading>
+      {wasUnread && (
+        <Button
+          disabled={query.fetchStatus === 'fetching'}
+          onPress={() => {
+            focusInPlace(section.current);
+            void query.refetch();
+          }}
+        >
+          {t('change.readAgain')}
+        </Button>
+      )}
       {view.state === 'loading' && <Body>{t('change.loading')}</Body>}
       {view.state === 'error' && (
-        <>
-          <ErrorNote>
-            {t('change.unread', { reason: errText(view.error ?? new UnreachableError(null), t) })}
-          </ErrorNote>
-          <Button
-            disabled={query.fetchStatus === 'fetching'}
-            onPress={() => {
-              focusInPlace(section.current);
-              void query.refetch();
-            }}
-          >
-            {t('change.readAgain')}
-          </Button>
-        </>
+        <ErrorNote>
+          {t('change.unread', { reason: errText(view.error ?? new UnreachableError(null), t) })}
+        </ErrorNote>
       )}
       {view.state === 'content' && (
         <Writes

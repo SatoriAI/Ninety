@@ -15,7 +15,7 @@ import { useAutomatic, type Automatic } from './useAutomatic';
 import { isStillAsked } from './workoutActions';
 
 type JudgingActionProps = {
-  name: 'recalculate' | 'simulate';
+  name: 'recalculate' | 'simulate' | 'newWorkouts';
   /** Whether the proposal waits for the person whatever the settings say. */
   waits?: boolean;
   busy: boolean;
@@ -56,7 +56,7 @@ export function JudgingAction(props: JudgingActionProps) {
         <Body>{t('judging.turnedDown')}</Body>
       ) : (
         <>
-          <Body>{t('judging.means')}</Body>
+          <Body>{t(name === 'newWorkouts' ? 'newWorkouts.means' : 'judging.means')}</Body>
           <Body>{t(modeLine(automatic, opened))}</Body>
         </>
       )}

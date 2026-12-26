@@ -20,14 +20,38 @@ type Schemas = components['schemas'];
 /**
  * A press lands on what is under the hand when it arrives, and not on what somebody saw. So nothing
  * that can be pressed may ever stand where an action that sends comes later, and an action never
- * moves. Here both screens are read in every order that matters, and every frame is looked at.
+ * moves. Here each screen is read in every order that matters, and every frame is looked at.
  */
 
-const SENDS = (['recalculate.act', 'count.act', 'dryRun.act', 'simulate.act'] as const).map((key) =>
-  t(key),
-);
+const SENDS = (
+  [
+    'recalculate.act',
+    'count.act',
+    'dryRun.act',
+    'simulate.act',
+    'newWorkouts.act',
+    'home.signOut',
+    'home.signOutEverywhere',
+    'signIn.continue',
+    'automatic.turnOn',
+    'automatic.turnOff',
+    'mcp_writes.turnOn',
+    'mcp_writes.turnOff',
+    'paused.turnOn',
+    'paused.turnOff',
+    'delete.delete',
+  ] as const
+).map((key) => t(key));
 
-type Seen = { name: string; x: number; y: number; width: number; height: number; at: number };
+type Seen = {
+  name: string;
+  isLink: boolean;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  at: number;
+};
 
 /** Runs in the page: notes where every control stands, each time that differs. */
 function watchControls() {
@@ -40,7 +64,8 @@ function watchControls() {
       const box = JSON.stringify([x, y, width, height, control.textContent]);
       if (width === 0 || last.get(control) === box) continue;
       last.set(control, box);
-      seen.push({ name: control.textContent ?? '', x, y, width, height, at: performance.now() });
+      const [name, isLink] = [control.textContent ?? '', control.tagName === 'A'];
+      seen.push({ name, isLink, x, y, width, height, at: performance.now() });
     }
     requestAnimationFrame(look);
   }
@@ -57,8 +82,12 @@ const overlaps = (one: Seen, other: Seen) =>
 async function findWrong(page: Page, links: string[]): Promise<string[]> {
   const seen = await page.evaluate(() => (window as unknown as { seen: Seen[] }).seen);
   const wrong: string[] = [];
-  for (const name of [...SENDS, ...links]) {
-    const [first, ...later] = seen.filter((one) => one.name === name);
+  const kept = [
+    ...SENDS.map((name) => [name, false] as const),
+    ...links.map((name) => [name, true] as const),
+  ];
+  for (const [name, isLink] of kept) {
+    const [first, ...later] = seen.filter((one) => one.name === name && one.isLink === isLink);
     if (!first) continue;
     for (const one of later)
       if (one.y !== first.y || one.x !== first.x || one.height !== first.height)
@@ -70,6 +99,10 @@ async function findWrong(page: Page, links: string[]): Promise<string[]> {
   return wrong;
 }
 
+const PROGRAM = '/api/v1/program';
+const SETTINGS = '/api/v1/settings';
+const SESSION = '/api/v1/session';
+
 type How = 'answer' | 'refuse';
 
 /** Lets the reads be answered one after the other, or refuses one of them. */
@@ -80,13 +113,16 @@ async function direct(page: Page, reads: readonly string[]) {
       return [path, { asked, ask, ...Promise.withResolvers<How>() }] as const;
     }),
   );
-  for (const [path, gate] of gates)
-    await page.route(path, async (route: Route) => {
+  const handlers = [...gates].map(([path, gate]) => {
+    const handle = async (route: Route) => {
       gate.ask();
-      if ((await gate.promise) === 'answer') return route.continue();
+      if ((await gate.promise) === 'answer') return route.fallback();
       const json = { detail: 'Later.', codes: ['rate_limited'], fields: {} };
       return route.fulfill({ status: 429, json });
-    });
+    };
+    return [path, handle] as const;
+  });
+  for (const [path, handle] of handlers) await page.route(path, handle);
   return {
     /** Once the page has asked for it. What comes of it is drawn before anything else is answered. */
     end: async (path: string, how: How) => {
@@ -94,7 +130,9 @@ async function direct(page: Page, reads: readonly string[]) {
       gates.get(path)?.resolve(how);
       await page.waitForTimeout(100);
     },
-    stop: () => page.unrouteAll({ behavior: 'ignoreErrors' }),
+    stop: async () => {
+      for (const [path, handle] of handlers) await page.unroute(path, handle);
+    },
   };
 }
 
@@ -137,20 +175,18 @@ async function walk(page: Page, { where, first, reads, needed, actions, links }:
     }
     await reading.stop();
     if (refused !== null) {
-      await comeBack(page, refused);
+      await comeBack(page, refused.split('?')[0] ?? refused);
       await page.waitForTimeout(400);
     }
-    // A list that did not know at first whether there is a form does not get one later.
-    if (!(where === '/workouts' && refused?.endsWith('program')))
-      for (const name of actions)
-        await expect(page.getByRole('button', { name, exact: true }), what).toBeVisible();
+    for (const name of actions) {
+      // A list that did not know at first whether there is a form does not get one later.
+      if (name === t('simulate.act') && refused === PROGRAM) continue;
+      await expect(page.getByRole('button', { name, exact: true }), what).toBeVisible();
+    }
     await page.waitForTimeout(60);
     expect(await findWrong(page, links), what).toEqual([]);
   }
 }
-
-const PROGRAM = '/api/v1/program';
-const SETTINGS = '/api/v1/settings';
 
 for (const width of [390, 1280]) {
   const begin = async (page: Page, user: string) => {
@@ -196,8 +232,55 @@ for (const width of [390, 1280]) {
       where: '/workouts',
       reads: ['/api/v1/workouts', PROGRAM, SETTINGS],
       needed: ['/api/v1/workouts', PROGRAM, SETTINGS],
-      actions: [simulate],
+      actions: [t('newWorkouts.act'), simulate],
       links: [t('workouts.homeLink')],
+    });
+  });
+
+  test(`${width} px: the home page, signing out and the settings keep every action in its place`, async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await begin(page, 'reads-the-rest-in-every-order');
+    await proposeSkip(page, 'squat');
+    // Nothing on the home page acts, whatever moves there.
+    await walk(page, {
+      where: '/',
+      reads: [SESSION, PROGRAM, '/api/v1/proposals?**', '/api/v1/workouts'],
+      needed: [],
+      actions: [],
+      links: [],
+    });
+    const isOn = { automatic: true, mcp_writes: true, paused: true };
+    for (const [settings, turn] of [
+      [{}, 'turnOn'],
+      [isOn, 'turnOff'],
+    ] as const) {
+      await setDirectly(page, settings);
+      await walk(page, {
+        where: '/settings',
+        reads: [SETTINGS],
+        needed: [SETTINGS],
+        actions: [
+          t(`automatic.${turn}`),
+          t(`mcp_writes.${turn}`),
+          t(`paused.${turn}`),
+          t('delete.delete'),
+        ],
+        links: [t('settings.homeLink')],
+      });
+    }
+    await page.route(SESSION, async (route) => {
+      const session: Schemas['Session'] = await (await route.fetch()).json();
+      const lost = { hevy: 'reconnect_required', deletion_at: '2027-01-23T12:00:00Z' };
+      await route.fulfill({ json: { ...session, ...lost } });
+    });
+    await walk(page, {
+      where: '/access',
+      reads: [SESSION],
+      needed: [],
+      actions: [t('home.signOut'), t('home.signOutEverywhere'), t('signIn.continue')],
+      links: [t('access.homeLink')],
     });
   });
 

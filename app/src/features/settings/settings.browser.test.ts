@@ -371,6 +371,8 @@ test('deleting the account signs out, and signing in again makes an empty one', 
   const { items } = await (await askAsAccount(page, 'GET', '/changes')).json();
   expect(items).toEqual([]);
   // It was said about the old account.
+  await page.getByRole('link', { name: t('home.accessLink'), exact: true }).tap();
+  await page.waitForTimeout(500);
   await button(page, 'home.signOut').tap();
   await expect(page).toHaveURL('/sign-in');
   await expect(page.getByText(t('signIn.deleted'))).toHaveCount(0);
@@ -479,6 +481,7 @@ test('a deletion that is answered after signing out is still said', async ({ pag
   await deleteAccount(page);
   await expect(page.getByText(t('delete.deleting'))).toBeVisible();
   await page.getByRole('link', { name: t('settings.homeLink') }).tap();
+  await page.getByRole('link', { name: t('home.accessLink'), exact: true }).tap();
   await page.waitForTimeout(500);
   await button(page, 'home.signOut').tap();
   await expect(page).toHaveURL('/sign-in');

@@ -4,7 +4,6 @@ import type { components } from '@/api/schema';
 import { t } from '@/i18n/t';
 
 import {
-  acceptDirectly,
   acceptSkip,
   proposeSamples,
   setDirectly,
@@ -54,7 +53,7 @@ const ACTIONS = [
     keep: t('home.staySignedIn'),
     confirm: t('home.signOutEverywhereConfirm'),
     sends: '**/api/v1/sessions',
-    open: async () => {},
+    open: async (page: Page) => page.goto('/access'),
     done: (page: Page) => expect(page).toHaveURL('/sign-in'),
   },
   {
@@ -111,8 +110,17 @@ const ACTIONS = [
     keep: t('simulate.keep'),
     confirm: t('simulate.confirm'),
     sends: '**/api/v1/demo/workouts',
-    open: openSimulation,
+    open: openAutomaticWorkouts,
     done: (page: Page) => expect(page).toHaveURL(/\/workouts\/\d+$/),
+  },
+  {
+    what: 'looking for new workouts',
+    first: t('newWorkouts.act'),
+    keep: t('newWorkouts.keep'),
+    confirm: t('newWorkouts.confirm'),
+    sends: '**/api/v1/recalculations',
+    open: openAutomaticWorkouts,
+    done: (page: Page) => expect(page.getByText(/^Nothing new, /)).toBeVisible(),
   },
 ];
 
@@ -123,7 +131,7 @@ async function openHeldWorkout(page: Page) {
   await page.goto(`/workouts/${id}`);
 }
 
-async function openSimulation(page: Page) {
+async function openAutomaticWorkouts(page: Page) {
   await startProgram(page);
   await setDirectly(page, { automatic: true });
   await page.goto('/workouts');
@@ -278,20 +286,18 @@ for (const { what, first, keep, confirm, sends } of ACTIONS.slice(0, 2)) {
   });
 }
 
-test('signing out everywhere, at every width: near the bottom edge nothing scrolls, and a double press sends nothing', async ({
+test('deleting the account, at every width: near the bottom edge nothing scrolls, and a double press sends nothing', async ({
   openScreen,
 }) => {
   test.setTimeout(90_000);
   const atWidth = async (width: number) => {
     const page = await openScreen(width, width === 320 ? 568 : 844);
-    await signIn(page, `signs-out-at-the-edge-${width}`);
-    await acceptDirectly(page, (await proposeSamples(page)).id);
-    await page.reload();
-    const first = button(page, t('home.signOutEverywhere'));
-    const keep = button(page, t('home.staySignedIn'));
-    await expect(page.getByText('Squat: in Hevy')).toBeVisible();
-    await expect(page.getByText(t('home.noPending'))).toBeVisible();
-    const { sent } = await countSent(page, '**/api/v1/sessions');
+    await signIn(page, `deletes-at-the-edge-${width}`);
+    await openSettings(page);
+    const first = button(page, t('delete.delete'));
+    const keep = button(page, t('delete.keep'));
+    await expect(first).toBeVisible();
+    const { sent } = await countSent(page, '**/api/v1/account');
     for (const above of [0, 20, 40]) {
       for (const hand of EACH_HAND) {
         for (const gap of [130, 350]) {
@@ -319,37 +325,9 @@ test('signing out everywhere, at every width: near the bottom edge nothing scrol
   await Promise.all(WIDTHS.map(atWidth));
 });
 
-for (const hand of EACH_HAND) {
-  test(`a row that a read takes away between two presses by ${hand} does not sign out everywhere`, async ({
-    page,
-  }) => {
-    await signIn(page, `loses-a-row-by-${hand}`);
-    await proposeSamples(page);
-    await page.reload();
-    const row = page.getByRole('link', { name: /^New program: Waiting/ });
-    await expect(row).toBeVisible();
-    const { sent, allow } = await countSent(page, '**/api/v1/sessions');
-    const confirm = button(page, t('home.signOutEverywhereConfirm'));
-    await page.route('/api/v1/proposals?**', (route) =>
-      route.fulfill({ json: { items: [], next_cursor: null } }),
-    );
-    const at = await centre(button(page, t('home.signOutEverywhere')));
-    await HANDS[hand](page, at.x, at.y);
-    await readAgain(page);
-    await expect(row).toHaveCount(0);
-    expect(await isUnder(confirm, at)).toBe(true);
-    await HANDS[hand](page, at.x, at.y);
-    await HANDS[hand](page, at.x, at.y);
-    await page.waitForTimeout(300);
-    expect(sent()).toBe(0);
-    allow();
-    await confirm.tap();
-    await expect(page).toHaveURL('/sign-in');
-  });
-}
-
 test('a press held down through the wait does nothing when it ends', async ({ page }) => {
   await signIn(page, 'holds-the-press');
+  await page.goto('/access');
   const { sent } = await countSent(page, '**/api/v1/sessions');
   await button(page, t('home.signOutEverywhere')).tap();
   const { x, y } = await centre(button(page, t('home.signOutEverywhereConfirm')));
@@ -406,6 +384,7 @@ for (const hand of EACH_HAND) {
   }) => {
     await page.clock.install();
     await signIn(page, `is-moved-over-sign-out-by-${hand}`);
+    await page.goto('/access');
     const { sent, allow } = await countSent(page, '**/api/v1/session');
     const signOut = button(page, t('home.signOut'));
     await expect(signOut).toBeEnabled();
@@ -447,17 +426,15 @@ for (const hand of EACH_HAND) {
   });
 }
 
-test('a double press on the way to the home page does not sign out there', async ({ page }) => {
+test('a double press on the way to where one signs out does not sign out', async ({ page }) => {
   await page.clock.install();
   await signIn(page, 'arrives-in-a-hurry');
-  // Opened anew, so that the home page is not there when its link is pressed.
-  await page.goto('/proposals');
-  const link = page.getByRole('link', { name: t('proposals.homeLink') });
+  const link = page.getByRole('link', { name: t('home.accessLink'), exact: true });
   await expect(link).toBeVisible();
   await stopClock(page);
   await link.tap();
   const signOut = button(page, t('home.signOut'));
-  // Reading the home page takes as long as it takes, but for the page it is 400 ms at most.
+  // Drawing the next page takes as long as it takes, but for the page it is 400 ms at most.
   for (let step = 0; step < 40 && !(await signOut.isVisible()); step += 1) {
     await page.waitForTimeout(100);
     await page.clock.runFor(10);
@@ -467,13 +444,14 @@ test('a double press on the way to the home page does not sign out there', async
   await page.mouse.click(x, y);
   await expect(page.getByText(t('home.signOutIgnored'))).toBeVisible();
   await page.clock.resume();
-  await expect(page).toHaveURL('/');
+  await expect(page).toHaveURL('/access');
   await expect(signOut).toBeVisible();
 });
 
 test('early presses on "Sign out" do not keep it waiting', async ({ page }) => {
   await page.clock.install();
   await signIn(page, 'taps-after-a-scroll');
+  await page.goto('/access');
   const { sent } = await countSent(page, '**/api/v1/session');
   const signOut = button(page, t('home.signOut'));
   await expect(signOut).toBeEnabled();
@@ -494,6 +472,7 @@ test('early presses on "Sign out" do not keep it waiting', async ({ page }) => {
 
 test('of many taps in a row on "Sign out", the first one signs out', async ({ page }) => {
   await signIn(page, 'taps-many-times');
+  await page.goto('/access');
   const { sent } = await countSent(page, '**/api/v1/session');
   await expect(button(page, t('home.signOut'))).toBeEnabled();
   const { x, y } = await centre(button(page, t('home.signOut')));

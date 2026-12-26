@@ -112,13 +112,19 @@ type Trained = {
   lift: string;
   logged?: 'as_planned' | 'missed_reps' | 'one_set' | 'too_light';
   freely?: boolean;
+  before_program?: boolean;
 };
 
-/** Finishes a workout in the stand-in for Hevy, and has Ninety find it as the worker would. */
-export async function train(page: Page, trained: Trained): Promise<Schemas['Workout']> {
+/** Finishes a workout in the stand-in for Hevy, which tells Ninety nothing about it. */
+export async function trainUnseen(page: Page, trained: Trained) {
   const headers = { Authorization: `Bearer ${await token(page)}` };
   const logged = await page.request.post('/stub/hevy/workouts', { headers, data: trained });
   expect(logged.status()).toBe(204);
+}
+
+/** Finishes a workout in the stand-in for Hevy, and has Ninety find it as the worker would. */
+export async function train(page: Page, trained: Trained): Promise<Schemas['Workout']> {
+  await trainUnseen(page, trained);
   const answer = await askAsAccount(page, 'POST', '/recalculations', { workout_id: null });
   expect(answer.status()).toBe(200);
   const { workouts }: Schemas['Recalculation'] = await answer.json();
