@@ -25,6 +25,10 @@ export const keys = {
   undoing: (id: string) => ['undoing', id],
   changingSettings: ['changing settings'],
   deletingAccount: ['deleting account'],
+  assistants: ['assistants'],
+  assistantRequest: ['assistant request'],
+  decidingRequest: ['deciding request'],
+  endingAccess: ['ending access'],
 } as const;
 
 export function healthQuery() {
@@ -123,5 +127,35 @@ export function changeQuery(id: string) {
   return queryOptions({
     queryKey: keys.change(id),
     queryFn: ({ signal }) => readChange(id, signal),
+  });
+}
+
+/** The assistants the account connected, newest first, page by page. */
+export function assistantsQuery() {
+  return infiniteQueryOptions({
+    queryKey: keys.assistants,
+    queryFn: ({ signal, pageParam }) => {
+      const query = { cursor: pageParam };
+      return unwrap(api.GET('/api/v1/assistants', { params: { query }, signal }));
+    },
+    initialPageParam: null as string | null,
+    getNextPageParam: ({ next_cursor }) => next_cursor,
+    select: ({ pages }) => pages.flatMap(({ items }) => items),
+  });
+}
+
+const ASKED_AGAIN_MS = 60_000;
+
+/**
+ * What an assistant asks for. A page load brings one request at most, so the key needs no handle,
+ * which is a secret. It is asked again while it is on the screen, because only the API knows when it
+ * is out of date: the clock of the device can be wrong.
+ */
+export function assistantRequestQuery(request: string) {
+  return queryOptions({
+    queryKey: keys.assistantRequest,
+    queryFn: ({ signal }) =>
+      unwrap(api.POST('/api/v1/assistant-requests/lookup', { body: { request }, signal })),
+    refetchInterval: ASKED_AGAIN_MS,
   });
 }

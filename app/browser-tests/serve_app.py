@@ -19,6 +19,7 @@ from server.api.app import create_app
 from server.config.settings import REPOSITORY_ROOT, Settings
 from server.domain.hevy_routines.opening import door_to_the_stand_in
 from server.tests.conftest import ALEMBIC_INI, database_name, empty_database
+from stored_requests import router as stored_requests
 
 
 def main(port: int, build: str) -> None:
@@ -45,6 +46,7 @@ def main(port: int, build: str) -> None:
         hevy = MovableHevy()
         app.state.hevy_door = door_to_the_stand_in(app.state.hevy, app.state.sealer, hevy)
         app.include_router(controls(hevy))
+        app.include_router(stored_requests)
         server = uvicorn.Server(
             uvicorn.Config(app, log_level="warning", access_log=False, proxy_headers=False)
         )

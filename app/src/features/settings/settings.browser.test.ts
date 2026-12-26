@@ -89,7 +89,7 @@ test('every sentence about a switch and about deleting stands above its button',
   for (const [decides, keys, where] of [
     ['automatic.turnOn', SAID.automatic, group(page, 'automatic')],
     ['mcp_writes.turnOn', SAID.mcp_writes, group(page, 'mcp_writes')],
-    ['mcp_writes.turnOn', ['mcp_writes.none'], main],
+    ['mcp_writes.turnOn', ['mcp_writes.today', 'settings.assistantsLink'], main],
     ['paused.turnOn', SAID.paused, group(page, 'paused')],
     ['delete.delete', SAID.delete, main],
   ] as const) {
