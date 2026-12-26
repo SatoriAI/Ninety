@@ -122,7 +122,21 @@ The OAuth endpoints, as served. All addresses are under `PUBLIC_URL`, which is a
 - **Limits.** Each endpoint has the rate limit of the sign-in operations and answers 429 with `Retry-After`; the token endpoint says it as `temporarily_unavailable`. A body over 8 KiB is 413.
 - **From a browser.** The metadata and the token endpoint can be read by a script of any origin (`Access-Control-Allow-Origin: *`); the authorization endpoint cannot.
 
-The MCP endpoint, as served. `POST /mcp` speaks Streamable HTTP with one JSON answer per request and no session. `GET /.well-known/oauth-protected-resource/mcp` says where its authorization server is. Without a valid token of Ninety for this resource the answer is 401 with `WWW-Authenticate: Bearer`, which names that metadata and the scope to ask for; a tool whose scope the token lacks answers 403 `insufficient_scope` with the scope. A tool is an operation of this contract and answers its schema: `get_program` is `read_program`, `read_settings` is `read_settings`. What the operation refuses is a tool error that begins with the operation's code, such as `no_program`.
+The MCP endpoint, as served. `POST /mcp` speaks Streamable HTTP with one JSON answer per request and no session. `GET /.well-known/oauth-protected-resource/mcp` says where its authorization server is. Without a valid token of Ninety for this resource the answer is 401 with `WWW-Authenticate: Bearer`, which names that metadata and the scope to ask for; a tool whose scope the token lacks answers 403 `insufficient_scope` with every scope it needs.
+
+A tool is an operation of this contract, takes its parameters and answers its schema:
+
+| Tool | Operation | Scope |
+| --- | --- | --- |
+| `get_program` | `read_program` | `ninety:read` |
+| `preview_next_session` | `read_program`: the one of its `routines` that `next_session` names | `ninety:read` |
+| `explain_weight` | `read_program`: one of the `sets` of that routine, by `track` and place | `ninety:read` |
+| `propose_training_max` | the same name | `ninety:read ninety:propose` |
+| `list_changes`, `read_change`, `list_proposals`, `read_proposal`, `list_workouts`, `read_workout`, `read_settings` | the same name | `ninety:read` |
+
+`limit` is 5 for changes and proposals when it is absent, since each holds whole routines, and 20 for workouts. What the operation refuses is a tool error whose text is `Error executing tool <name>: `, then the operation's code, then the sentence, such as `Error executing tool get_program: no_program: There is no program yet.` After `invalid_request` come the fields that are refused, and after `proposal_pending` the ID of the proposal that waits. A tool that does not exist is a protocol error.
+
+Sending `propose_training_max` twice makes two proposals: the second makes the first `stale`, as an assistant's next proposal for a track always does. No tool accepts, rejects or undoes anything.
 
 `list_assistants` is the record of what the user approved and `delete_assistant` ends one. `delete_all_sessions` ends them all, with every approval whose code was not exchanged yet, and `delete_account` removes them with everything else. Access lasts 30 days from the approval and is never extended; after it the assistant asks again.
 

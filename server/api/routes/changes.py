@@ -1,7 +1,6 @@
 from datetime import UTC, datetime
-from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException
 
 from server.api.deps import (
     AccountRowsDep,
@@ -12,6 +11,7 @@ from server.api.deps import (
     SessionFactoryDep,
 )
 from server.api.errors import CodedError
+from server.api.paging import Cursor, Limit
 from server.api.routes.programs import UnstoredRoute, refuse
 from server.api.routes.proposals import described_effect, not_written, read_id
 from server.api.schemas import changes as schemas
@@ -63,11 +63,8 @@ def as_id(number: int | None) -> str | None:
 def list_changes(
     current: CurrentSession,
     session: SessionDep,
-    cursor: Annotated[
-        str | None,
-        Query(description="`next_cursor` of the page before; absent for the first page."),
-    ] = None,
-    limit: Annotated[int, Query(ge=1, le=100, description="The most items to return.")] = 20,
+    cursor: Cursor = None,
+    limit: Limit = 20,
 ) -> schemas.ChangePage:
     """List the change log, newest first by Ninety's own ID, which is the order they were made
     in: every change with the program and the routines before and after, and the

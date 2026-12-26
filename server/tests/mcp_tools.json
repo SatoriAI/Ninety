@@ -1,0 +1,428 @@
+[
+  {
+    "name": "get_program",
+    "description": "The user's 5/3/1 program in Ninety: where each lift stands, and every routine as planned for Hevy with each weight and the calculation behind it.",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "preview_next_session",
+    "description": "The next session of the user's program, that of the lift furthest behind: its exercises with every set, each weight with the calculation behind it, and whether Hevy holds this plan. It is one of the routines `get_program` returns.",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "explain_weight",
+    "description": "One set of the next session with the calculation behind its weight, as `preview_next_session` lists it: the explanation, the percent of the training max and the reps.",
+    "inputSchema": {
+      "properties": {
+        "track": {
+          "description": "The `track` of an exercise of the next session, such as `squat`.",
+          "type": "string"
+        },
+        "set_number": {
+          "description": "Its place in the `sets` of the exercise, warm-ups included, from 1.",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "track",
+        "set_number"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "list_changes",
+    "description": "The change log, newest first: every change Ninety made to the program, with the program and the routines before and after, the calculation, and what became of each write to Hevy.",
+    "inputSchema": {
+      "properties": {
+        "cursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "`next_cursor` of the page before; absent for the first page."
+        },
+        "limit": {
+          "default": 5,
+          "description": "The most items to return.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "read_change",
+    "description": "One change of the change log, by its ID.",
+    "inputSchema": {
+      "properties": {
+        "change_id": {
+          "description": "As `list_changes` names it.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "change_id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "propose_training_max",
+    "description": "Prepare a new training max for one lift and return the proposal: the lift and its routine before and after, with the calculation. Nothing is written to Hevy and the program does not move: the proposal waits until the user accepts it in the Ninety app. Another proposal of an assistant for the same lift becomes stale, also when this call is sent twice.",
+    "inputSchema": {
+      "$defs": {
+        "DirectTrainingMax": {
+          "description": "A training max as entered: greater than 0, at most 2 decimal places, not rounded.",
+          "properties": {
+            "method": {
+              "const": "direct",
+              "type": "string"
+            },
+            "weight": {
+              "$ref": "#/$defs/Weight"
+            }
+          },
+          "required": [
+            "method",
+            "weight"
+          ],
+          "title": "DirectTrainingMax",
+          "type": "object"
+        },
+        "EstimatedOneRepMax": {
+          "description": "A set of several reps. The server estimates the one-rep max and derives the training\nmax from it.",
+          "properties": {
+            "method": {
+              "const": "estimated_1rm",
+              "type": "string"
+            },
+            "weight": {
+              "$ref": "#/$defs/Weight"
+            },
+            "reps": {
+              "description": "At most the program's `estimate_max_reps`.",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "method",
+            "weight",
+            "reps"
+          ],
+          "title": "EstimatedOneRepMax",
+          "type": "object"
+        },
+        "TestedOneRepMax": {
+          "description": "A one-rep max that was lifted. The server derives the training max from it.",
+          "properties": {
+            "method": {
+              "const": "tested_1rm",
+              "type": "string"
+            },
+            "weight": {
+              "$ref": "#/$defs/Weight"
+            }
+          },
+          "required": [
+            "method",
+            "weight"
+          ],
+          "title": "TestedOneRepMax",
+          "type": "object"
+        },
+        "Unit": {
+          "enum": [
+            "kg",
+            "lb"
+          ],
+          "title": "Unit",
+          "type": "string"
+        },
+        "Weight": {
+          "description": "An exact weight. The amount is a decimal string and never a number, so that no client\nand no JSON parser can round it. A client prints it and never calculates with it.",
+          "properties": {
+            "amount": {
+              "description": "Plain digits with an optional fraction: no sign and no exponent.",
+              "examples": [
+                "82.5"
+              ],
+              "pattern": "^[0-9]+(\\.[0-9]+)?$",
+              "type": "string"
+            },
+            "unit": {
+              "$ref": "#/$defs/Unit"
+            }
+          },
+          "required": [
+            "amount",
+            "unit"
+          ],
+          "title": "Weight",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "track": {
+          "description": "The `track` as `get_program` names it.",
+          "type": "string"
+        },
+        "training_max": {
+          "description": "Entered directly, or derived by Ninety from a one-rep max that was lifted or estimated from a set. In the unit of the user's bar.",
+          "discriminator": {
+            "mapping": {
+              "direct": "#/$defs/DirectTrainingMax",
+              "estimated_1rm": "#/$defs/EstimatedOneRepMax",
+              "tested_1rm": "#/$defs/TestedOneRepMax"
+            },
+            "propertyName": "method"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/DirectTrainingMax"
+            },
+            {
+              "$ref": "#/$defs/TestedOneRepMax"
+            },
+            {
+              "$ref": "#/$defs/EstimatedOneRepMax"
+            }
+          ]
+        }
+      },
+      "required": [
+        "track",
+        "training_max"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "list_proposals",
+    "description": "Proposals, newest first: each a calculated change of the program with what it does, and whether it waits for a decision, was applied, was rejected or is stale.",
+    "inputSchema": {
+      "$defs": {
+        "ProposalStatus": {
+          "enum": [
+            "pending",
+            "applied",
+            "rejected",
+            "stale"
+          ],
+          "title": "ProposalStatus",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "status": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProposalStatus"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only proposals in this status."
+        },
+        "cursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "`next_cursor` of the page before; absent for the first page."
+        },
+        "limit": {
+          "default": 5,
+          "description": "The most items to return.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "read_proposal",
+    "description": "One proposal, by its ID, with its status and what it does.",
+    "inputSchema": {
+      "properties": {
+        "proposal_id": {
+          "description": "As `list_proposals` names it.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "proposal_id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "list_workouts",
+    "description": "What Ninety decided about each finished workout it was told of, newest first: whether it was counted, and why not. Exercises and sets are not included; they stay in Hevy.",
+    "inputSchema": {
+      "$defs": {
+        "WorkoutStatus": {
+          "enum": [
+            "queued",
+            "held",
+            "proposed",
+            "counted",
+            "rejected",
+            "undone",
+            "failed"
+          ],
+          "title": "WorkoutStatus",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "status": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WorkoutStatus"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only workouts in this status."
+        },
+        "cursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "`next_cursor` of the page before; absent for the first page."
+        },
+        "limit": {
+          "default": 20,
+          "description": "The most items to return.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "read_workout",
+    "description": "What Ninety decided about one finished workout, by Ninety's own ID of it.",
+    "inputSchema": {
+      "properties": {
+        "workout_id": {
+          "description": "As `list_workouts` names it.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workout_id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "read_settings",
+    "description": "The switches of the user's Ninety account: whether changes are applied automatically, whether an assistant may apply them, and whether Ninety is paused.",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  }
+]

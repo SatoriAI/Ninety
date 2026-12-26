@@ -15,6 +15,7 @@ from server.api.deps import (
     SessionFactoryDep,
 )
 from server.api.errors import CodedError
+from server.api.paging import Cursor, Limit
 from server.api.routes.programs import UnstoredRoute, named_routine, named_tracks, refuse
 from server.api.schemas import programs as program_schemas
 from server.api.schemas import proposals as schemas
@@ -151,11 +152,8 @@ def list_proposals(
     status: Annotated[
         schemas.ProposalStatus | None, Query(description="Only proposals in this status.")
     ] = None,
-    cursor: Annotated[
-        str | None,
-        Query(description="`next_cursor` of the page before; absent for the first page."),
-    ] = None,
-    limit: Annotated[int, Query(ge=1, le=100, description="The most items to return.")] = 20,
+    cursor: Cursor = None,
+    limit: Limit = 20,
 ) -> schemas.ProposalPage:
     """List proposals, newest first: by Ninety's own ID, the last one made first.
 

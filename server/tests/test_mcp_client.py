@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from server.api.app import create_app
 from server.domain.accounts.models import Account, AssistantRequest
+from server.mcp.tools import TOOLS
 from server.tests.assistant_host import CLIENT_ID, HOST, Assistant
 from server.tests.assistant_host import assistant as assistant
 from server.tests.test_mcp_endpoint import user_with_a_program
@@ -92,7 +93,7 @@ def test_the_sdks_own_client_connects_and_calls_a_tool(
             return [tool.name for tool in tools.tools], settings, program
 
     names, settings, program = anyio.run(connect_and_call)
-    assert names == ["get_program", "read_settings"]
+    assert names == list(TOOLS)
     assert seen == [f"{origin}/oauth/authorize"]
     with httpx2.Client(trust_env=False) as app:
         for answer, path in ((settings, "/api/v1/settings"), (program, "/api/v1/program")):
