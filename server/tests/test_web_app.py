@@ -68,6 +68,10 @@ def test_an_unchanged_page_is_confirmed_without_sending_it_again(client: TestCli
         "/mcp/nothing",
         "/webhooks",
         "/webhooks/nothing",
+        "/oauth",
+        "/oauth/nothing",
+        "/.well-known/oauth-protected-resource/mcp",
+        "/.well-known/openid-configuration",
     ],
 )
 def test_an_unknown_api_path_is_a_json_404_even_for_a_browser(

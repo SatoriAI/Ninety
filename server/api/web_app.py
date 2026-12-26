@@ -8,7 +8,7 @@ from starlette.types import Scope
 from server.api.response_headers import page_headers
 
 # First path segments that belong to machines: an unknown path below one is an error, not a page.
-API_ROOTS = ("api", "mcp", "webhooks")
+API_ROOTS = ("api", "mcp", "webhooks", "oauth", ".well-known")
 # Where Expo writes files with a content hash in their name.
 HASHED_DIRECTORIES = ("_expo/static/", "assets/")
 

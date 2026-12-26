@@ -83,8 +83,27 @@ A request that uses the database holds its connection until the commit, and in b
 - **The hash of the page's style is calculated from the export when the server starts,** so it follows the build. An inline script is not given a hash: the build has none, and one that appears must be noticed. The browser tests fail when a browser reports a violation, in any of them.
 - **When the app needs something new,** an image or a font say, a browser test reports it and the policy gets that one source.
 - **A write to `insertRule` is what fills the second style element.** Chromium allows it under this policy. The text of the CSP standard would let a policy without `'unsafe-eval'` stop it, which is an open question there.
-- **No CORS.** The app and the API have one origin, so no answer has an `Access-Control-` header and a preflight gets a refusal.
+- **No CORS for the app and the REST API.** They have one origin, so no answer has an `Access-Control-` header and a preflight gets a refusal. The one exception is two OAuth endpoints, the authorization server metadata and the token endpoint: see [Authorizing an assistant](#authorizing-an-assistant).
 - **`/docs` and `/redoc`** have no policy, because they load the scripts of others. They exist in a local run only.
+
+### Authorizing an assistant
+
+Ninety is the OAuth 2.1 authorization server of its own MCP endpoint. Three addresses in `server/api/routes/oauth.py` are the whole of it; none is in the REST contract, and each answers in the shape of its RFC through its route class, also when a limit shared with the REST API refuses (the rate limit of the sign-in operations per address, the wait for a place, the 8 KiB bound of a body). `docs/API.md` says what a client sends and gets ("Connecting an assistant").
+
+| Address | What it does |
+| --- | --- |
+| `GET /.well-known/oauth-authorization-server` | The metadata (RFC 8414). `issuer` is `PUBLIC_URL`, read from `Settings.issuer`, which is also the `iss` of every authorization answer and what the MCP endpoint will name as its authorization server. |
+| `GET /oauth/authorize` | Checks the request, stores it for 10 minutes and sends the browser to the app's `/connect` with the handle in the fragment. It knows no user. |
+| `POST /oauth/token` | Exchanges the code of an approval for a token bound to `PUBLIC_URL/mcp`. |
+
+- **A client is a document on a listed host.** `client_id` is an `https` address that the gate's parser (`assistant_addresses.py`) accepts, on a host named in `MCP_CLIENT_HOSTS`, without a port and with a path that is not `/` and has no dot segment: a listed host means that host on its default port, and the path is one every reader takes for the same. Nothing looks at what a listed host resolves to; the list is the defence. With the setting empty every request is refused and nothing is fetched. No client is stored.
+- **The document is fetched by `server/api/client_documents.py`:** over `https` to the listed host only, one request that follows no redirect, 3 seconds for all of it, a body of at most 16 KiB, and only a 200 counts. It is a JSON object whose `client_id` equals the address character for character, with a `client_name` and `redirect_uris`. Nothing it names is fetched. A usable document is kept in memory for five minutes per `client_id`, the newest hundred; a refusal is not kept. The fetch runs on the event loop, in a dependency that comes before the one that gives the request a place, so whoever waits for a host holds no thread, no place and no database connection.
+- **The redirect address must be one the document publishes,** compared as strings with neither side made uniform. For a loopback address the port is not compared, because a program on the user's device gets its port when it starts; what is stored, shown and answered at is the address the request named, port included.
+- **Until client and redirect address are both known a refusal is a 400 page in plain text,** and the browser is sent nowhere. After that a refusal goes to the redirect address with `error`, `state` and `iss`. A `state` the gate would refuse is refused first and is in no answer. The gate (`store_request`) is what refuses a challenge, scopes or a resource that cannot be stored, and the endpoint maps the field it names to OAuth's error.
+- **A refusal at the token endpoint commits.** The code is deleted by the statement that finds it, and the refusal is an answer of the route, so that transaction is committed before the answer is sent: one attempt, right or wrong. The route class turns what it catches into an answer before the transaction ends, so nothing in these routes refuses after it has written.
+- **CORS, here only:** the metadata and the token endpoint answer with `Access-Control-Allow-Origin: *`, which OAuth 2.1 requires of an authorization server that supports clients running in a browser. Neither reads a cookie or a session, so the header gives an origin nothing of a user's. No preflight is answered: a form post and a plain GET need none. The authorization endpoint has no such header, as OAuth 2.1 requires: a browser is sent there, no script reads it.
+- **A slash more is no such path.** `/oauth/authorize/`, `/oauth/token/` and the metadata path with a slash answer the JSON 404 of a machine root. The framework would otherwise redirect them to the same path on whatever `Host` was sent, query included, before any check.
+- **Logged:** the client's host and the outcome. Never the address of the request or its query, `state`, the challenge, the verifier, the code, the handle or the token.
 
 ### Deleting an account
 
@@ -285,7 +304,7 @@ With `automatic` on, Ninety accepts the proposal a workout leads to, through the
 
 - Official MCP Python SDK, Streamable HTTP transport, same service as the REST API.
 - Read the current specification before writing code. As of December 2026 the latest stable revision is 2026-07-28: no protocol-level sessions, no `initialize` handshake, Dynamic Client Registration deprecated. The server is stateless.
-- Authorization per the specification: the server is a resource server with Protected Resource Metadata (RFC 9728); tokens are issued by our backend, which delegates user login to Hevy.
+- Authorization per the specification: the server is a resource server with Protected Resource Metadata (RFC 9728); tokens are issued by our backend, which delegates user login to Hevy. The authorization server is served: see [Authorizing an assistant](#authorizing-an-assistant). The MCP endpoint itself is not yet.
 - Which revision and which client registration method Claude and ChatGPT support today is checked in a spike before the authorization is built. The result is recorded in `docs/DECISIONS.md`.
 - The server has no model of its own. The user's own assistant answers.
 

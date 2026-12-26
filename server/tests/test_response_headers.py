@@ -32,6 +32,9 @@ ANSWERS = {
     "unknown": ("GET", "/api/v1/nothing", 404),
     "write to a page": ("POST", "/changes/12", 404),
     "callback": ("GET", CALLBACK, 303),
+    "authorization server": ("GET", "/.well-known/oauth-authorization-server", 200),
+    "authorization refused": ("GET", "/oauth/authorize", 400),
+    "token refused": ("POST", "/oauth/token", 400),
     "error of ours": ("GET", "/api/v1/broken", 500),
 }
 
