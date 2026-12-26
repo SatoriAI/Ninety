@@ -446,6 +446,8 @@ INVALID = "invalid_request: The request is not valid."
         (direct(100), "training_max.direct.weight.amount: Input should be a valid string"),
         (direct("100", "stone"), "training_max.direct.weight.unit: "),
         (direct() | {"method": "guess"}, "training_max: "),
+        # What is repeated of a value has a bound.
+        pytest.param(direct() | {"method": "x" * 5000}, "training_max: ", id="a long method"),
         ({"weight": {"amount": "100", "unit": "kg"}}, "training_max: "),
         (direct() | {"method": "estimated_1rm"}, "training_max.estimated_1rm.reps: "),
         (direct() | {"method": "estimated_1rm", "reps": 0}, "training_max.estimated_1rm.reps: "),
