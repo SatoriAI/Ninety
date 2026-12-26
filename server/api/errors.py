@@ -1,6 +1,7 @@
 import logging
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from http import HTTPStatus
+from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -62,8 +63,13 @@ async def handle_http_error(_: Request, error: HTTPException) -> JSONResponse:
 
 
 async def handle_invalid_request(_: Request, error: RequestValidationError) -> JSONResponse:
+    fields = named_fields(error.errors())
+    return error_response(422, "The request is not valid.", "invalid_request", fields)
+
+
+def named_fields(problems: Iterable[Mapping[str, Any]]) -> dict[str, list[str]]:
     fields: dict[str, list[str]] = {}
-    for problem in error.errors():
+    for problem in problems:
         # The first part of `loc` is where the value was sent. Malformed JSON has a character
         # offset after it, which is not a field.
         parts = [str(part) for part in problem["loc"][1:] if part != ""]
@@ -73,7 +79,7 @@ async def handle_invalid_request(_: Request, error: RequestValidationError) -> J
         name = ".".join(parts)
         if name and problem["type"] != "json_invalid":
             fields.setdefault(name, []).append(problem["msg"])
-    return error_response(422, "The request is not valid.", "invalid_request", fields)
+    return fields
 
 
 async def handle_account_gone(_: Request, __: Exception) -> JSONResponse:

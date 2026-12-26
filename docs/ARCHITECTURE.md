@@ -313,16 +313,21 @@ With `automatic` on, Ninety accepts the proposal a workout leads to, through the
 3. **The body,** at most 64 KiB, else 413.
 4. **A place,** on the lane of the signed-in requests, as for the REST API: an account's assistant and its app share the account's five places, and waiting ends with 429 and `Retry-After`. The place is given back when the answer begins.
 5. **Whose token it is:** `find_access` with exactly `Settings.mcp_resource`, in a thread and a transaction of its own. A user's session, a token for another resource, an expired or ended one: 401 with `error="invalid_token"`.
-6. **The scope of the tool that is called.** A token that lacks it gets 403 with `error="insufficient_scope"` and the scope to ask for. The tool checks the same again, since it is the tool that must not run. The list of tools is the same for every token.
+6. **The scope of the tool that is called.** A token that lacks it gets 403 with `error="insufficient_scope"` and every scope the tool needs, not only the missing one: a client that asks again for exactly those keeps what it had. `AssistantTools.call_tool` checks the same again, since it is the tool that must not run. The list of tools is the same for every token.
 
-`GET /.well-known/oauth-protected-resource/mcp` names `Settings.mcp_resource` and `Settings.issuer`, the strings of the authorization server's own metadata. It is served at the path of the endpoint only: the specification asks for one of that, the root form and the challenge, and Ninety has the first and the last. The 413 and the 429 are the API's own error body, the 401 and the 403 of a scope are RFC 6750's, and what the SDK's check of the host and the origin refuses is a line of text. Every answer of `/mcp` says `Cache-Control: no-store`, except an error of ours. Nothing of a token is logged at any level, and nothing of a request's body above the SDK's debug level.
+`GET /.well-known/oauth-protected-resource/mcp` names `Settings.mcp_resource` and `Settings.issuer`, the strings of the authorization server's own metadata. It is served at the path of the endpoint only: the specification asks for one of that, the root form and the challenge, and Ninety has the first and the last. The 413 and the 429 are the API's own error body, the 401 and the 403 of a scope are RFC 6750's, and what the SDK's check of the host and the origin refuses is a line of text. Every answer of `/mcp` says `Cache-Control: no-store`, except an error of ours. Nothing of a token is logged at any level, and nothing of a request's body as the server is started. Below its level the SDK writes a little of one: at info, why a tool refused a call, with the names of the fields and the operation's sentence; at debug, what is wrong with a body that is no message. The name of a tool that does not exist is written nowhere, because Ninety refuses it before the SDK does.
 
-**A tool is the REST operation.** `server/mcp/tools.py` gives each tool the route function of the operation and returns the contract's model, which is also the tool's output schema. `answer` runs it in one transaction with the assistant's session row, which it loads by the ID the endpoint found; the token is never passed on. A refusal the contract names is a tool error that begins with its code; a session or an account that ended meanwhile is a protocol error, and the next request is 401; anything else is the SDK's neutral error. Served today: `get_program` (`read_program`) and `read_settings`.
+**A tool is the REST operation.** `server/mcp/tools.py` gives each tool the route function of the operation and returns the contract's model, which is also the tool's output schema. Two tools select from an answer: `preview_next_session` takes the routine that `Program.next_session` names, `explain_weight` one set of it by its place. `answer` runs the operation in one transaction with the assistant's session row; the token is never passed on.
+
+- **What the endpoint found was true then.** So `hold_session` takes the account's lock and then a share lock on the session's row, for every tool. Signing out everywhere and deleting the account take the first, ending one assistant waits for the second. Whatever a tool stores is stored for an assistant that is still connected, or not at all.
+- **Errors.** A refusal the contract names is a tool error with its code after the SDK's words `Error executing tool <name>: `, and so is an argument outside the contract, as `invalid_request` with the field. A session or an account that ended meanwhile is a protocol error, and the next request is 401; so is a tool that does not exist. Anything else is the SDK's neutral error, without a word of the cause.
+- **The lane.** No tool waits for Hevy, so all of them are on the lane of the transactions. A test reads which operations each tool calls and fails when one of them waits for Hevy or when a tool calls none.
+- **Proposing.** `propose_training_max` stores a proposal of origin `assistant`: it holds no track, the user's own and a workout's displace it, and so does the same call sent again, which is why it is not announced as idempotent. No tool accepts, rejects or undoes.
 
 - Which revision and which client registration method Claude and ChatGPT support today is checked in a spike before the authorization is built. The result is recorded in `docs/DECISIONS.md`.
 - The server has no model of its own. The user's own assistant answers.
 
-The tools the project committed to, of which the first is served:
+The tools the project committed to. The last two are not served yet; beside the others are the reads of the contract under their own names: `read_change`, `list_proposals`, `read_proposal`, `list_workouts`, `read_workout` and `read_settings`.
 
 | Tool | Kind | Returns |
 | --- | --- | --- |
@@ -330,11 +335,11 @@ The tools the project committed to, of which the first is served:
 | `preview_next_session` | read | The next session with weights and the calculation |
 | `explain_weight` | read | Where one specific weight comes from |
 | `list_changes` | read | The change log |
-| `propose_training_max` | read | A training max change as a proposal with the routine diff; writes nothing |
+| `propose_training_max` | propose | A training max change as a proposal with the routine diff; writes nothing to Hevy |
 | `apply_change` | write | Applies a previously prepared proposal |
 | `undo_last_change` | write | Reverts the last change |
 
-Read tools carry `readOnlyHint`. Write tools carry `destructiveHint`, apply only a proposal prepared earlier and go through the same path as the app. The user can switch MCP writes off in the app settings.
+Read tools carry `readOnlyHint`; `propose_training_max` carries neither it nor `destructiveHint`. Write tools carry `destructiveHint`, apply only a proposal prepared earlier and go through the same path as the app. The user can switch MCP writes off in the app settings.
 
 Fallback if remote authorization costs too much time: a local stdio server with a key generated in the app, documented in the README.
 

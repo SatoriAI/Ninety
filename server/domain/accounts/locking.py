@@ -5,7 +5,7 @@ from server.domain.accounts.models import Account
 
 
 class AccountGone(Exception):
-    """The account was removed after its session had been read."""
+    """The account, or the session that is asking, was removed after it had been read."""
 
 
 def lock_account(session: Session, account_id: int) -> None:
