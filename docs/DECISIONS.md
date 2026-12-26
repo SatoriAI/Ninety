@@ -2,10 +2,19 @@
 
 One dated entry per decision: the decision, why, and what was rejected. Newest first.
 
+## 2026-12-26: The tools of an assistant
+
+- **Every tool takes the account's lock and holds its session's row, the reads too.** One guard for all, so that none can lack it. The cost is that the calls of one assistant wait for each other and for the user's short transactions. Rejected: a check only where something is stored, which is a flag to forget.
+- **The scopes are checked where every call passes,** in an override of the SDK's `call_tool`, under the name the call named. Rejected: the check in each tool, whose name would be written twice; the SDK's middleware, which its documentation calls provisional.
+- **`preview_next_session` answers a `ProgramRoutine` and `explain_weight` a `SetPlan`,** both as `read_program` has them. A set is named by the `track` and its place in `sets`, because a lift can be trained in two tracks and a role or a weight can occur twice. Rejected: shapes of their own, a second contract.
+- **`propose_training_max` is announced as neither read-only, destructive nor idempotent.** The same call again leaves a new proposal and a `stale` one.
+- **Changes and proposals come five at a time unless asked otherwise.** Each holds whole routines before and after, and an assistant has to read all of it. The bounds, 1 to 100, are the REST API's own.
+- **The list of tools is pinned as a file.** What an assistant reads there decides what it calls, so a changed word is reviewed as a change of the API.
+
 ## 2026-12-25: The MCP endpoint, as served
 
 - **The SDK serves the protocol and nothing of the authorization.** `mcp` 2.4.1, pinned, with `streamable_http_app(json_response=True, stateless_http=True)`; its session manager's `handle_request` is the endpoint behind Ninety's own door. The SDK's resource-server half (its token verifier, its 401 and its metadata route) is not used: the token has to be looked up once, under admission, with exactly the configured resource, and the scope of a tool has to be refused with HTTP 403 before the tool runs, which needs the scopes in front of the SDK. Rejected: the SDK's verifier beside a second lookup in front of it; the SDK's embedded authorization server, as before.
-- **A 401 asks for `ninety:read` only.** A client takes the scope of the challenge as what to request, and a client that only reads should not be given more. A tool that needs `ninety:propose` answers 403 with that scope, and the client asks the user again.
+- **A 401 asks for `ninety:read` only.** A client takes the scope of the challenge as what to request, and a client that only reads should not be given more. A tool that needs `ninety:propose` answers 403 with both scopes, and the client asks the user again.
 - **Any `Origin` is refused, and no preflight is answered.** No client that runs in a page is supported. Rejected: a list of origins, until such a client exists.
 - **No variable for a proxy that rewrites `Host`.** The host of `PUBLIC_URL` is the one that is answered. To be decided on the first deployment, where a 421 for every request would show it; the SDK's `validate_host=False` is then the change.
 - **The body is parsed twice, by the same parser.** The scope is refused before the SDK is reached, so the door reads the name of the tool itself, with `pydantic_core.from_json` as the SDK does. Rejected: `json`, which raises another kind of error on a deeply nested body, and the `Mcp-Name` header, which clients of the handshake revisions do not send.

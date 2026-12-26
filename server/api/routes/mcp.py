@@ -24,7 +24,7 @@ from server.api.routes.oauth import EVERY_METHOD
 from server.config.settings import Settings
 from server.domain.accounts.assistant_grants import Access, find_access
 from server.domain.accounts.assistant_requests import GRANTED
-from server.mcp.tools import READ, SCOPES, Caller
+from server.mcp.tools import READ, TOOLS, Caller, missing
 
 logger = logging.getLogger(__name__)
 
@@ -127,11 +127,13 @@ class McpEndpoint:
             if access is None:
                 logger.warning("A request to the MCP endpoint was refused: no such access")
                 refused = self.refusal(401, "invalid_token", "The token is not valid here.", READ)
-            elif (missing := needed_scope(body, access.scopes)) is not None:
-                logger.warning("Account %s: an assistant lacks %s", access.account_id, missing)
-                refused = self.refusal(403, "insufficient_scope", "The tool needs it.", missing)
+            elif (needed := scopes_to_ask_for(body, access.scopes)) is not None:
+                logger.warning("Account %s: an assistant lacks %s", access.account_id, needed)
+                refused = self.refusal(403, "insufficient_scope", "The tool needs it.", needed)
             else:
-                request.state.assistant = Caller(access.session_id, access.scopes)
+                request.state.assistant = Caller(
+                    access.account_id, access.session_id, access.scopes
+                )
             answering = self._tools if refused is None else refused
             await answering(request.scope, replayed(body, request.receive), send_without_a_place)
 
@@ -156,9 +158,9 @@ def replayed(body: bytes, receive: Receive) -> Receive:
     return receive_again
 
 
-def needed_scope(body: bytes, held: tuple[str, ...]) -> str | None:
-    """The scope the call in this body needs and the token lacks. A body that is no call, or names
-    no tool there is, needs none here: the SDK answers it. It takes one message, never a list."""
+def scopes_to_ask_for(body: bytes, held: tuple[str, ...]) -> str | None:
+    """All that the call in this body needs, when the token lacks any of it. A body that is no call,
+    or names no tool there is, needs none here. The SDK takes one message, never a list."""
     try:
         # As the SDK reads it, so that both see the same call. `json` also gives up on a deeply
         # nested body with an error of another kind.
@@ -169,5 +171,9 @@ def needed_scope(body: bytes, held: tuple[str, ...]) -> str | None:
         return None
     params = asked.get("params")
     name = params.get("name") if isinstance(params, dict) else None
-    needed = SCOPES.get(name) if isinstance(name, str) else None
-    return needed if needed is not None and needed not in held else None
+    tool = TOOLS.get(name) if isinstance(name, str) else None
+    if tool is None or not missing(tool.scopes, held):
+        return None
+    # All of them and not only the missing one: a client can ask again for exactly what it reads
+    # here, and would lose the rest.
+    return " ".join(tool.scopes)

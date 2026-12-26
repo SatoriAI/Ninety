@@ -41,7 +41,9 @@ FOR_THE_KNOWN_FILES = {
 NETWORK = {
     *("http.client", "urllib.request", "socket", "xmlrpc.client"),
     *("aiohttp", "httpcore", "httpcore2", "httpx", "httpx2", "requests", "urllib3", "websockets"),
-    *("fastapi.testclient", "mcp.client", "starlette.testclient"),
+    *("fastapi.testclient", "starlette.testclient"),
+    # `Client` of the MCP SDK is in both places. The second also fetches keys.
+    *("mcp.client", "mcp.Client", "jwt"),
 }
 # The one file beside the transport that opens a connection: it asks a listed host of an assistant
 # for the document at a client ID. It is held to one request, a GET, and to no word of Hevy.
@@ -380,6 +382,8 @@ SEND = 'send("PUT", HOST, "/v1/routines/1", {}, max_answer_bytes=1)'
         (CLIENT_DOCUMENTS, "async def more(writer):\n    writer.writelines([b'x'])"),
         ("server/api/routes/oauth.py", "import asyncio\nasyncio.open_connection('h', 443)"),
         ("server/worker/api.py", "from server.hevy.transport import send"),
+        ("server/mcp/tools.py", "from mcp import Client"),
+        ("server/mcp/tools.py", "from jwt import PyJWKClient"),
     ],
 )
 def test_a_new_way_of_writing_is_noticed(path: str, change: str) -> None:
