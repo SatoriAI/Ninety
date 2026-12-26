@@ -1,6 +1,6 @@
 # STATUS
 
-Ostatnia aktualizacja: 24.12.2026 (sesja 1 trwa). Scalone PR-y: #1-#5, #7-#20 (21, w tym #21 i #22). Otwarte: brak. Scalone 61 PR-ów (#1-#5, #7-#60, #62, #63). Otwarte: #61. Następna migracja: 0005. Na `Ninety-API` ustawione też `PUBLIC_URL` i `BEHIND_PROXY=true`.
+Ostatnia aktualizacja: 24.12.2026 (sesja 1 trwa). Scalone PR-y: #1-#5, #7-#20 (21, w tym #21 i #22). Otwarte: brak. Scalone 62 PR-y (#1-#5, #7-#63). Otwarte: brak. Następna migracja: 0005. Na `Ninety-API` ustawione też `PUBLIC_URL` i `BEHIND_PROXY=true`.
 
 ## Stan względem bramki
 
@@ -79,7 +79,7 @@ Uzupełniona 23.12 z odpowiedzi Dawida: testu technicznego nie było; Hevy Pro j
 | 047 | Aplikacja: lista treningów, jeden trening, „recalculate now”, policz ręcznie, symulacja w demo | D | Opus | **scalone** 26.12, PR #58, trzy rundy (3/3 z dwoma zdaniami do poprawy, poprawione i przeczytane przeze mnie), CI zielone na d20c3d2 |
 | 048 | Serwer: `no-store` także na błędach (wszystkie routery z danymi konta), `approve` tylko boolean, testy czterech mutantów, test tabeli retencji aplikacji względem stałych serwera | C | Opus | **scalone** 25.12, PR #57, `Review 1/3: APPROVED` (reviewer; 438 żądań porównanych z `main`, 242 zyskały nagłówek, nic innego się nie zmieniło), CI zielone na ba3cc44. Wpis w `docs/DECISIONS.md` dopisałem sam |
 | 049 | MCP, PR 4 projektu w dwóch częściach: A endpoint `/mcp` (transport, weryfikacja tokenu, metadane zasobu, admisja, zakresy) z dwoma narzędziami; B pozostałe narzędzia, w tym pięć z zakresu | B | Opus (zaczęte na Fable, przekazane 25.12) | **scalone** 26.12: A PR #59, B PR #60, oba `Review 1/3: APPROVED` (critical-reviewer, Opus) |
-| 050 | MCP, PR 5 projektu, aplikacja: ekran zgody `/connect` i lista podłączonych asystentów | D | Opus | w toku (`briefs/050-app-consent.md`) |
+| 050 | MCP, PR 5 projektu, aplikacja: ekran zgody `/connect` i lista podłączonych asystentów | D | Opus | **scalone** 26.12, PR #61, `Review 2/3: APPROVED` (critical-reviewer, Opus), CI zielone na bc7dea1; przeczytałem kod decyzji |
 | 051 | Aplikacja: „Look for new workouts” i drobiazgi z review (strona główna, ustawienia, 404 propozycji, retencja żądań asystenta, testy gestów, niestabilny test) | D | Opus | w toku (`briefs/051-app-look-for-new-workouts.md`); **ostatnie zadanie z listy dla Dawida** |
 | 052 | Serwer, po review PR #60: limit nieaktualnych propozycji asystenta (20), udział `/mcp` w miejscach konta (2 z 5), opisy narzędzi o demo | B | Opus | **scalone** 26.12, PR #62, `Review 1/3: APPROVED` (critical-reviewer), CI zielone na ce3c127; różnicę po review przeczytałem |
 | 053 | CI: podział zadania `app` na równoległe części (16 z 20 min) | - | Opus | **scalone** 26.12, PR #63, `Review 1/3: APPROVED` (reviewer). 13-16 min → 6,5 min (11 przy wolnym mirrorze). `server` 10-11 min z 20: dzielić, gdy przekroczy 14 |
@@ -419,3 +419,5 @@ Sprawdzone: https → `http://127.0.0.1` w Chromium 159 działa bez pytania. **N
 - **PR #58, `Review 3/3: CHANGES REQUESTED`** (c761dc0). **Moja decyzja po trzeciej rundzie:** zostały dwa nieprawdziwe zdania, żadne nie prowadzi do zapisu ani utraty danych i nie łamie zasad nienaruszalnych; autor poprawia je razem z nagłówkiem, z testami; czytam różnicę względem c761dc0 i scalam bez czwartej rundy.
 - **PR #63** (053, podział testów `app` na 3 części, 10bb226): pierwszy przebieg zielony, czekam na raport z dowodami czerwonych przypadków.
 - **PR #61** (bc7dea1): poprawki po rundzie 1, CI zielone, `app` 8 min 50 s; krytyczne `Review 2/3` u ae019f2. Znaleziony przy okazji starszy błąd (strona z bfcache trzyma stary token, 401 wylogowuje nową sesję) → punkt 8 zadania 051.
+- **Do zapamiętania przy każdym nowym narzędziu z `ninety:propose`:** zdanie na ekranie zgody mówi tylko o nowym TM; nowe narzędzie wymaga zmiany zdania i decyzji o istniejących dostępach (30 dni).
+- Punkt 8 zadania 051 (stary token po „wstecz”) ma pierwszeństwo: w rzadkim przypadku strona działa na poprzednim koncie.
