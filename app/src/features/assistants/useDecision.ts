@@ -18,7 +18,7 @@ export type Outcome = 'approved' | 'refused' | 'elsewhere' | 'gone' | 'lost';
 
 /** The API says that the request is unknown, out of date or decided, or that its handle is none. */
 export function isGone(error: unknown): boolean {
-  return isNotFound(error) || (error instanceof ApiError && error.status === 422 && !!error.body);
+  return isNotFound(error) || (error instanceof ApiError && error.status === 422);
 }
 
 /**

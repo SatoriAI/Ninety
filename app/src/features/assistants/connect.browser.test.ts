@@ -429,6 +429,12 @@ test('a decision whose answer is lost is not sent again, and the list is where t
   await expect(page.getByText(t('assistants.none'))).toBeVisible();
   await page.goBack();
   await expect(heading(page)).toHaveText(t('connect.lostHeading'));
+  // What became of one request is not said about the next.
+  await page.getByRole('link', { name: t('connect.listLink') }).tap();
+  await keepInstead(page, await storeRequest(page, LOOPBACK));
+  await page.goBack();
+  await expect(page.getByText(LOOPBACK.client_name, { exact: true })).toBeVisible();
+  await page.evaluate(() => sessionStorage.removeItem('ninety.connect'));
   await page.reload();
   await expectGone(page);
   expect(sent).toEqual([{ request, approve: true }]);
