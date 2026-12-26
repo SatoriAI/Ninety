@@ -95,7 +95,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3]
     # A shard without a line here makes the sum in `app` too small.
     outputs:
       ran-1: ${{ steps.count.outputs.ran-1 }}
@@ -114,7 +114,7 @@ jobs:
       - run: make app/node_modules/.installed
       - run: npx playwright install --with-deps --only-shell chromium
         working-directory: app
-      - run: make test-app-browser APP_TEST_SHARD=${{ matrix.shard }}/3
+      - run: make test-app-browser APP_TEST_SHARD=${{ matrix.shard }}/${{ strategy.job-total }}
       - id: count
         run: |
           ran=$(jq '.stats | .expected + .skipped + .unexpected + .flaky' app/test-results/browser-tests.json)
