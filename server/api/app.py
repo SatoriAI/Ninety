@@ -3,7 +3,6 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
-from starlette.routing import Route
 
 from server.api.admission import CONNECTIONS
 from server.api.client_documents import ClientDocuments
@@ -106,7 +105,7 @@ def create_app() -> FastAPI:
     app.include_router(mcp.router)
     # Routes of the API's own router, and not a mount, which would answer in the web app's place.
     endpoint = mcp.McpEndpoint(tools.session_manager.handle_request, settings)
-    app.router.routes.append(Route(mcp.MCP_PATH, endpoint=endpoint))
+    app.router.routes.append(mcp.McpRoute(mcp.MCP_PATH, endpoint=endpoint))
     if isinstance(app.state.hevy, HevyOAuthStub):
         app.include_router(hevy_stub.router)
     if settings.web_app_directory is not None:

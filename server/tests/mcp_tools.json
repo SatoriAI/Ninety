@@ -15,7 +15,7 @@
   },
   {
     "name": "preview_next_session",
-    "description": "The next session of the user's program, that of the lift furthest behind: its exercises with every set, each weight with the calculation behind it, and whether Hevy holds this plan. It is one of the routines `get_program` returns.",
+    "description": "The next session of the user's program, that of the lift furthest behind: its exercises with every set, each weight with the calculation behind it, and whether Hevy holds this plan. It is one of the routines `get_program` returns. `demo` in `get_program` tells whether the program is a demo: its weights are then samples and not the user's own.",
     "inputSchema": {
       "properties": {},
       "type": "object"
@@ -29,7 +29,7 @@
   },
   {
     "name": "explain_weight",
-    "description": "One set of the next session with the calculation behind its weight, as `preview_next_session` lists it: the explanation, the percent of the training max and the reps.",
+    "description": "One set of the next session with the calculation behind its weight, as `preview_next_session` lists it: the explanation, the percent of the training max and the reps. `demo` in `get_program` tells whether the program is a demo: the weight is then a sample and not the user's own.",
     "inputSchema": {
       "properties": {
         "track": {
@@ -113,7 +113,7 @@
   },
   {
     "name": "propose_training_max",
-    "description": "Prepare a new training max for one lift and return the proposal: the lift and its routine before and after, with the calculation. Nothing is written to Hevy and the program does not move: the proposal waits until the user accepts it in the Ninety app. Another proposal of an assistant for the same lift becomes stale, also when this call is sent twice.",
+    "description": "Prepare a new training max for one lift and return the proposal: the lift and its routine before and after, with the calculation. Nothing is written to Hevy and the program does not move: the proposal waits until the user accepts it in the Ninety app. A finished workout or a change of the user's for that lift can end it before the user decides. Another proposal of an assistant for the same lift becomes stale, also when this call is sent twice.",
     "inputSchema": {
       "$defs": {
         "DirectTrainingMax": {

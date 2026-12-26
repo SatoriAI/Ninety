@@ -15,6 +15,7 @@ from pydantic_core import from_json
 from starlette.datastructures import MutableHeaders
 from starlette.exceptions import HTTPException
 from starlette.responses import JSONResponse, Response
+from starlette.routing import Route
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from server.api.admission import current_admission
@@ -65,6 +66,15 @@ def transport_security(settings: Settings) -> TransportSecuritySettings:
     return TransportSecuritySettings(allowed_hosts=[host, *local], allowed_origins=[])
 
 
+class McpRoute(Route):
+    """Says in the scope which route was taken, as the routes of the API do: an error of ours is
+    logged with it."""
+
+    async def handle(self, scope: Scope, receive: Receive, send: Send) -> None:
+        scope["route"] = self
+        await super().handle(scope, receive, send)
+
+
 class McpEndpoint:
     """The door in front of the SDK's endpoint, in the order that costs least first: the host and
     the origin, a token at all, the size of the body, a place, whose token it is, the scope."""
@@ -113,7 +123,9 @@ class McpEndpoint:
         body = await read_bounded(request)
         admission = current_admission()
         async with AsyncExitStack() as place:
-            await place.enter_async_context(admission.admit(admission.transactions, request))
+            await place.enter_async_context(
+                admission.admit(admission.transactions, request, admission.assistants)
+            )
 
             async def send_without_a_place(message: Message) -> None:
                 # Given back as the answer begins, so that a client that reads slowly does not

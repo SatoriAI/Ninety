@@ -30,6 +30,8 @@ from server.tests.test_requests_at_once import (
 
 __all__ = ["live", "live_database", "nothing_is_left_behind"]
 
+# What the documentation states, written out so that changing it is noticed here.
+SHARE_OF_ASSISTANTS = 2
 GET_PROGRAM = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "get_program"}}
 
 
@@ -94,6 +96,31 @@ def test_an_assistant_and_the_app_share_the_five_places_of_their_account(
     asyncio.run(scenario())
 
 
+def test_assistants_that_repeat_themselves_leave_the_app_three_of_the_five_places(
+    live: LiveServer, live_database: Engine
+) -> None:
+    [user] = sign_in(live_database)
+    assistants = [connect_assistant(live_database, user) for _ in range(2)]
+
+    async def scenario() -> None:
+        for token in assistants:
+            assert (await call(live, token)).status == 200
+        assert (await live.ask("GET", SETTINGS, user)).status == 200
+        with accounts_locked(live_database, user):
+            calls = asyncio.gather(*(call(live, token) for token in assistants * 5))
+            await exactly_blocked(live_database, SHARE_OF_ASSISTANTS)
+            # The calls that wait hold nothing of what the app can have.
+            writes = asyncio.gather(*(live.ask("PUT", SETTINGS, user, OFF) for _ in range(3)))
+            await exactly_blocked(live_database, SHARE)
+            await asyncio.sleep(LONGEST_WAIT + 0.5)
+        answers = await calls
+        assert counted(answers) == {200: SHARE_OF_ASSISTANTS, 429: 10 - SHARE_OF_ASSISTANTS}
+        assert_refused([answer for answer in answers if answer.status == 429])
+        assert counted(await writes) == {200: 3}
+
+    asyncio.run(scenario())
+
+
 def test_with_every_place_taken_a_call_waits_and_a_request_without_a_token_takes_none(
     live: LiveServer, live_database: Engine
 ) -> None:
@@ -103,8 +130,14 @@ def test_with_every_place_taken_a_call_waits_and_a_request_without_a_token_takes
     async def scenario() -> None:
         for token in assistants:
             assert (await call(live, token)).status == 200
+        for token in users:
+            assert (await live.ask("GET", SETTINGS, token)).status == 200
+        of_the_app = SHARE - SHARE_OF_ASSISTANTS
         with accounts_locked(live_database, *users[:3]):
-            inside = asyncio.gather(*(call(live, token) for token in assistants[:3] * SHARE))
+            inside = asyncio.gather(
+                *(call(live, token) for token in assistants[:3] * SHARE_OF_ASSISTANTS),
+                *(live.ask("PUT", SETTINGS, token, OFF) for token in users[:3] * of_the_app),
+            )
             await exactly_blocked(live_database, TRANSACTIONS)
             late = asyncio.create_task(call(live, assistants[3]))
             strangers = await asyncio.gather(

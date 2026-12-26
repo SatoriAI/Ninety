@@ -24,10 +24,24 @@ WEBHOOKS = 5
 CONNECTIONS = TRANSACTIONS + HEVY_CALLS + WEBHOOKS
 # Of the first two kinds, for one account. A third, so that three have to try to fill them.
 MOST_OF_ONE_ACCOUNT = 5
+# Of those, for the account's assistants together: one that repeats itself leaves the app the rest.
+MOST_OF_ASSISTANTS = 2
 # Hevy gives up on a webhook after 5 seconds, and a person about as soon.
 MAX_WAIT_SECONDS = 4
 # Tokens whose account is remembered. Some 2 MB, and forgetting one costs nothing.
 MAX_REMEMBERED = 10_000
+
+
+class Share:
+    """The most places one client can hold at once."""
+
+    def __init__(self, most_of_one: int) -> None:
+        self._most_of_one = most_of_one
+        # An entry lives as long as somebody holds or waits for one of its places.
+        self._clients: WeakValueDictionary[Hashable, asyncio.Semaphore] = WeakValueDictionary()
+
+    def of(self, client: Hashable) -> asyncio.Semaphore:
+        return self._clients.setdefault(client, asyncio.Semaphore(self._most_of_one))
 
 
 class Lane:
@@ -37,23 +51,26 @@ class Lane:
 
     def __init__(self, places: int, most_of_one: int) -> None:
         self._places = asyncio.Semaphore(places)
-        self._most_of_one = most_of_one
-        # An entry lives as long as somebody holds or waits for one of its places.
-        self._clients: WeakValueDictionary[Hashable, asyncio.Semaphore] = WeakValueDictionary()
+        self._share = Share(most_of_one)
 
     @asynccontextmanager
-    async def place(self, request: Request, client: Callable[[], Hashable]) -> AsyncIterator[None]:
+    async def place(
+        self, request: Request, client: Callable[[], Hashable], smaller: Share | None = None
+    ) -> AsyncIterator[None]:
+        """`smaller` bounds a part of what the client holds here. It comes first, so that whoever
+        waits for it keeps no place of the client from its other requests."""
+        shares = [self._share] if smaller is None else [smaller, self._share]
         async with AsyncExitStack() as held:
             async with bounded_wait(request):
                 while True:
                     counted_as = client()
-                    own = self._clients.setdefault(counted_as, asyncio.Semaphore(self._most_of_one))
-                    await own.acquire()
-                    if client() == counted_as:
-                        break
+                    async with AsyncExitStack() as own:
+                        for share in shares:
+                            await own.enter_async_context(share.of(counted_as))
+                        if client() == counted_as:
+                            held.push_async_exit(own.pop_all())
+                            break
                     # Somebody found out whose token it is while this one waited: into that line.
-                    own.release()
-                held.push_async_exit(own)
                 await held.enter_async_context(self._places)
             yield
 
@@ -113,10 +130,13 @@ class Admission:
         self.hevy_calls = Lane(HEVY_CALLS, MOST_OF_ONE_ACCOUNT)
         # They come from one client, Hevy.
         self.webhooks = Lane(WEBHOOKS, WEBHOOKS)
+        self.assistants = Share(MOST_OF_ASSISTANTS)
         self._known = KnownAccounts()
 
     @asynccontextmanager
-    async def admit(self, lane: Lane, request: Request) -> AsyncIterator[None]:
+    async def admit(
+        self, lane: Lane, request: Request, smaller: Share | None = None
+    ) -> AsyncIterator[None]:
         """Whoever looks for the session of the request leaves its account, or None, in
         `request.state.account_id`."""
         token = token_digest(request)
@@ -129,7 +149,7 @@ class Admission:
             return None if token is None else self._known.get(token) or address
 
         try:
-            async with lane.place(request, client):
+            async with lane.place(request, client, smaller):
                 yield
         finally:
             if token is not None and hasattr(request.state, "account_id"):
