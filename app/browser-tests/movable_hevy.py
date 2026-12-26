@@ -1,6 +1,8 @@
 """The local stand-in for Hevy, which a browser test can make refuse, fall silent or change."""
 
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from decimal import Decimal
 from time import sleep
 from typing import Literal
 
@@ -9,7 +11,7 @@ from pydantic import BaseModel, SecretStr
 
 from server.api.deps import CurrentSession
 from server.domain.accounts.hevy_access import NotConnected
-from server.hevy.api import Routine
+from server.hevy.api import Routine, Workout
 from server.hevy.api_stub import HevyApiStub
 from server.hevy.contents import RoutineContent
 from server.hevy.errors import HevyError, HevyUnavailable
@@ -38,6 +40,48 @@ class Moods(BaseModel):
     renames: bool = False
 
 
+class Trained(BaseModel):
+    """A workout the user finishes now, from the routine whose title begins with `lift`."""
+
+    lift: str
+    logged: Literal["as_planned", "missed_reps", "one_set", "too_light"] = "as_planned"
+    # Started from no routine.
+    freely: bool = False
+
+
+def log_workout(routine: Routine, trained: Trained, number: int) -> Workout:
+    # Decimals, because no answer of Hevy is read into a float.
+    weight = Decimal("0.5") if trained.logged == "too_light" else Decimal(1)
+    exercises = [
+        {
+            "index": exercise.index,
+            "exercise_template_id": exercise.exercise_template_id,
+            "sets": [
+                {
+                    "index": one.index,
+                    "type": one.type,
+                    "weight_kg": (one.weight_kg or 0) * weight,
+                    "reps": 1 if trained.logged == "missed_reps" else one.reps,
+                }
+                for one in exercise.sets
+            ],
+        }
+        for exercise in routine.exercises
+    ]
+    if trained.logged == "one_set":
+        for exercise in exercises:
+            normal = [one for one in exercise["sets"] if one["type"] == "normal"]
+            exercise["sets"] = normal[:1]
+    return Workout.model_validate(
+        {
+            "id": f"workout-{number}",
+            "routine_id": None if trained.freely else routine.id,
+            "start_time": datetime.now(UTC).isoformat(),
+            "exercises": exercises,
+        }
+    )
+
+
 @dataclass
 class MovableReads(HevyApiStub):
     moods: Moods = field(default_factory=Moods)
@@ -46,6 +90,11 @@ class MovableReads(HevyApiStub):
         if self.moods.reads != "fine":
             raise FAILURES[self.moods.reads]
         return super().routines(access)
+
+    def workout(self, access: SecretStr, workout_id: str) -> Workout | None:
+        if self.moods.reads != "fine":
+            raise FAILURES[self.moods.reads]
+        return super().workout(access, workout_id)
 
 
 @dataclass
@@ -108,5 +157,13 @@ def controls(hevy: MovableHevy) -> APIRouter:
             ]
             for routine in routines
         }
+
+    @router.post("/stub/hevy/workouts", status_code=204)
+    def train(current: CurrentSession, trained: Trained) -> None:
+        account = hevy.side_of(current.account_id).account
+        [routine] = [
+            one for one in account.stored_routines if one.title.startswith(trained.lift)
+        ]
+        account.workouts.append(log_workout(routine, trained, len(account.workouts) + 1))
 
     return router

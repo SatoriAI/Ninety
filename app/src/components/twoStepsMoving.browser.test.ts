@@ -7,7 +7,9 @@ import {
   acceptDirectly,
   acceptSkip,
   proposeSamples,
+  setDirectly,
   startProgram,
+  train,
 } from '../../browser-tests/asAccount';
 import { signIn } from '../../browser-tests/signIn';
 import { test } from '../../browser-tests/test';
@@ -94,7 +96,38 @@ const ACTIONS = [
     open: openSettings,
     done: (page: Page) => expect(page.getByText(t('signIn.deleted'))).toBeVisible(),
   },
+  {
+    what: 'recalculating',
+    first: t('recalculate.act'),
+    keep: t('recalculate.keep'),
+    confirm: t('recalculate.confirm'),
+    sends: '**/api/v1/recalculations',
+    open: openHeldWorkout,
+    done: (page: Page) => expect(page.getByText(/^Judged again, /)).toBeVisible(),
+  },
+  {
+    what: 'simulating',
+    first: t('simulate.act'),
+    keep: t('simulate.keep'),
+    confirm: t('simulate.confirm'),
+    sends: '**/api/v1/demo/workouts',
+    open: openSimulation,
+    done: (page: Page) => expect(page).toHaveURL(/\/workouts\/\d+$/),
+  },
 ];
+
+async function openHeldWorkout(page: Page) {
+  await startProgram(page);
+  const { id } = await train(page, { lift: 'Squat', logged: 'one_set' });
+  await setDirectly(page, { automatic: true });
+  await page.goto(`/workouts/${id}`);
+}
+
+async function openSimulation(page: Page) {
+  await startProgram(page);
+  await setDirectly(page, { automatic: true });
+  await page.goto('/workouts');
+}
 
 async function openSettings(page: Page) {
   await page.getByRole('link', { name: t('home.settingsLink') }).tap();
@@ -136,6 +169,7 @@ for (const { what, first, keep, confirm, sends, open, done } of ACTIONS) {
       test.setTimeout(90_000);
       const atWidth = async (width: number) => {
         const page = await openScreen(width, 844);
+        await page.clock.install();
         await signIn(page, `${what}-${width}-${hand}-moving`.replaceAll(' ', '-'));
         await open(page);
         const { sent, allow } = await countSent(page, sends);
@@ -174,11 +208,16 @@ for (const { what, first, keep, confirm, sends, open, done } of ACTIONS) {
         }
         allow();
         await page.reload();
+        await expect(button(page, first)).toBeEnabled();
+        // The wait is one second, and looking at it can take this machine longer.
+        await stopClock(page);
         await button(page, first).tap();
         await expect(page.getByText(t('twoSteps.wait'))).toBeVisible();
         await expect(button(page, confirm)).toHaveAccessibleDescription(t('twoSteps.wait'));
         await expect(button(page, confirm)).toBeDisabled();
+        await page.clock.runFor(1_000);
         await expect(page.getByText(t('twoSteps.ready'))).toBeVisible();
+        await page.clock.resume();
         await button(page, confirm).scrollIntoViewIfNeeded();
         const at = await centre(button(page, confirm));
         await HANDS[hand](page, at.x, at.y);

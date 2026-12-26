@@ -11,16 +11,20 @@ type EffectViewProps = {
   effect: Schemas['Effect'];
   /** Whether a workout is behind it. A skip has a verdict too, and no workout. */
   judged: boolean;
+  /** Whether it is only what would happen, and nothing was done. */
+  imagined?: boolean;
 };
 
 /** What a change does, as the API gives it: nothing here is worked out by the app. */
-export function EffectView({ effect, judged }: EffectViewProps) {
+export function EffectView({ effect, judged, imagined = false }: EffectViewProps) {
   const { verdicts, tracks, preferences, routines } = effect;
   return (
     <>
       {verdicts.length > 0 && (
         <>
-          {judged && <SectionHeading>{t('effect.verdicts')}</SectionHeading>}
+          {judged && (
+            <SectionHeading>{t(imagined ? 'effect.wouldDo' : 'effect.verdicts')}</SectionHeading>
+          )}
           <BulletList items={verdicts.map(describeVerdict)} />
         </>
       )}

@@ -9,14 +9,16 @@ import { useLastingMutation } from '@/api/useLastingMutation';
 
 /** What the person has read, asked for once more right before it is sent. */
 type Check = () => Promise<boolean>;
-type Answer = { at: number; /** The undo that was made. */ made?: string };
+type Answer = { at: number; /** The ID of what was made. */ made?: string };
 
-/** One of the two operations that write into Hevy, on one record. */
+/** An operation that writes into Hevy or prepares it, on one record. */
 export type HevyWrite = {
   key: readonly string[];
+  /** What must not be on its way at the same time, when that is more than this. */
+  apartFrom?: readonly string[];
   send: (client: QueryClient) => Promise<string | undefined>;
-  /** Reads the record it is about, so that the screen shows how it stands. */
-  readAgain: (client: QueryClient) => Promise<unknown>;
+  /** Reads the record it is about, so that the screen shows how it stands. None without an ID. */
+  readAgain?: (client: QueryClient) => Promise<unknown>;
 };
 
 /** Nothing was undone, because a newer change was made. The change was read again since. */
@@ -76,10 +78,11 @@ export async function readChangeInto(client: QueryClient, id: string) {
  * Sends a write into Hevy. The request belongs to the record and not to the screen, so leaving drops
  * nothing and coming back finds it. It is never sent again unless somebody asks.
  */
-export function useHevyWrite({ key, send, readAgain }: HevyWrite) {
+export function useHevyWrite({ key, apartFrom, send, readAgain }: HevyWrite) {
   const client = useQueryClient();
   const request = useLastingMutation({
     mutationKey: key,
+    apartFrom,
     /** Without a check it finishes what stands already. */
     mutationFn: async (check: Check | null): Promise<Answer> => {
       if (check && !(await check())) return { at: Date.now() };
@@ -87,6 +90,7 @@ export function useHevyWrite({ key, send, readAgain }: HevyWrite) {
         return { made: await send(client), at: Date.now() };
       } catch (error) {
         if (error instanceof NotTheLastError || isRefusal(error)) throw error;
+        if (!readAgain) throw new LostAnswerError(error, false);
         const wasRead = await readAgain(client).then(
           () => true,
           () => false,
@@ -96,19 +100,23 @@ export function useHevyWrite({ key, send, readAgain }: HevyWrite) {
     },
     // It moves the program, and proposals are calculated again under the same ID.
     onSettled: () => {
-      for (const queryKey of [keys.proposals, keys.changes, keys.program])
+      for (const queryKey of [keys.proposals, keys.changes, keys.program, keys.workouts])
         void client.invalidateQueries({ queryKey });
     },
   });
   const { last, isPending, error } = request;
-  const isRetry = last?.variables === null;
+  const answer = last?.data ?? null;
   return {
-    /** `onMade` is told of an undo while the screen that asked for it is still open. */
+    /** `onMade` is told what was made while the screen that asked for it is still open. */
     write: (check: Check | null, onMade?: (id: string) => void) =>
       request.send(check, ({ made }) => made !== undefined && onMade?.(made)),
     isPending,
     error,
+    /** When the API last answered, whatever it said. */
+    answeredAt: answer?.at ?? null,
+    /** When something was last made, once the API has answered. */
+    madeAt: answer?.made === undefined ? null : answer.at,
     /** When a change was last tried again, once the API has answered. */
-    tried: isRetry && last?.data ? last.data.at : null,
+    tried: last?.variables === null && answer ? answer.at : null,
   };
 }

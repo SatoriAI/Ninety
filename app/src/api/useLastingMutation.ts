@@ -7,6 +7,8 @@ import {
 
 type LastingMutation<Data, Variables> = {
   mutationKey: readonly string[];
+  /** Every request that starts with this key is one at a time. Its own, unless it says more. */
+  apartFrom?: readonly string[];
   mutationFn: (variables: Variables) => Promise<Data>;
   onSettled?: () => void;
 };
@@ -27,11 +29,20 @@ export function useLastingMutation<Data, Variables>(options: LastingMutation<Dat
     /** `onSuccess` is called only while the screen that asked is still open. */
     send: (variables: Variables, onSuccess?: (data: Data) => void) => {
       // Asked of the cache, because a second press can come before the button is drawn disabled.
-      if (client.isMutating(filters) > 0) return;
+      if (client.isMutating({ mutationKey: options.apartFrom ?? options.mutationKey }) > 0) return;
       mutate(variables, { onSuccess });
     },
     last,
     isPending: last?.status === 'pending',
     error: last?.error ?? null,
   };
+}
+
+/** Why the last such request failed, for a place that does not send it. */
+export function useLastError(mutationKey: readonly string[]): Error | null {
+  return useMutationState({ filters: { mutationKey }, select: errorOf }).at(-1) ?? null;
+}
+
+function errorOf({ state }: { state: MutationState<unknown, Error, unknown> }): Error | null {
+  return state.error;
 }

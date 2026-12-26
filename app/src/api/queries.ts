@@ -19,10 +19,19 @@ export const keys = {
   changes: ['changes'],
   changeList: ['changes', 'list'],
   change: (id: string) => ['changes', 'one', id],
+  workouts: ['workouts'],
+  workoutList: ['workouts', 'list'],
+  workout: (id: string) => ['workouts', 'one', id],
   /** Requests that go on when their screen is left, and that it finds again. */
   proposing: ['proposing'],
   accepting: (id: string) => ['accepting', id],
   undoing: (id: string) => ['undoing', id],
+  /** Whatever is asked about one workout. */
+  judging: (id: string) => ['judging', id],
+  recalculating: (id: string) => ['judging', id, 'again'],
+  counting: (id: string) => ['judging', id, 'by hand'],
+  dryRunning: (id: string) => ['judging', id, 'dry'],
+  simulating: ['simulating'],
   changingSettings: ['changing settings'],
   deletingAccount: ['deleting account'],
 } as const;
@@ -123,5 +132,31 @@ export function changeQuery(id: string) {
   return queryOptions({
     queryKey: keys.change(id),
     queryFn: ({ signal }) => readChange(id, signal),
+  });
+}
+
+/** What became of each workout, the last one recorded first, page by page. */
+export function workoutsQuery() {
+  return infiniteQueryOptions({
+    queryKey: keys.workoutList,
+    queryFn: ({ signal, pageParam }) => {
+      const query = { cursor: pageParam };
+      return unwrap(api.GET('/api/v1/workouts', { params: { query }, signal }));
+    },
+    initialPageParam: null as string | null,
+    getNextPageParam: ({ next_cursor }) => next_cursor,
+    select: ({ pages }) => pages.flatMap(({ items }) => items),
+  });
+}
+
+export function readWorkout(id: string, signal?: AbortSignal) {
+  const params = { path: { workout_id: id } };
+  return unwrap(api.GET('/api/v1/workouts/{workout_id}', { params, signal }));
+}
+
+export function workoutQuery(id: string) {
+  return queryOptions({
+    queryKey: keys.workout(id),
+    queryFn: ({ signal }) => readWorkout(id, signal),
   });
 }

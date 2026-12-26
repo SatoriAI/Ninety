@@ -3,6 +3,7 @@ import { t, type MessageKey } from './t';
 
 type ClosedSet =
   | 'actor'
+  | 'countOutcome'
   | 'failure'
   | 'held'
   | 'hevyWrite'
@@ -14,7 +15,10 @@ type ClosedSet =
   | 'proposalStatus'
   | 'rounding'
   | 'setRole'
-  | 'supplemental';
+  | 'simulatedResult'
+  | 'supplemental'
+  | 'workoutSource'
+  | 'workoutStatus';
 
 /** The name of a slug the API returned. A slug this build does not know is printed as it came. */
 export function slugName(set: ClosedSet, slug: string): string {

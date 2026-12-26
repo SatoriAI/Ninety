@@ -107,3 +107,32 @@ export async function setDirectly(page: Page, changed: Partial<Schemas['Settings
   const data = { ...(await readSettings(page)), ...changed };
   expect((await askAsAccount(page, 'PUT', '/settings', data)).status()).toBe(200);
 }
+
+type Trained = {
+  lift: string;
+  logged?: 'as_planned' | 'missed_reps' | 'one_set' | 'too_light';
+  freely?: boolean;
+};
+
+/** Finishes a workout in the stand-in for Hevy, and has Ninety find it as the worker would. */
+export async function train(page: Page, trained: Trained): Promise<Schemas['Workout']> {
+  const headers = { Authorization: `Bearer ${await token(page)}` };
+  const logged = await page.request.post('/stub/hevy/workouts', { headers, data: trained });
+  expect(logged.status()).toBe(204);
+  const answer = await askAsAccount(page, 'POST', '/recalculations', { workout_id: null });
+  expect(answer.status()).toBe(200);
+  const { workouts }: Schemas['Recalculation'] = await answer.json();
+  const [workout] = workouts;
+  if (!workout) throw new Error('Ninety found no new workout.');
+  return workout;
+}
+
+export async function simulate(
+  page: Page,
+  track: string,
+  result: Schemas['SimulatedResult'],
+): Promise<Schemas['Workout']> {
+  const answer = await askAsAccount(page, 'POST', '/demo/workouts', { track, result });
+  expect(answer.status()).toBe(201);
+  return answer.json();
+}
