@@ -47,7 +47,7 @@ const ACTIONS = [
     keep: t('home.staySignedIn'),
     confirm: t('home.signOutEverywhereConfirm'),
     sends: /\/api\/v1\/sessions$/,
-    open: async () => {},
+    open: async (page: Page) => page.goto('/access'),
     done: (page: Page) => expect(page).toHaveURL('/sign-in'),
   },
   {
@@ -116,8 +116,19 @@ const ACTIONS = [
     keep: t('simulate.keep'),
     confirm: t('simulate.confirm'),
     sends: /\/api\/v1\/demo\/workouts$/,
-    open: openSimulation,
+    open: openAutomaticWorkouts,
     done: (page: Page) => expect(page).toHaveURL(/\/workouts\/\d+$/),
+  },
+  {
+    what: 'looking for new workouts',
+    label: t('newWorkouts.act'),
+    question: t('newWorkouts.step'),
+    first: t('newWorkouts.act'),
+    keep: t('newWorkouts.keep'),
+    confirm: t('newWorkouts.confirm'),
+    sends: /\/api\/v1\/recalculations$/,
+    open: openAutomaticWorkouts,
+    done: (page: Page) => expect(page.getByText(/^Nothing new, /)).toBeVisible(),
   },
 ];
 
@@ -128,7 +139,7 @@ async function openHeldWorkout(page: Page) {
   await page.goto(`/workouts/${id}`);
 }
 
-async function openSimulation(page: Page) {
+async function openAutomaticWorkouts(page: Page) {
   await startProgram(page);
   await setDirectly(page, { automatic: true });
   await page.goto('/workouts');

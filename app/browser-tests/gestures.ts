@@ -37,24 +37,27 @@ export const GESTURES = [
 
 type Rectangle = { x: number; y: number; width: number; height: number };
 
-const overlap = (one: Rectangle, other: Rectangle) =>
+export const overlap = (one: Rectangle, other: Rectangle) =>
   one.x < other.x + other.width &&
   other.x < one.x + one.width &&
   one.y < other.y + other.height &&
   other.y < one.y + one.height;
 
-async function buttonsOf(page: Page): Promise<Rectangle[]> {
-  const boxes = await Promise.all(
-    (await page.getByRole('button').all()).map((button) => button.boundingBox()),
+/** Everything on the page that can be pressed, links and fields included. */
+export function controlsOf(page: Page): Promise<(Rectangle & { name: string })[]> {
+  return page.locator('a, button, [role="button"], input').evaluateAll((every) =>
+    every.map((one) => {
+      const { x, y, width, height } = one.getBoundingClientRect();
+      return { name: one.textContent ?? '', x, y, width, height };
+    }),
   );
-  return boxes.filter((box) => box !== null);
 }
 
-/** The button that acts stands where none stood before, and the one that goes back under the hand. */
+/** The button that acts stands where nothing could be pressed before, and the one that goes back under the hand. */
 export async function expectApart(page: Page, first: Locator, keep: Locator, confirm: Locator) {
   await first.scrollIntoViewIfNeeded();
   const pressed = await first.boundingBox();
-  const before = await buttonsOf(page);
+  const before = await controlsOf(page);
   await first.tap();
   const acts = await confirm.boundingBox();
   const goesBack = await keep.boundingBox();

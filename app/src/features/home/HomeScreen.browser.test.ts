@@ -26,6 +26,12 @@ const failures = [
   ['no answer at all', () => {}, t('error.unreachable')],
 ] as const;
 
+/** Where signing out is. */
+async function openAccess(page: Page) {
+  await page.goto('/access');
+  await expect(page.getByText(t('home.connected'))).toBeVisible();
+}
+
 async function expectSignedOut(page: Page) {
   await expect(page).toHaveURL('/sign-in');
   expect(await token(page)).toBeNull();
@@ -36,6 +42,7 @@ async function expectSignedOut(page: Page) {
 test('signing out ends this session and no other', async ({ page, context }) => {
   const other = await context.newPage();
   await signIn(page, 'signs-out');
+  await openAccess(page);
   await signIn(other, 'signs-out');
   // A tab in the background is slow to be tapped.
   await page.bringToFront();
@@ -50,6 +57,7 @@ test('signing out ends this session and no other', async ({ page, context }) => 
 test('signing out everywhere asks again, then ends every session', async ({ page, context }) => {
   const other = await context.newPage();
   await signIn(page, 'signs-out-everywhere');
+  await openAccess(page);
   await signIn(other, 'signs-out-everywhere');
   await page.bringToFront();
   await button(page, t('home.signOutEverywhere')).tap();
@@ -67,6 +75,7 @@ test('signing out everywhere asks again, then ends every session', async ({ page
 
 test('signing out of a session that has already ended works as well', async ({ page }) => {
   await signIn(page, 'ended-elsewhere');
+  await openAccess(page);
   const headers = { Authorization: `Bearer ${await token(page)}` };
   expect((await page.request.delete('/api/v1/session', { headers })).status()).toBe(204);
   await button(page, t('home.signOut')).tap();
@@ -76,6 +85,7 @@ test('signing out of a session that has already ended works as well', async ({ p
 for (const [failure, answer, reason] of failures) {
   test(`signing out ends the session in the app with ${failure}`, async ({ page }) => {
     await signIn(page, 'signs-out-alone');
+    await openAccess(page);
     await answerDelete(page, '/api/v1/session', answer);
     await button(page, t('home.signOut')).tap();
     await expectSignedOut(page);
@@ -85,6 +95,7 @@ for (const [failure, answer, reason] of failures) {
     page,
   }) => {
     await signIn(page, `tries-again-after-${failure.replaceAll(' ', '-')}`);
+    await openAccess(page);
     await answerDelete(page, '/api/v1/sessions', answer);
     await button(page, t('home.signOutEverywhere')).tap();
     await button(page, t('home.signOutEverywhereConfirm')).tap();
@@ -100,6 +111,7 @@ test('signing out everywhere that the server answers too late still signs out he
   page,
 }) => {
   await signIn(page, 'answered-late');
+  await openAccess(page);
   const shown: string[] = [];
   await page.exposeFunction('shown', (sentence: string) => void shown.push(sentence));
   await page.evaluate(() => {
@@ -126,6 +138,7 @@ for (const [failure, answer, reason] of failures) {
     page,
   }) => {
     await signIn(page, 'cannot-check');
+    await openAccess(page);
     await page.route('/api/v1/session*', (route) => void answer(route));
     await button(page, t('home.signOutEverywhere')).tap();
     await button(page, t('home.signOutEverywhereConfirm')).tap();
@@ -137,6 +150,7 @@ for (const [failure, answer, reason] of failures) {
 
 test('a 401 to any call ends the session in the app', async ({ page }) => {
   await signIn(page, 'ended-before');
+  await openAccess(page);
   const headers = { Authorization: `Bearer ${await token(page)}` };
   expect((await page.request.delete('/api/v1/session', { headers })).status()).toBe(204);
   await button(page, t('home.signOutEverywhere')).tap();
@@ -150,6 +164,7 @@ for (const [path, labels] of [
 ] as const) {
   test(`while ${path} is being ended, no button asks again`, async ({ page }) => {
     await signIn(page, 'taps-twice');
+    await openAccess(page);
     const asked: string[] = [];
     // The app gives up on an answer after a while. Until then this test holds it back.
     await page.route('/api/v1/session*', (route) => void asked.push(route.request().url()));
@@ -181,6 +196,9 @@ test('a lost Hevy connection shows the day of deletion and a way to connect agai
   await page.reload();
   await expect(page.getByText(t('home.reconnect'))).toBeVisible();
   await expect(page.getByText(t('home.deletion', { date: '23 January 2027' }))).toBeVisible();
+  await page.getByRole('link', { name: t('home.reconnectLink') }).tap();
+  await expect(page).toHaveURL('/access');
+  await expect(page.getByText(t('home.reconnect'))).toBeVisible();
   await expect(button(page, t('signIn.continue'))).toBeEnabled();
 });
 

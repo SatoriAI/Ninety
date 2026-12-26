@@ -25,6 +25,7 @@ export const keys = {
   /** Requests that go on when their screen is left, and that it finds again. */
   proposing: ['proposing'],
   accepting: (id: string) => ['accepting', id],
+  rejecting: (id: string) => ['rejecting', id],
   undoing: (id: string) => ['undoing', id],
   /** Whatever is asked about one workout. */
   judging: (id: string) => ['judging', id],
@@ -32,6 +33,7 @@ export const keys = {
   counting: (id: string) => ['judging', id, 'by hand'],
   dryRunning: (id: string) => ['judging', id, 'dry'],
   simulating: ['simulating'],
+  lookingForNew: ['looking for new'],
   changingSettings: ['changing settings'],
   deletingAccount: ['deleting account'],
   assistants: ['assistants'],

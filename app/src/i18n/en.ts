@@ -1,4 +1,7 @@
 export const en = {
+  'access.heading': 'Your access',
+  'access.hevy': 'Your Hevy account',
+  'access.homeLink': 'Go to the home page',
   'accept.accept': 'Accept',
   'accept.accepting': 'Accepting the proposal.',
   'accept.changed':
@@ -241,6 +244,7 @@ export const en = {
   'hevyWrite.failed': 'not written into Hevy',
   'hevyWrite.pending': 'not in Hevy yet',
   'hevyWrite.written': 'in Hevy',
+  'home.accessLink': 'Sign out',
   'home.changesLink': 'All changes',
   'home.connected': 'Hevy is connected.',
   'home.deletion': 'Without a new connection, your Ninety account will be deleted on {date}.',
@@ -257,6 +261,7 @@ export const en = {
   'home.programLoading': 'Loading your program',
   'home.proposalsLink': 'All proposals',
   'home.reconnect': 'Ninety can no longer reach your Hevy account. Connect it again to carry on.',
+  'home.reconnectLink': 'Connect Hevy again',
   'home.routine': '{name}: {state}',
   'home.routines': 'Routines in Hevy',
   'home.setUp': 'Set up 5/3/1',
@@ -308,6 +313,26 @@ export const en = {
   'mcp_writes.turnOn': 'Turn on assistant writes',
   'mcp_writes.without':
     'Whether this is on or off, an assistant can read, and prepare a new training max for you to decide on.',
+  'newWorkouts.act': 'Look for new workouts',
+  'newWorkouts.confirm': 'Look and write what counts',
+  'newWorkouts.does':
+    'Hevy normally tells Ninety about each workout. If it did not, Ninety can ask Hevy for the workouts it has no record of, or has not judged yet.',
+  'newWorkouts.found': 'Found: {count}. See below.',
+  'newWorkouts.foundHeading': 'What Ninety found',
+  'newWorkouts.full':
+    'Ninety looks at no more than 10 workouts. Hevy may have older workouts, and looking again does not reach them.',
+  'newWorkouts.heading': 'Is a workout missing?',
+  'newWorkouts.keep': 'Do not look',
+  'newWorkouts.limit':
+    'It looks at the 10 newest workouts in Hevy, and only at those that started after your program was created.',
+  'newWorkouts.lost':
+    'There was no answer, so Ninety may have looked or not, and it can still be at work. What it finds comes into the list. Looking again counts no workout twice.',
+  'newWorkouts.means':
+    'While automatic mode is on, Ninety can accept what these workouts change and write several changes into Hevy at once, before you see them. While it is off, you get proposals to decide on, and nothing is written before you accept one.',
+  'newWorkouts.none': 'Nothing new, {when}.',
+  'newWorkouts.pending': 'Asking Hevy for new workouts.',
+  'newWorkouts.step': 'Second step: look for new workouts',
+  'newWorkouts.stood': 'Ninety asked Hevy on {when}. This is what became of each workout then:',
   'notFound.body': 'The address may be mistyped, or the page may have moved.',
   'notFound.heading': 'Page not found',
   'notFound.homeLink': 'Go to the home page',
@@ -383,6 +408,8 @@ export const en = {
   'program.531': '5/3/1',
   'proposal.decided': 'Decided on {when}.',
   'proposal.demo': 'The program in this proposal is a demo, made from sample numbers.',
+  'proposal.gone': 'This proposal no longer exists',
+  'proposal.goneHint': 'You could not decide on it, and nothing was changed.',
   'proposal.homeLink': 'Go to the home page',
   'proposal.keep': 'Keep the proposal',
   'proposal.listLink': 'All proposals',
@@ -457,12 +484,15 @@ export const en = {
   'settings.homeLink': 'Go to the home page',
   'settings.ignored':
     'That press came right after another one, so it did nothing. Press again if you mean it.',
+  'settings.late':
+    'Your settings could not be read when you opened this page. Once they are read, they stand at its end.',
   'settings.loading': 'Loading your settings',
   'settings.lost':
     'There was no answer. The settings were read again, and you see how they stand now.',
   'settings.lostUnread':
     'There was no answer, and the settings could not be read again. What you see here can be out of date.',
   'settings.notChanged': 'Nothing was changed. {reason}',
+  'settings.readAgain': 'Read my settings again',
   'settings.saving': 'Saving',
   'signIn.continue': 'Continue with Hevy',
   'signIn.deleted': 'Your account was deleted.',

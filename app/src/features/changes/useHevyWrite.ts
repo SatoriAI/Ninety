@@ -9,14 +9,14 @@ import { useLastingMutation } from '@/api/useLastingMutation';
 
 /** What the person has read, asked for once more right before it is sent. */
 type Check = () => Promise<boolean>;
-type Answer = { at: number; /** The ID of what was made. */ made?: string };
+type Answer<Made> = { at: number; made?: Made };
 
-/** An operation that writes into Hevy or prepares it, on one record. */
-export type HevyWrite = {
+/** An operation that writes into Hevy or prepares it. What it makes is mostly known by its ID. */
+export type HevyWrite<Made = string> = {
   key: readonly string[];
   /** What must not be on its way at the same time, when that is more than this. */
   apartFrom?: readonly string[];
-  send: (client: QueryClient) => Promise<string | undefined>;
+  send: (client: QueryClient) => Promise<Made | undefined>;
   /** Reads the record it is about, so that the screen shows how it stands. None without an ID. */
   readAgain?: (client: QueryClient) => Promise<unknown>;
 };
@@ -78,13 +78,13 @@ export async function readChangeInto(client: QueryClient, id: string) {
  * Sends a write into Hevy. The request belongs to the record and not to the screen, so leaving drops
  * nothing and coming back finds it. It is never sent again unless somebody asks.
  */
-export function useHevyWrite({ key, apartFrom, send, readAgain }: HevyWrite) {
+export function useHevyWrite<Made = string>({ key, apartFrom, send, readAgain }: HevyWrite<Made>) {
   const client = useQueryClient();
   const request = useLastingMutation({
     mutationKey: key,
     apartFrom,
     /** Without a check it finishes what stands already. */
-    mutationFn: async (check: Check | null): Promise<Answer> => {
+    mutationFn: async (check: Check | null): Promise<Answer<Made>> => {
       if (check && !(await check())) return { at: Date.now() };
       try {
         return { made: await send(client), at: Date.now() };
@@ -108,12 +108,13 @@ export function useHevyWrite({ key, apartFrom, send, readAgain }: HevyWrite) {
   const answer = last?.data ?? null;
   return {
     /** `onMade` is told what was made while the screen that asked for it is still open. */
-    write: (check: Check | null, onMade?: (id: string) => void) =>
+    write: (check: Check | null, onMade?: (made: Made) => void) =>
       request.send(check, ({ made }) => made !== undefined && onMade?.(made)),
     isPending,
     error,
     /** When the API last answered, whatever it said. */
     answeredAt: answer?.at ?? null,
+    made: answer?.made ?? null,
     /** When something was last made, once the API has answered. */
     madeAt: answer?.made === undefined ? null : answer.at,
     /** When a change was last tried again, once the API has answered. */

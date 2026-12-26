@@ -41,6 +41,19 @@ export function recalculating(id: string): HevyWrite {
   };
 }
 
+/** Judges every workout that Hevy has and Ninety has not judged, as far back as the API looks. */
+export function lookingForNew(): HevyWrite<Schemas['Workout'][]> {
+  return {
+    key: keys.lookingForNew,
+    send: async (client) => {
+      const body = { workout_id: null };
+      const { workouts } = await unwrap(api.POST('/api/v1/recalculations', { body }));
+      for (const workout of workouts) client.setQueryData(keys.workout(workout.id), workout);
+      return workouts;
+    },
+  };
+}
+
 /** Prepares a proposal that counts a workout by hand. */
 export function counting(id: string, body: Schemas['CountRequest']): HevyWrite {
   return {
