@@ -132,6 +132,30 @@ for (const name of ['automatic', 'mcp_writes'] as const) {
   });
 }
 
+test('deleting is offered once the switches above it stand, or cannot be read', async ({
+  page,
+}) => {
+  await signIn(page, 'reads-settings-late');
+  const { promise: held, resolve: release } = Promise.withResolvers<void>();
+  await page.route(SETTINGS, async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await page.goto('/settings');
+  await expect(page.getByText(t('settings.loading'))).toBeVisible();
+  await page.waitForTimeout(300);
+  await expect(button(page, 'delete.delete')).toHaveCount(0);
+  release();
+  await expect(button(page, 'paused.turnOn')).toBeVisible();
+  await expect(button(page, 'delete.delete')).toBeEnabled();
+  await page.route(SETTINGS, (route) =>
+    route.fulfill({ status: 429, json: { detail: 'Later.', codes: ['rate_limited'], fields: {} } }),
+  );
+  await page.reload();
+  await expect(page.getByRole('alert')).toHaveText('Later.');
+  await expect(button(page, 'delete.delete')).toBeEnabled();
+});
+
 test('pausing and going on take one step each', async ({ page }) => {
   await open(page, 'takes-a-break');
   await button(page, 'paused.turnOn').tap();

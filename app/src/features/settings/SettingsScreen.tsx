@@ -14,17 +14,24 @@ import {
 } from '@/components/ui';
 import { t } from '@/i18n/t';
 import { gate } from '@/lib/gate';
+import { isAnswered } from '@/lib/isAnswered';
 
 import { DeleteAccount } from './DeleteAccount';
 import { SwitchControl } from './SwitchControl';
 
 export function SettingsScreen() {
+  // It stands below the switches, which would push it away from under a hand when they come.
+  const isRead = isAnswered(useQuery(settingsQuery()));
   return (
     <Screen>
       <Heading>{t('settings.heading')}</Heading>
       <Switches />
-      <SectionHeading>{t('delete.heading')}</SectionHeading>
-      <DeleteAccount />
+      {isRead && (
+        <>
+          <SectionHeading>{t('delete.heading')}</SectionHeading>
+          <DeleteAccount />
+        </>
+      )}
       <TextLink href="/">{t('settings.homeLink')}</TextLink>
     </Screen>
   );
