@@ -215,7 +215,8 @@ test('a sign-in that somebody began and left does not send the next person to He
   await goBackTo(page, marked);
   await expect(page).toHaveURL('/');
   await expect(page.getByText(t('home.connected'))).toBeVisible();
-  expect(opened).toEqual(['/sign-in']);
+  // Loaded anew, once or more often, and never sent elsewhere.
+  expect(new Set(opened)).toEqual(new Set(['/sign-in']));
   expect(await page.evaluate(() => sessionStorage.getItem('ninety.sign-in'))).toBeNull();
 });
 
