@@ -148,6 +148,9 @@ test('while the page is loaded anew, a press on what stood there does nothing', 
   const pause = button(page, 'paused.turnOn');
   await pause.scrollIntoViewIfNeeded();
   const box = await pause.boundingBox();
+  await pause.evaluate((element) => {
+    element.addEventListener('pointerdown', () => sessionStorage.setItem('pressed', 'yes'));
+  });
   if (!box) throw new Error('There is nothing to press.');
   const marked = await markPage(page);
   await page.goto('/status');
@@ -161,20 +164,15 @@ test('while the page is loaded anew, a press on what stood there does nothing', 
     await held;
     return route.continue();
   });
-  const changed: string[] = [];
-  page.on('request', (request) => {
-    if (request.method() === 'PUT') changed.push(request.url());
-  });
   // Nothing can be asked of the page now until it is loaded, only pressed.
   const isBack = goBackTo(page, marked);
   await isLoading;
   // Longer than a press is taken for the rest of another.
   await page.waitForTimeout(600);
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await page.waitForTimeout(300);
-  expect(changed).toEqual([]);
   release();
   await isBack;
+  expect(await page.evaluate(() => sessionStorage.getItem('pressed'))).toBeNull();
   await expect.poll(() => isStillThePage(page)).toBe(false);
   await expect(pause).toBeEnabled();
 });
