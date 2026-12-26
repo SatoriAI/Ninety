@@ -2796,7 +2796,7 @@ components:
     SessionToken:
       type: http
       description: 'A Ninety session token, sent as `Authorization: Bearer <token>`. A user''s comes from
-        `create_session`. An assistant''s comes from Ninety''s own authorization, once that is served, and
+        `create_session`. An assistant''s comes from Ninety''s own authorization and
         works at the MCP endpoint only: sent here it answers 401. No client ever holds another credential:
         a Hevy token is never accepted here and never returned.'
       scheme: bearer

@@ -15,6 +15,7 @@ from server.api.deps import (
     UserCaller,
 )
 from server.api.errors import CodedError
+from server.api.paging import Cursor, Limit
 from server.api.routes.program import no_program
 from server.api.routes.programs import UnstoredRoute, refuse
 from server.api.routes.proposals import described as described_proposal
@@ -113,11 +114,8 @@ def list_workouts(
     status: Annotated[
         schemas.WorkoutStatus | None, Query(description="Only workouts in this status.")
     ] = None,
-    cursor: Annotated[
-        str | None,
-        Query(description="`next_cursor` of the page before; absent for the first page."),
-    ] = None,
-    limit: Annotated[int, Query(ge=1, le=100, description="The most items to return.")] = 20,
+    cursor: Cursor = None,
+    limit: Limit = 20,
 ) -> schemas.WorkoutPage:
     """List what Ninety decided about each workout it was told of, newest first: by Ninety's
     own ID, the last one recorded first, and not by when the workout started.

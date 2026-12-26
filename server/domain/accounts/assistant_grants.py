@@ -12,6 +12,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from server.domain.accounts.assistant_addresses import host_of
+from server.domain.accounts.locking import AccountGone, lock_account
 from server.domain.accounts.models import AccountSession, AssistantGrant, AssistantRequest
 from server.domain.accounts.secret_values import as_bytes, digest, new_secret
 from server.domain.accounts.sessions import SESSION_LIFETIME
@@ -125,6 +126,20 @@ def find_access(session: Session, token: str, resource: str, now: datetime) -> A
         return None
     bound, scopes = found
     return Access(bound.id, bound.account_id, tuple(scopes), bound.expires_at)
+
+
+def hold_session(session: Session, account_id: int, session_id: int) -> AccountSession:
+    """The session of an assistant, which can have ended since its token was looked up.
+
+    What ends all of an account's takes the account's lock, so this waits for it or goes first. The
+    end of one grant does not take it, and waits for the row instead. Either way whatever the caller
+    stores in this transaction is stored for an assistant that is still connected."""
+    lock_account(session, account_id)
+    held = select(AccountSession).where(AccountSession.id == session_id)
+    current = session.scalar(held.with_for_update(read=True, key_share=True))
+    if current is None:
+        raise AccountGone
+    return current
 
 
 def newest_grants(
