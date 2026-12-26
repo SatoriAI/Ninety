@@ -3,10 +3,11 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from ninety_engine.codec import to_json
-from sqlalchemy import ColumnElement, func, or_, select, update
+from sqlalchemy import ColumnElement, delete, exists, func, or_, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from server.domain.accounts.locking import AccountGone, lock_account
+from server.domain.changes.models import Change
 from server.domain.programs.models import Program, ProgramRoutine
 from server.domain.programs.previewing import Refused
 from server.domain.programs.reading import read_current_program
@@ -16,6 +17,8 @@ from server.domain.proposals.models import Proposal, ProposalOrigin, ProposalTra
 
 # After it the proposal is stale: nobody accepts numbers they have forgotten.
 PROPOSAL_LIFETIME = timedelta(days=30)
+# A page of the list, so that what an assistant tried is still there to look at.
+MOST_STALE_OF_ASSISTANTS = 20
 
 
 @dataclass(frozen=True)
@@ -80,7 +83,26 @@ def propose(
         for track in calculated.tracks
     )
     session.flush()
+    if asked_by == "assistant":
+        _delete_older_stale_ones(session, account_id)
     return proposal
+
+
+def _delete_older_stale_ones(session: Session, account_id: int) -> None:
+    """Of the account's assistants, which can propose the same again and again. Only those: what the
+    user or a workout proposed, and what somebody decided, is the history of the program."""
+    older = (
+        select(Proposal.id)
+        .where(
+            Proposal.account_id == account_id,
+            Proposal.origin == "assistant",
+            Proposal.status == "stale",
+        )
+        .order_by(Proposal.id.desc())
+        .offset(MOST_STALE_OF_ASSISTANTS)
+    )
+    named = exists().where(Change.proposal_id == Proposal.id)
+    session.execute(delete(Proposal).where(Proposal.id.in_(older), ~named))
 
 
 def mark_stale(session: Session, account_id: int, now: datetime) -> None:

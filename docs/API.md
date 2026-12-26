@@ -138,6 +138,8 @@ A tool is an operation of this contract, takes its parameters and answers its sc
 
 Sending `propose_training_max` twice makes two proposals: the second makes the first `stale`, as an assistant's next proposal for a track always does. No tool accepts, rejects or undoes anything.
 
+Of the stale proposals of an account's assistants the 20 newest are kept: storing the next proposal of an assistant deletes the older ones, whose IDs are then `not_found`. Nothing else is deleted this way: no proposal of the user's or of a workout, and none that is pending, applied or rejected.
+
 `list_assistants` is the record of what the user approved and `delete_assistant` ends one. `delete_all_sessions` ends them all, with every approval whose code was not exchanged yet, and `delete_account` removes them with everything else. Access lasts 30 days from the approval and is never extended; after it the assistant asks again.
 
 An assistant's token is bound to the MCP endpoint: sent to an operation of this contract it is not accepted and answers 401, as a user's session token does at the MCP endpoint. The operations are reached for an assistant only by the MCP tools, inside the server, with the assistant's session; the 403 answers in "Assistants" above, and the 403 `assistant_not_allowed` of the four operations here, are what that session gets.

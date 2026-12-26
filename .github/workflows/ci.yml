@@ -73,9 +73,34 @@ jobs:
       - run: make .env migrations-check
       - run: make test-server
 
-  app:
+  app-logic:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 5
+    outputs:
+      listed: ${{ steps.list.outputs.listed }}
+    steps:
+      - *checkout
+      - *uv
+      - *node
+      - run: make test-app-logic
+      - id: list
+        run: |
+          make list-app-browser-tests | tee list.txt
+          echo "listed=$(sed -n 's/^Total: \([0-9]*\) tests in .*/\1/p' list.txt)" >> "$GITHUB_OUTPUT"
+
+  # Each shard makes its own build: that takes less time than waiting for a job that makes one.
+  app-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    # A shard without a line here makes the sum in `app` too small.
+    outputs:
+      ran-1: ${{ steps.count.outputs.ran-1 }}
+      ran-2: ${{ steps.count.outputs.ran-2 }}
+      ran-3: ${{ steps.count.outputs.ran-3 }}
     services:
       postgres:
         image: postgres:17
@@ -89,7 +114,30 @@ jobs:
       - run: make app/node_modules/.installed
       - run: npx playwright install --with-deps --only-shell chromium
         working-directory: app
-      - run: make test-app
+      - run: make test-app-browser APP_TEST_SHARD=${{ matrix.shard }}/${{ strategy.job-total }}
+      - id: count
+        run: |
+          ran=$(jq '.stats | .expected + .skipped + .unexpected + .flaky' app/test-results/browser-tests.json)
+          echo "ran-${{ matrix.shard }}=$ran" | tee -a "$GITHUB_OUTPUT"
+
+  # The one to wait for. `always()`, because a job that is skipped would count as a success.
+  app:
+    if: always()
+    needs: [app-logic, app-browser]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every part succeeded, and the shards ran every browser test
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+          LISTED: ${{ needs.app-logic.outputs.listed }}
+          SHARDS: ${{ toJSON(needs.app-browser.outputs) }}
+        run: |
+          echo "Results: $RESULTS"
+          test "$RESULTS" = "success success"
+          ran=$(jq 'map(tonumber) | add' <<< "$SHARDS")
+          echo "The suite lists $LISTED browser tests, and the shards ran $ran: $(jq -c . <<< "$SHARDS")"
+          test "$ran" = "$LISTED"
 
   image:
     runs-on: ubuntu-24.04

@@ -186,7 +186,9 @@ def next_session(current: AccountSession, session: Session) -> ProgramRoutine:
 @offered(
     "The next session of the user's program, that of the lift furthest behind: its exercises with"
     " every set, each weight with the calculation behind it, and whether Hevy holds this plan."
-    " It is one of the routines `get_program` returns."
+    " It is one of the routines `get_program` returns. `demo` in `get_program` tells whether the"
+    " program is a demo, made from sample training maxes: its weights may then not be the user's"
+    " own."
 )
 def preview_next_session(context: Context) -> ProgramRoutine:
     return answer(context, next_session)
@@ -195,6 +197,8 @@ def preview_next_session(context: Context) -> ProgramRoutine:
 @offered(
     "One set of the next session with the calculation behind its weight, as `preview_next_session`"
     " lists it: the explanation, the percent of the training max and the reps."
+    " `demo` in `get_program` tells whether the program is a demo, made from sample training maxes:"
+    " the weight may then not be the user's own."
 )
 def explain_weight(
     context: Context,
@@ -244,7 +248,8 @@ def read_change(
 @offered(
     "Prepare a new training max for one lift and return the proposal: the lift and its routine"
     " before and after, with the calculation. Nothing is written to Hevy and the program does not"
-    " move: the proposal waits until the user accepts it in the Ninety app. Another proposal of an"
+    " move: the proposal waits until the user accepts it in the Ninety app. A finished workout or a"
+    " change of the user's for that lift can end it before the user decides. Another proposal of an"
     " assistant for the same lift becomes stale, also when this call is sent twice.",
     PROPOSES,
     (READ, PROPOSE),

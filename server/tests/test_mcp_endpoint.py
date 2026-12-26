@@ -328,6 +328,18 @@ def test_access_that_ends_during_a_call_is_no_fault_and_the_next_call_is_refused
     assert refusal(refused) == (401, "invalid_token", challenge(client, *NOT_VALID))
 
 
+def test_a_fault_in_the_lookup_of_a_token_is_logged_as_one_of_the_endpoint(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    def fail(*_: object) -> None:
+        raise RuntimeError
+
+    monkeypatch.setattr(mcp, "find_access", fail)
+    answer = ask(client, "made-up", "tools/list")
+    assert (answer.status_code, answer.json()["codes"]) == (500, ["internal_error"])
+    assert "Unhandled exception in POST /mcp" in [one.getMessage() for one in caplog.records]
+
+
 def test_a_client_of_the_handshake_era_is_answered_too(
     client: TestClient, sessions: sessionmaker[Session], assistant: Assistant
 ) -> None:

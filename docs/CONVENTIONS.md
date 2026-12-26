@@ -111,6 +111,7 @@ app/browser-tests/    what serves the web build to the browser tests, on a port 
 ## CI and deploy
 
 - One workflow per part, cheapest step first, read-only token, timeouts. A superseded run is cancelled on a pull request and never on `main`. No `paths:` filters. Actions are pinned by SHA. Installs use the lock file.
+- The browser tests of the app run in shards, `app-browser`. `app` is the job to wait for: it fails when a part of it did not succeed, and when the shards together ran another number of tests than the suite has.
 - `main` deploys to staging after CI passes. Migrations run before the release. The service exposes `/health`.
 - Hosting settings live in the repository as code, without secret values.
 
