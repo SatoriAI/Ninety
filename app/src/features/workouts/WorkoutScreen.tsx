@@ -2,12 +2,13 @@ import { useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
+import { ApiError } from '@/api/errors';
 import { proposalQuery, workoutQuery } from '@/api/queries';
 import type { components } from '@/api/schema';
 import { FocusedHeading } from '@/components/FocusedHeading';
 import { OneRecord } from '@/components/OneRecord';
 import { controlHeight } from '@/components/tokens';
-import { Body, BulletList, Callout, Screen, TextLink } from '@/components/ui';
+import { Body, BulletList, Callout, Heading, Screen, TextLink } from '@/components/ui';
 import { describeVerdict } from '@/features/proposals/describeEffect';
 import { t } from '@/i18n/t';
 import { useShowWhenNew } from '@/lib/useShowWhenNew';
@@ -24,8 +25,15 @@ type Workout = components['schemas']['Workout'];
 export function WorkoutScreen() {
   const id = String(useLocalSearchParams().id);
   const record = useQuery(workoutQuery(id));
+  const isMissing = record.error instanceof ApiError && record.error.status === 404;
   return (
     <Screen>
+      {record.data === undefined && !isMissing && (
+        <>
+          <Heading>{t('workout.heading')}</Heading>
+          <WaysOut />
+        </>
+      )}
       <OneRecord
         record={record}
         loading={t('workout.loading')}
@@ -34,7 +42,7 @@ export function WorkoutScreen() {
       >
         {(workout) => <WorkoutView key={workout.id} workout={workout} />}
       </OneRecord>
-      {record.data === undefined && <WaysOut />}
+      {record.data === undefined && isMissing && <WaysOut />}
     </Screen>
   );
 }

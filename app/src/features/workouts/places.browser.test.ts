@@ -53,10 +53,10 @@ const overlaps = (one: Seen, other: Seen) =>
   other.y < one.y + one.height;
 
 /** What went wrong since the page was opened, in words. */
-async function findWrong(page: Page): Promise<string[]> {
+async function findWrong(page: Page, links: string[]): Promise<string[]> {
   const seen = await page.evaluate(() => (window as unknown as { seen: Seen[] }).seen);
   const wrong: string[] = [];
-  for (const name of SENDS) {
+  for (const name of [...SENDS, ...links]) {
     const [first, ...later] = seen.filter((one) => one.name === name);
     if (!first) continue;
     for (const one of later)
@@ -69,21 +69,28 @@ async function findWrong(page: Page): Promise<string[]> {
   return wrong;
 }
 
+type How = 'answer' | 'refuse';
+
 /** Lets the reads be answered one after the other, or refuses one of them. */
 async function direct(page: Page, reads: readonly string[]) {
-  const gates = new Map(reads.map((path) => [path, Promise.withResolvers<'answer' | 'refuse'>()]));
+  const gates = new Map(
+    reads.map((path) => {
+      const { promise: asked, resolve: ask } = Promise.withResolvers<void>();
+      return [path, { asked, ask, ...Promise.withResolvers<How>() }] as const;
+    }),
+  );
   for (const [path, gate] of gates)
     await page.route(path, async (route: Route) => {
-      const how = await gate.promise;
-      if (how === 'answer') return route.continue();
+      gate.ask();
+      if ((await gate.promise) === 'answer') return route.continue();
       const json = { detail: 'Later.', codes: ['rate_limited'], fields: {} };
       return route.fulfill({ status: 429, json });
     });
   return {
-    /** What comes of it is drawn before anything else is answered. */
-    end: async (path: string, how: 'answer' | 'refuse') => {
+    /** Once the page has asked for it. What comes of it is drawn before anything else is answered. */
+    end: async (path: string, how: How) => {
+      await gates.get(path)?.asked;
       gates.get(path)?.resolve(how);
-      // Some are asked for only when another was answered, so nobody waits for a response here.
       await page.waitForTimeout(100);
     },
     stop: () => page.unrouteAll({ behavior: 'ignoreErrors' }),
@@ -93,38 +100,59 @@ async function direct(page: Page, reads: readonly string[]) {
 const comeBack = (page: Page) =>
   page.evaluate(() => void window.dispatchEvent(new Event('visibilitychange')));
 
-/** Each read once as the last one and once as the first, and once refused and answered later. */
-async function walk(page: Page, where: string, reads: readonly string[], expected: string[]) {
-  const inTurn = reads.flatMap((one) => {
-    const others = reads.filter((other) => other !== one);
-    return [
-      [...others, one],
-      [one, ...others.toReversed()],
-    ];
-  });
+const inEveryOrder = (reads: readonly string[]): string[][] =>
+  reads.length < 2
+    ? [[...reads]]
+    : reads.flatMap((one) =>
+        inEveryOrder(reads.filter((other) => other !== one)).map((others) => [one, ...others]),
+      );
+
+type Walk = {
+  where: string;
+  /** What the page asks for before anything else, when there is such a read. */
+  first?: string;
+  reads: readonly string[];
+  /** The reads without which no action is drawn. */
+  needed: readonly string[];
+  /** The actions that are there in the end. */
+  actions: string[];
+  /** The links that are there from the start. */
+  links: string[];
+};
+
+/** Every order of the reads, and each read refused at first and answered later. */
+async function walk(page: Page, { where, first, reads, needed, actions, links }: Walk) {
+  const all = first ? [first, ...reads] : reads;
+  const senders = page.getByRole('button', { name: new RegExp(`^(${SENDS.join('|')})$`) });
   for (const [refused, order] of [
-    ...inTurn.map((turn) => [null, turn] as const),
-    ...reads.map((one) => [one, reads] as const),
+    ...inEveryOrder(reads).map((turn) => [null, first ? [first, ...turn] : turn] as const),
+    ...all.map((one) => [one, one === first ? [one] : all] as const),
   ]) {
-    const reading = await direct(page, reads);
+    const what = `${where}, ${refused ? `${refused} refused` : order.join(' then ')}`;
+    const reading = await direct(page, all);
     await page.goto(where, { waitUntil: 'commit' });
-    for (const path of order) await reading.end(path, path === refused ? 'refuse' : 'answer');
+    const open = new Set(first ? [first, ...needed] : needed);
+    for (const path of order) {
+      if (open.size > 0) expect(await senders.count(), `${what}, before ${path}`).toBe(0);
+      await reading.end(path, path === refused ? 'refuse' : 'answer');
+      open.delete(path);
+    }
+    await reading.stop();
     if (refused !== null) {
-      await reading.stop();
       await comeBack(page);
       await page.waitForTimeout(400);
     }
-    const what = `${where}, ${refused ? `${refused} refused` : order.join(' then ')}`;
-    if (refused === null || !where.endsWith('workouts'))
-      for (const name of expected)
+    // A list that did not know at first whether there is a form does not get one later.
+    if (!(where === '/workouts' && refused?.endsWith('program')))
+      for (const name of actions)
         await expect(page.getByRole('button', { name, exact: true }), what).toBeVisible();
     await page.waitForTimeout(60);
-    expect(await findWrong(page), what).toEqual([]);
-    await reading.stop();
+    expect(await findWrong(page, links), what).toEqual([]);
   }
 }
 
-const readsOf = (id: string) => [`/api/v1/workouts/${id}`, '/api/v1/program', '/api/v1/settings'];
+const PROGRAM = '/api/v1/program';
+const SETTINGS = '/api/v1/settings';
 
 for (const width of [390, 1280]) {
   const begin = async (page: Page, user: string) => {
@@ -149,19 +177,30 @@ for (const width of [390, 1280]) {
       t('recalculate.act'),
       t('simulate.act'),
     ];
-    await walk(
-      page,
-      `/workouts/${undone.id}`,
-      [...readsOf(undone.id), `/api/v1/proposals/${undone.proposal_id}`],
-      [again, look],
-    );
-    await walk(page, `/workouts/${freely.id}`, readsOf(freely.id), [again, count, look]);
-    await walk(
-      page,
-      '/workouts',
-      ['/api/v1/workouts', '/api/v1/program', '/api/v1/settings'],
-      [simulate],
-    );
+    const links = [t('workout.listLink'), t('workout.homeLink')];
+    await walk(page, {
+      where: `/workouts/${undone.id}`,
+      first: `/api/v1/workouts/${undone.id}`,
+      reads: [PROGRAM, SETTINGS, `/api/v1/proposals/${undone.proposal_id}`],
+      needed: [PROGRAM, SETTINGS],
+      actions: [again, look],
+      links,
+    });
+    await walk(page, {
+      where: `/workouts/${freely.id}`,
+      first: `/api/v1/workouts/${freely.id}`,
+      reads: [PROGRAM, SETTINGS],
+      needed: [PROGRAM, SETTINGS],
+      actions: [again, count, look],
+      links,
+    });
+    await walk(page, {
+      where: '/workouts',
+      reads: ['/api/v1/workouts', PROGRAM, SETTINGS],
+      needed: ['/api/v1/workouts', PROGRAM, SETTINGS],
+      actions: [simulate],
+      links: [t('workouts.homeLink')],
+    });
   });
 
   test(`${width} px: what is read again puts no action where something else was`, async ({

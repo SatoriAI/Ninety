@@ -447,6 +447,7 @@ test('a look whose ground has changed says so instead, and can be asked again', 
   // Ninety is paused, so there is no button to look again with.
   await setDirectly(page, { paused: true });
   await comeBack(page);
+  await expect(page.getByText(t('workout.pausedNow'))).toBeVisible();
   await expect(page.getByText(t('dryRun.changedForGood'))).toBeVisible();
   await expect(button(page, 'dryRun.act')).toHaveCount(0);
 });
