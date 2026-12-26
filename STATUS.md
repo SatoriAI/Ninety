@@ -1,6 +1,6 @@
 # STATUS
 
-Ostatnia aktualizacja: 24.12.2026 (sesja 1 trwa). Scalone PR-y: #1-#5, #7-#20 (21, w tym #21 i #22). Otwarte: brak. Scalone 57 PR-ów (#1-#5, #7-#57, #59). Otwarte: #58. Następna migracja: 0005. Na `Ninety-API` ustawione też `PUBLIC_URL` i `BEHIND_PROXY=true`.
+Ostatnia aktualizacja: 24.12.2026 (sesja 1 trwa). Scalone PR-y: #1-#5, #7-#20 (21, w tym #21 i #22). Otwarte: brak. Scalone 58 PR-ów (#1-#5, #7-#57, #59, #60). Otwarte: #58, #61. Następna migracja: 0005. Na `Ninety-API` ustawione też `PUBLIC_URL` i `BEHIND_PROXY=true`.
 
 ## Stan względem bramki
 
@@ -78,8 +78,9 @@ Uzupełniona 23.12 z odpowiedzi Dawida: testu technicznego nie było; Hevy Pro j
 | 046 | MCP, PR 3 projektu: endpointy OAuth (metadane serwera autoryzacji, `/oauth/authorize`, `/oauth/token`, dokument klienta, `MCP_CLIENT_HOSTS`) | B | **Fable** (autoryzacja MCP) | **scalone** 25.12, PR #56, `Review 2/3: APPROVED` (critical-reviewer; RFC czytane z lustra), CI zielone na a34ca1e. Listy do `/mcp` i do pierwszego połączenia Claude/ChatGPT: komentarze PR #56 |
 | 047 | Aplikacja: lista treningów, jeden trening, „recalculate now”, policz ręcznie, symulacja w demo | D | Opus | w toku (`briefs/047-app-workouts.md`) |
 | 048 | Serwer: `no-store` także na błędach (wszystkie routery z danymi konta), `approve` tylko boolean, testy czterech mutantów, test tabeli retencji aplikacji względem stałych serwera | C | Opus | **scalone** 25.12, PR #57, `Review 1/3: APPROVED` (reviewer; 438 żądań porównanych z `main`, 242 zyskały nagłówek, nic innego się nie zmieniło), CI zielone na ba3cc44. Wpis w `docs/DECISIONS.md` dopisałem sam |
-| 049 | MCP, PR 4 projektu w dwóch częściach: A endpoint `/mcp` (transport, weryfikacja tokenu, metadane zasobu, admisja, zakresy) z dwoma narzędziami; B pozostałe narzędzia, w tym pięć z zakresu | B | Opus (zaczęte na Fable, przekazane 25.12) | w toku (`briefs/049-mcp-endpoint.md`) |
+| 049 | MCP, PR 4 projektu w dwóch częściach: A endpoint `/mcp` (transport, weryfikacja tokenu, metadane zasobu, admisja, zakresy) z dwoma narzędziami; B pozostałe narzędzia, w tym pięć z zakresu | B | Opus (zaczęte na Fable, przekazane 25.12) | **scalone** 26.12: A PR #59, B PR #60, oba `Review 1/3: APPROVED` (critical-reviewer, Opus) |
 | 050 | MCP, PR 5 projektu, aplikacja: ekran zgody `/connect` i lista podłączonych asystentów | D | Opus | w toku (`briefs/050-app-consent.md`) |
+| 052 | Serwer, po review PR #60: limit nieaktualnych propozycji asystenta (20), udział `/mcp` w miejscach konta (2 z 5), opisy narzędzi o demo | B | Opus | w toku (`briefs/052-assistant-follow-ups.md`) |
 | 022 | `set_training_max`, `change_unit` w silniku | A | Opus | **scalone** 24.12, PR #24, `Review 1/3: APPROVED` (critical-reviewer), CI zielone na 5048427. Silnik kompletny dla 5/3/1. Dla serwera (`accept_proposal`): przesunąć `opened_at` przy zapisie; ocenić oczekujące treningi przed zastosowaniem zmiany; test na oba. Do decyzji Dawida: ostrzeżenie przy zmianie jednostki (tam i z powrotem zawsze zabiera 0,5 kg albo 1-2 lb). Porządki: README silnika (round trip nigdy nie jest tożsamością), linia >80 pod D11 (b), jedna funkcja na powtórzone kontrole |
 | 023 | Stan programu, ustawienia i propozycje w bazie (migracja 0004), dziesięć operacji bez zapisu do Hevy | C | Opus | **scalone** 24.12: (a) PR #25, (b) PR #28 (`Review 2/3: APPROVED`, reviewer, CI zielone na 7e79c70). Seria żądań: zadanie 027, warunek wdrożenia |
 | 016 | Tekst strony prywatności wg kontraktu + własny port testów przeglądarkowych | D/G | Opus | **scalone** 23.12, PR #17, `Review 2/3: APPROVED`, CI zielone na 28d97a6. Do sprawdzenia przez Dawida w aplikacji Hevy: ekran połączonych aplikacji. Sugestie na później: "can never change your settings" a preferencje przez propozycję; czas życia tokenu asystenta |
@@ -397,3 +398,10 @@ Zlecenia: 127, Fable 47 (licznik zamknięty).
 **Pierwsze wdrożenie, `/mcp`:** `POST /mcp` bez tokenu = 401; 421 znaczy, że proxy zmienia `Host`, i wtedy potrzebna jest zmiana w kodzie (`validate_host=False`); `PUBLIC_URL` bez portu; `resource` i `issuer` porównać znak po znaku; `/mcp/` = JSON 404; po podłączeniu sprawdzić, czy klient nie wysyła `Origin` (403), o jakie zakresy prosi, i że po zakończeniu dostępu dostaje 401; przejrzeć log.
 - **26.12 00:32-00:43 UTC, pomyłka między wykonawcami:** implementer 049 B uruchomił skrypt mutacji wykonawcy 050 (wspólny scratchpad, ta sama nazwa `mutate.py`) na jego worktree. Przerwane, pliki przywrócone według niego; wykonawca 050 (a62c6e9) ma sprawdzić diff i powtórzyć testy z tego okna. **Reguła do każdego zlecenia:** pliki robocze tylko w `scratchpad/<zadanie>/`, praca zatwierdzana lokalnie na bieżąco.
 - **PR #60** (049 B, 1d0a78a): CI zielone, 11 narzędzi, 368 linii źródeł; krytyczne `Review 1/3` u aabb34b (Opus). Do rozstrzygnięcia po review: czy odczyty mają brać blokadę konta (skłaniam się: wystarczy blokada współdzielona na wierszu sesji). Przyjęte: domyślny `limit` 5 dla zmian i propozycji, `explain_weight` po `track`.
+
+### 26.12 noc: PR #60 scalony, serwer MCP kompletny (faza odczytu + `propose_training_max`)
+
+280 wyścigów z odbieraniem dostępu bez zapisanej propozycji i bez 500; 48 mutacji, 45 wykrytych; przeczytałem `mcp/tools.py`.
+**Rozstrzygnięte:** odczyty też biorą blokadę konta. Moja propozycja (tylko wiersz sesji) dawała zakleszczenie z „wyloguj wszędzie” w 30 z 40 rund. Pod blokadą konta nic nie czeka na Hevy.
+Zmierzone: zapętlony asystent spowalnia przyjęcie zmiany z 0,9 s do 5,3 s → zadanie 052.
+**Pierwsze prawdziwe połączenie, dodatkowo:** jak klient znosi `tools/list` (103 KB); połączenie tylko z `ninety:read`, potem prośba o nowy TM (klient powinien poprosić o oba zakresy); czy asystent mówi, że zmiana czeka w aplikacji; czy sam nie powtarza propozycji; czy na demo mówi o wagach przykładowych.
