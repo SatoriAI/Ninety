@@ -2,6 +2,15 @@
 
 One dated entry per decision: the decision, why, and what was rejected. Newest first.
 
+## 2026-12-25: The MCP endpoint, as served
+
+- **The SDK serves the protocol and nothing of the authorization.** `mcp` 2.4.1, pinned, with `streamable_http_app(json_response=True, stateless_http=True)`; its session manager's `handle_request` is the endpoint behind Ninety's own door. The SDK's resource-server half (its token verifier, its 401 and its metadata route) is not used: the token has to be looked up once, under admission, with exactly the configured resource, and the scope of a tool has to be refused with HTTP 403 before the tool runs, which needs the scopes in front of the SDK. Rejected: the SDK's verifier beside a second lookup in front of it; the SDK's embedded authorization server, as before.
+- **A 401 asks for `ninety:read` only.** A client takes the scope of the challenge as what to request, and a client that only reads should not be given more. A tool that needs `ninety:propose` answers 403 with that scope, and the client asks the user again.
+- **Any `Origin` is refused, and no preflight is answered.** No client that runs in a page is supported. Rejected: a list of origins, until such a client exists.
+- **No variable for a proxy that rewrites `Host`.** The host of `PUBLIC_URL` is the one that is answered. To be decided on the first deployment, where a 421 for every request would show it; the SDK's `validate_host=False` is then the change.
+- **The body is parsed twice, by the same parser.** The scope is refused before the SDK is reached, so the door reads the name of the tool itself, with `pydantic_core.from_json` as the SDK does. Rejected: `json`, which raises another kind of error on a deeply nested body, and the `Mcp-Name` header, which clients of the handshake revisions do not send.
+- **The dependency brings** `mcp-types`, `jsonschema` (with `attrs`, `referencing`, `rpds-py`, `jsonschema-specifications`), `pyjwt`, `python-multipart`, `sse-starlette`, and `httpx2` (with `httpcore2` and `truststore`), which was a development dependency before; `pywin32` on Windows only. Whatever else it needs was a runtime dependency already.
+
 ## 2026-12-25: The OAuth endpoints, as served
 
 - **CORS on the metadata and the token endpoint, for any origin, and nowhere else.** OAuth 2.1 requires the token endpoint, and the metadata beside it, to be readable by a client that runs in a browser, and forbids it at the authorization endpoint. `*` is safe because neither endpoint reads a cookie or a session. No preflight is answered: a form post and a plain GET need none. Rejected: a list of origins, which would be a second list of clients to keep; and answering preflights for extra request headers, until a client is seen to need one.
