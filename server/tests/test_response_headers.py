@@ -35,6 +35,8 @@ ANSWERS = {
     "authorization server": ("GET", "/.well-known/oauth-authorization-server", 200),
     "authorization refused": ("GET", "/oauth/authorize", 400),
     "token refused": ("POST", "/oauth/token", 400),
+    "protected resource": ("GET", "/.well-known/oauth-protected-resource/mcp", 200),
+    "tools asked at another host": ("POST", "/mcp", 421),
     "error of ours": ("GET", "/api/v1/broken", 500),
 }
 

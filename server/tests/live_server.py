@@ -8,7 +8,7 @@ import subprocess
 import sys
 import time
 from collections import Counter
-from collections.abc import Coroutine, Iterator
+from collections.abc import Coroutine, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -42,11 +42,12 @@ class LiveServer:
         token: str | None = None,
         body: str = "",
         address: str = "192.0.2.1",
+        headers: Mapping[str, str] | None = None,
     ) -> Answer:
         asked = time.monotonic()
         try:
             async with asyncio.timeout(PATIENCE_SECONDS):
-                reader, writer = await self.send(method, path, token, body, address)
+                reader, writer = await self.send(method, path, token, body, address, headers)
                 head, _, content = (await reader.read()).decode().partition("\r\n\r\n")
                 writer.close()
         except (OSError, TimeoutError):
@@ -61,6 +62,7 @@ class LiveServer:
         token: str | None = None,
         body: str = "",
         address: str = "192.0.2.1",
+        headers: Mapping[str, str] | None = None,
     ) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
         """For a caller that does not wait for the answer."""
         lines = [
@@ -71,6 +73,7 @@ class LiveServer:
             "Content-Type: application/json",
             f"Content-Length: {len(body)}",
             *([] if token is None else [f"Authorization: Bearer {token}"]),
+            *(f"{name}: {value}" for name, value in (headers or {}).items()),
         ]
         reader, writer = await asyncio.open_connection("127.0.0.1", self.port)
         writer.write(("\r\n".join(lines) + "\r\n\r\n" + body).encode())
