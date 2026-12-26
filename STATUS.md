@@ -1,6 +1,6 @@
 # STATUS
 
-Ostatnia aktualizacja: 24.12.2026 (sesja 1 trwa). Scalone PR-y: #1-#5, #7-#20 (21, w tym #21 i #22). Otwarte: brak. Scalone 62 PR-y (#1-#5, #7-#63). Otwarte: brak. Następna migracja: 0005. Na `Ninety-API` ustawione też `PUBLIC_URL` i `BEHIND_PROXY=true`.
+Ostatnia aktualizacja: 24.12.2026 (sesja 1 trwa). Scalone PR-y: #1-#5, #7-#20 (21, w tym #21 i #22). Otwarte: brak. Scalone 63 PR-y (#1-#5, #7-#64). Otwarte: #65. Następna migracja: 0005. Na `Ninety-API` ustawione też `PUBLIC_URL` i `BEHIND_PROXY=true`.
 
 ## Stan względem bramki
 
@@ -80,7 +80,7 @@ Uzupełniona 23.12 z odpowiedzi Dawida: testu technicznego nie było; Hevy Pro j
 | 048 | Serwer: `no-store` także na błędach (wszystkie routery z danymi konta), `approve` tylko boolean, testy czterech mutantów, test tabeli retencji aplikacji względem stałych serwera | C | Opus | **scalone** 25.12, PR #57, `Review 1/3: APPROVED` (reviewer; 438 żądań porównanych z `main`, 242 zyskały nagłówek, nic innego się nie zmieniło), CI zielone na ba3cc44. Wpis w `docs/DECISIONS.md` dopisałem sam |
 | 049 | MCP, PR 4 projektu w dwóch częściach: A endpoint `/mcp` (transport, weryfikacja tokenu, metadane zasobu, admisja, zakresy) z dwoma narzędziami; B pozostałe narzędzia, w tym pięć z zakresu | B | Opus (zaczęte na Fable, przekazane 25.12) | **scalone** 26.12: A PR #59, B PR #60, oba `Review 1/3: APPROVED` (critical-reviewer, Opus) |
 | 050 | MCP, PR 5 projektu, aplikacja: ekran zgody `/connect` i lista podłączonych asystentów | D | Opus | **scalone** 26.12, PR #61, `Review 2/3: APPROVED` (critical-reviewer, Opus), CI zielone na bc7dea1; przeczytałem kod decyzji |
-| 051 | Aplikacja: „Look for new workouts” i drobiazgi z review (strona główna, ustawienia, 404 propozycji, retencja żądań asystenta, testy gestów, niestabilny test) | D | Opus | w toku (`briefs/051-app-look-for-new-workouts.md`); **ostatnie zadanie z listy dla Dawida** |
+| 051 | Aplikacja: „Look for new workouts” i drobiazgi z review | D | Opus | część 1 **scalona** 26.12, PR #64, `Review 2/3: APPROVED` (reviewer), CI zielone na 8b5513d, kod przeczytany. Część 2: strony z „wstecz”, PR #65, runda 2. Na etap wyglądu: linia tekstu w pustym miejscu drugiego kroku; bez miejsca przy odrzuconym/cofniętym treningu; testy z sugestii rundy 2 |
 | 052 | Serwer, po review PR #60: limit nieaktualnych propozycji asystenta (20), udział `/mcp` w miejscach konta (2 z 5), opisy narzędzi o demo | B | Opus | **scalone** 26.12, PR #62, `Review 1/3: APPROVED` (critical-reviewer), CI zielone na ce3c127; różnicę po review przeczytałem |
 | 053 | CI: podział zadania `app` na równoległe części (16 z 20 min) | - | Opus | **scalone** 26.12, PR #63, `Review 1/3: APPROVED` (reviewer). 13-16 min → 6,5 min (11 przy wolnym mirrorze). `server` 10-11 min z 20: dzielić, gdy przekroczy 14 |
 | 022 | `set_training_max`, `change_unit` w silniku | A | Opus | **scalone** 24.12, PR #24, `Review 1/3: APPROVED` (critical-reviewer), CI zielone na 5048427. Silnik kompletny dla 5/3/1. Dla serwera (`accept_proposal`): przesunąć `opened_at` przy zapisie; ocenić oczekujące treningi przed zastosowaniem zmiany; test na oba. Do decyzji Dawida: ostrzeżenie przy zmianie jednostki (tam i z powrotem zawsze zabiera 0,5 kg albo 1-2 lb). Porządki: README silnika (round trip nigdy nie jest tożsamością), linia >80 pod D11 (b), jedna funkcja na powtórzone kontrole |
