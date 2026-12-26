@@ -18,3 +18,8 @@
 **Constraints.** About 300 lines of source. English through the i18n module, short and calm, no em-dash. Full `make check` before every push, never on a red gate; no force-push. Screenshots of the list with the new action (one step, second step, an answer) and the home page. Technical content only.
 
 **Done when** `make check` passes and CI is green on the pull request.
+
+## Addendum, 26 December
+
+8. **An old page and the session.** A page restored from the browser's back/forward cache keeps the session token it had in memory. After signing out and in again, an action there is answered 401, and the app then clears the newer token of the tab too: the person is signed out without having asked. Reproduce it first, with the cache switched on (PR #61 has such a test). Then: a restored page takes the tab's present token, and a 401 clears a stored token only when it is the one that was refused. A page of an account that is no longer signed in shows nothing of that account. Say what Safari on iOS would do as far as its documentation tells.
+9. **CI installs the full Chromium** for the back/forward cache tests, instead of relying on the Chrome of the runner: the one line in `.github/workflows/ci.yml`, only if the time of a shard does not grow by more than half a minute; otherwise report it and leave the file alone.
