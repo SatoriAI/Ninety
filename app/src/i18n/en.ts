@@ -215,6 +215,8 @@ export const en = {
   'effect.settingsBefore': 'Settings before',
   'effect.verdicts': 'What the workout did',
   'effect.wouldDo': 'What judging it would do',
+  'error.superseded':
+    'Nothing was sent, because the sign-in of this tab has changed. The page is loaded again.',
   'error.unexpected': 'Something went wrong on our side. Try again in a moment.',
   'error.unreachable': 'The server cannot be reached. Check your connection and try again.',
   'failure.hevy_not_connected':
@@ -651,7 +653,7 @@ export const en = {
   'privacy.retention.signIns':
     'A sign-in that you do not finish, with the encrypted Hevy tokens that belong to it: {signInMinutes} minutes.',
   'privacy.retention.assistantRequests':
-    'The request of an assistant: until you refuse it or the assistant is connected. One that is not finished is out of date after minutes.',
+    'The request of an assistant: until you refuse it or the assistant is connected. One that is not finished is out of date after {assistantRequestMinutes} minutes.',
   'privacy.retention.assistantProposals':
     'A proposal that an assistant prepared and that is out of date: until enough newer ones like it have come. Only the newest are kept.',
   'privacy.retention.daily':

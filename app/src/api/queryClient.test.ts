@@ -1,7 +1,7 @@
 import { MutationObserver, onlineManager } from '@tanstack/react-query';
 import { expect, onTestFinished, test, vi } from 'vitest';
 
-import { ApiError, UnreachableError } from './errors';
+import { ApiError, SupersededError, UnreachableError } from './errors';
 import { createQueryClient } from './queryClient';
 import { endSession } from './session';
 
@@ -14,6 +14,10 @@ async function attemptsWhenFailingWith(error: Error): Promise<number> {
 
 test.each([400, 401, 409, 499])('a %i is never retried', async (status) => {
   expect(await attemptsWhenFailingWith(new ApiError(status, null))).toBe(1);
+});
+
+test('a request that a page may not send any more is never retried', async () => {
+  expect(await attemptsWhenFailingWith(new SupersededError())).toBe(1);
 });
 
 test('a server error is retried three times', async () => {

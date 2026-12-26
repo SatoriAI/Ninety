@@ -26,6 +26,14 @@ export class UnreachableError extends Error {
   }
 }
 
+/** Nothing was sent, because somebody else signed in or out in this tab. The page is loaded anew. */
+export class SupersededError extends Error {
+  constructor() {
+    super('The tab holds another session than this page');
+    this.name = 'SupersededError';
+  }
+}
+
 function isErrorBody(body: unknown): body is ErrorBody {
   return (
     typeof body === 'object' &&
@@ -56,6 +64,7 @@ export function waitingProposal(error: unknown): string | null {
 
 export function errText(error: unknown, t: Translate): string {
   if (error instanceof UnreachableError) return t('error.unreachable');
+  if (error instanceof SupersededError) return t('error.superseded');
   const detail = error instanceof ApiError ? error.body?.detail : undefined;
   return detail ?? t('error.unexpected');
 }

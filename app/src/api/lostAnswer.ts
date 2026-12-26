@@ -1,4 +1,4 @@
-import { ApiError, hasCode } from './errors';
+import { ApiError, hasCode, SupersededError } from './errors';
 
 /** It was sent, and nobody heard what became of it. */
 export class LostAnswerError extends Error {
@@ -14,8 +14,11 @@ export class LostAnswerError extends Error {
   }
 }
 
-/** An answer the API gave on purpose. After any other failure the write can be going on. */
+/**
+ * An answer the API gave on purpose, or a request that was never sent. After any other failure the
+ * write can be going on.
+ */
 export function isRefusal(error: unknown): boolean {
-  if (hasCode(error, 'hevy_unavailable')) return true;
+  if (error instanceof SupersededError || hasCode(error, 'hevy_unavailable')) return true;
   return error instanceof ApiError && error.body !== null && error.status < 500;
 }

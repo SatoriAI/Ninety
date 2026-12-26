@@ -11,6 +11,7 @@ import {
   startProgram,
   train,
 } from '../../browser-tests/asAccount';
+import { answerFor, connectDirectly, HOSTED, storeRequest } from '../../browser-tests/assistants';
 import { signIn } from '../../browser-tests/signIn';
 import { test } from '../../browser-tests/test';
 
@@ -26,6 +27,8 @@ const HANDS = {
 };
 type Hand = keyof typeof HANDS;
 const EACH_HAND: Hand[] = ['mouse', 'touch'];
+
+const REFUSED = { detail: 'Later.', codes: ['rate_limited'], fields: {} };
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 
@@ -114,6 +117,30 @@ const ACTIONS = [
     open: openSimulation,
     done: (page: Page) => expect(page).toHaveURL(/\/workouts\/\d+$/),
   },
+  {
+    what: 'approving an assistant',
+    first: t('connect.approve'),
+    keep: t('connect.keep'),
+    confirm: t('connect.confirm'),
+    sends: '**/api/v1/assistant-requests/decision',
+    open: async (page: Page) => {
+      await answerFor(page, HOSTED);
+      await page.goto(`/connect#request=${await storeRequest(page)}`);
+    },
+    done: (page: Page) => expect(page.getByText('Back at the assistant')).toBeVisible(),
+  },
+  {
+    what: 'ending the access of an assistant',
+    first: t('assistants.end'),
+    keep: t('assistants.keep'),
+    confirm: t('assistants.confirm'),
+    sends: '**/api/v1/assistants/*',
+    open: async (page: Page) => {
+      await connectDirectly(page);
+      await page.goto('/settings/assistants');
+    },
+    done: (page: Page) => expect(page.getByText(t('assistants.none'))).toBeVisible(),
+  },
 ];
 
 async function openHeldWorkout(page: Page) {
@@ -141,7 +168,8 @@ async function countSent(page: Page, path: string) {
     // The settings are read at the address where they are changed.
     if (route.request().method() === 'GET') return route.continue();
     sent += 1;
-    return isAllowed ? route.continue() : route.abort();
+    // Not a lost answer: after that, what an assistant asked for is not offered again.
+    return isAllowed ? route.continue() : route.fulfill({ status: 429, json: REFUSED });
   });
   return { sent: () => sent, allow: () => void (isAllowed = true) };
 }

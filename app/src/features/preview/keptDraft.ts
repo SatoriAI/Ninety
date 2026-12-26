@@ -1,5 +1,6 @@
 import { useState } from 'react';
 
+import { isSessionOfTheTab } from '@/api/session';
 import { tabStorage } from '@/lib/tabStorage';
 
 import { EMPTY_DRAFT, METHODS, type Draft, type Offer, type TypedLift } from './draft';
@@ -18,8 +19,9 @@ export function useKeptDraft(offer: Offer): [Draft, (next: Draft) => void] {
   return [draft, keep];
 }
 
+/** Not from a page that slept: by now the numbers can be those of the next person. */
 export function forgetDraft(): void {
-  tabStorage.remove(KEY);
+  if (isSessionOfTheTab()) tabStorage.remove(KEY);
 }
 
 /** What the tab kept, as far as this program has a field for it. Anything else is left out. */
