@@ -24,3 +24,19 @@ Descriptions are fixed strings that say what the tool returns and, for `propose_
 **Constraints.** About 500 lines of source per part; say so when it must be more. One new runtime dependency, the SDK, pinned; say what it pulls in. No training logic and no weight arithmetic in a tool (rule 5). Full `make check` including `make secrets` before every push, never on a red gate; no force-push. Never call a real assistant's host. Technical content only.
 
 **Done when**, for each part, `make check` passes and CI is green on its pull request.
+
+## Addendum for part B, after the review of part A (PR #59)
+
+Binding. "Tools" in item 3 below are the reviewer's notes, taken over.
+
+1. **Follow-ups of part A, in the same pull request:** the tool's name is bound once, so that a copied line cannot check another tool's scope; tests for the six gaps the review lists, first of all that a tool's transaction is committed; the two sentences in `docs/API.md` and `docs/ARCHITECTURE.md` that are not true (a tool error begins with `Error executing tool <name>: ` and then the code; the SDK logs an unknown tool's name at info: say it, or better, keep it out of the log); `test_what_hevy_can_be_sent.py` also notices `from mcp import Client` and `from jwt import PyJWKClient`. The contract's `SessionToken` still says "once that is served": correct it in `server/openapi.yaml` and `deps.py` with the regenerated client; this is the one contract text you may change.
+2. **Not in this part:** a tool that accepts, undoes, rejects or waits for Hevy.
+3. **`propose_training_max`:**
+   - needs `ninety:propose`; tests for the 403 at the door and for the tool's own check, each with a read-only token. The 403's `scope` names both scopes (`ninety:read ninety:propose`), so that a client which asks again for exactly that does not lose reading;
+   - `Access` is a snapshot: in the transaction that stores the proposal, under the account's lock, check that the assistant's session still exists. A proposal must not be stored after a sign-out everywhere, an ended grant or a deleted account that finished first. Test each with real concurrent transactions;
+   - the proposal is committed, reads back through REST, has the assistant as its origin, holds no track, and waits for the user. An assistant can accept nothing; the stand-in for Hevy receives no request;
+   - arguments have the contract's types and bounds, a weight is never a float. Every refusal the contract names for the operation has a test that it arrives as a tool error with its code. An error the REST API answers in a global handler must not become the neutral error;
+   - say what a second identical call does, and annotate accordingly: not read-only, not destructive, idempotent only if it is.
+4. **`preview_next_session` and `explain_weight`** select fields the API already returns. Which session is next, and which explanation belongs to a weight, is read from the API's answer and never worked out. If a selection needs a rule the API does not state, stop and report.
+5. The pinned list, the two-account test and the marker test cover every tool.
+6. Every tool uses the `transactions` lane, since none waits for Hevy; a test fails when a tool is added that the lane rule does not cover, or say why it cannot.

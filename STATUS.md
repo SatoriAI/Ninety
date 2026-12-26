@@ -1,6 +1,6 @@
 # STATUS
 
-Ostatnia aktualizacja: 24.12.2026 (sesja 1 trwa). Scalone PR-y: #1-#5, #7-#20 (21, w tym #21 i #22). Otwarte: brak. Scalone 56 PR-ów (#1-#5, #7-#57). Otwarte: #58. Następna migracja: 0005. Na `Ninety-API` ustawione też `PUBLIC_URL` i `BEHIND_PROXY=true`.
+Ostatnia aktualizacja: 24.12.2026 (sesja 1 trwa). Scalone PR-y: #1-#5, #7-#20 (21, w tym #21 i #22). Otwarte: brak. Scalone 57 PR-ów (#1-#5, #7-#57, #59). Otwarte: #58. Następna migracja: 0005. Na `Ninety-API` ustawione też `PUBLIC_URL` i `BEHIND_PROXY=true`.
 
 ## Stan względem bramki
 
@@ -390,3 +390,8 @@ Zlecenia: 127, Fable 47 (licznik zamknięty).
 - **PR #59** (049 A, 7d218e7): CI zielone, 288 linii źródeł, `mcp` 2.4.1; krytyczne `Review 1/3` zlecone nowemu recenzentowi na Opusie. Zestaw zgodności: porażek nie przeczytano wszystkich - recenzent ma je sklasyfikować. Następna zmiana kontraktu: `SessionToken` mówi jeszcze „once that is served”. Baza `ninety_conformance` w lokalnym Postgresie: resztka po testach, zostawiona.
 - **Dawid (25.12 noc):** dać mu znać, gdy cała moja część będzie skończona; do tego czasu nie przerywać bez potrzeby. Lista: #58, 049 A i B, 050, „Look for new workouts”.
 - **PR #58, `Review 2/3: CHANGES REQUESTED`** (4d88b97): trzy blokujące, przyjęte: linki stoją tam, gdzie potem pojawia się akcja, i formularz bez programu; podgląd bez odpowiedzi na ekranie; cztery nieprawdziwe zdania. Runda 3 jest ostatnia. Autor ma dodać jeden test dla całej klasy przesuwania. Do następnego małego zadania (razem z „Look for new workouts”): na stronie głównej późne odczyty przesuwają „Sign out” w miejsce „Sign out everywhere”.
+
+### 26.12 noc: PR #59 scalony (049 A, `/mcp`)
+
+`Review 1/3: APPROVED` (nowy critical-reviewer na Opusie, aabb34b), CI zielone na 7d218e7; przeczytałem `routes/mcp.py`, `mcp/tools.py`, `app.py`. 1500 przeplecionych wywołań sześciu kont bez pomyłki; zestaw zgodności bez wad (jedna świadoma odmowa: `Origin`); 69 mutacji, 60 wykrytych, sześć luk do części B. Część B zlecona temu samemu implementerowi (a9a5236), aneks w `briefs/049-mcp-endpoint.md`.
+**Pierwsze wdrożenie, `/mcp`:** `POST /mcp` bez tokenu = 401; 421 znaczy, że proxy zmienia `Host`, i wtedy potrzebna jest zmiana w kodzie (`validate_host=False`); `PUBLIC_URL` bez portu; `resource` i `issuer` porównać znak po znaku; `/mcp/` = JSON 404; po podłączeniu sprawdzić, czy klient nie wysyła `Origin` (403), o jakie zakresy prosi, i że po zakończeniu dostępu dostaje 401; przejrzeć log.
