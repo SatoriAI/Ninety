@@ -1,5 +1,3 @@
-import { useQueryClient, type QueryClient } from '@tanstack/react-query';
-
 import { api } from '@/api/client';
 import { ApiError, isNotFound } from '@/api/errors';
 import { isRefusal, LostAnswerError } from '@/api/lostAnswer';
@@ -26,7 +24,6 @@ export function isGone(error: unknown): boolean {
  * decided is what is shown, with its own handle, and never what the tab keeps by then.
  */
 export function useDecision(request: string | null) {
-  const client = useQueryClient();
   const { send, last, isPending, error } = useLastingMutation({
     mutationKey: keys.decidingRequest,
     mutationFn: decide,
@@ -36,9 +33,7 @@ export function useDecision(request: string | null) {
   const isLost = error instanceof LostAnswerError;
   const outcome: Outcome | null = isLost ? 'lost' : (last?.data ?? null);
   return {
-    decide: (approve: boolean, shown: ShownRequest) => {
-      if (!isDecided(client, shown.request)) send({ shown, approve });
-    },
+    decide: (approve: boolean, shown: ShownRequest) => send({ shown, approve }),
     isPending,
     outcome: isAbout ? outcome : null,
     host: about?.asked.redirect_host ?? '',
@@ -47,16 +42,6 @@ export function useDecision(request: string | null) {
 }
 
 export type Decision = ReturnType<typeof useDecision>;
-
-/** Asked of the cache, because a second press can come before the buttons are gone. */
-function isDecided(client: QueryClient, request: string): boolean {
-  const sent = client.getMutationCache().findAll({ mutationKey: keys.decidingRequest });
-  return sent.some(({ state }) => {
-    const { shown } = state.variables as Decided;
-    const isOpen = state.status === 'error' && !(state.error instanceof LostAnswerError);
-    return shown.request === request && !isOpen;
-  });
-}
 
 async function decide({ shown: { request, asked }, approve }: Decided): Promise<Outcome> {
   // Before it is sent, so that a reload does not offer what may have been decided.

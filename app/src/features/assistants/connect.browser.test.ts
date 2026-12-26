@@ -274,7 +274,7 @@ test('marks piled on a letter do not cover the lines above and below', async ({ 
     return Promise.all(lines.map((line) => line.screenshot()));
   };
   const plain = await draw();
-  client_name = `Z${'\u0310\u0323'.repeat(14)}`;
+  client_name = `Z${'\u0301'.repeat(29)}`;
   await page.reload();
   const marked = await draw();
   expect(marked.map((picture, line) => picture.equals(plain[line] ?? picture.subarray(1)))).toEqual(
