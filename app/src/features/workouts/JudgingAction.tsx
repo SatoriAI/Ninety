@@ -19,7 +19,9 @@ type JudgingActionProps = {
   /** Whether the proposal waits for the person whatever the settings say. */
   waits?: boolean;
   busy: boolean;
-  /** How the request goes, in one line. */
+  /** What is said while it is judged, in one line. */
+  pending: string | null;
+  /** What came of it, in one line. */
   says: string | null;
   /** What has to hold right before it is sent. */
   onAct: (check: () => Promise<boolean>) => void;
@@ -30,7 +32,8 @@ type JudgingActionProps = {
  * is said first and takes two steps. Drawn once the settings were read: from then on they change
  * one line of text and one step into two, and nothing here changes its place or its height.
  */
-export function JudgingAction({ name, waits = false, busy, says, onAct }: JudgingActionProps) {
+export function JudgingAction(props: JudgingActionProps) {
+  const { name, waits = false, busy, pending, says, onAct } = props;
   const client = useQueryClient();
   const group = useRef<ComponentRef<typeof View>>(null);
   const [armed, setArmed] = useState<'act' | null>(null);
@@ -75,7 +78,8 @@ export function JudgingAction({ name, waits = false, busy, says, onAct }: Judgin
             onArm={setArmed}
             busy={busy}
           />
-          <StatusLine>{says ?? undefined}</StatusLine>
+          {/* Writing into Hevy as well is what takes long. */}
+          <StatusLine>{(pending && t('judging.long')) ?? says ?? undefined}</StatusLine>
         </>
       ) : (
         <OneStepButton
@@ -86,7 +90,7 @@ export function JudgingAction({ name, waits = false, busy, says, onAct }: Judgin
             onAct(waits ? () => Promise.resolve(true) : () => isStillAsked(client));
           }}
           ignored={t('judging.ignored')}
-          says={says}
+          says={pending ?? says}
         >
           {t(`${name}.act`)}
         </OneStepButton>

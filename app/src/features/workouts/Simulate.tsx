@@ -9,7 +9,7 @@ import { slugName } from '@/i18n/slugName';
 import { t } from '@/i18n/t';
 
 import { JudgingAction } from './JudgingAction';
-import { JudgingFailure } from './JudgingFailure';
+import { failureLine, JudgingFailure } from './JudgingFailure';
 import { simulating } from './workoutActions';
 
 type Schemas = components['schemas'];
@@ -42,7 +42,8 @@ export function Simulate({ tracks }: { tracks: Schemas['Program']['tracks'] }) {
       <JudgingAction
         name="simulate"
         busy={isPending}
-        says={isPending ? t('simulate.pending') : error ? t('judging.failed') : null}
+        pending={isPending ? t('simulate.pending') : null}
+        says={error && failureLine(error)}
         onAct={(check) =>
           write(check, (id) => router.push({ pathname: '/workouts/[id]', params: { id } }))
         }

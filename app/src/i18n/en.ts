@@ -81,6 +81,10 @@ export const en = {
   'count.noSets': 'No set of the workout is stored or quoted for it.',
   'count.outcome': 'How it went',
   'count.pending': 'Preparing the proposal.',
+  'count.read': 'Your program was read now.',
+  'count.readAgain': 'Read my program again',
+  'count.show': 'Show the form',
+  'count.unread': 'Your program could not be read, so Ninety cannot say which lifts there are.',
   'count.waitingLink': 'Decide on the proposal that waits',
   'count.waits': 'You get a proposal to decide on. Automatic mode never accepts it.',
   'countOutcome.complete': 'All planned reps done',
@@ -110,9 +114,14 @@ export const en = {
   'delete.writing':
     'A change that Ninety is writing into Hevy right now may be left unfinished, with some routines written and others not. What is already in Hevy stays there.',
   'dryRun.act': 'Only show what would happen',
+  'dryRun.changed':
+    'You looked, but what the answer rested on has changed since, so it is not shown. You can look again.',
+  'dryRun.changedForGood':
+    'You looked, but what the answer rested on has changed since, so it is not shown.',
   'dryRun.does':
     'Ninety reads the workout and says what judging it would do. Nothing is stored, proposed or written.',
-  'dryRun.heading': 'Look first',
+  'dryRun.failed': 'Ninety could not look. {reason}',
+  'dryRun.heading': 'Only look',
   'dryRun.holds':
     'Looked at on {when}: judged then, it would have moved no lift, because {reason}. Nothing was stored.',
   'dryRun.moves':
@@ -190,15 +199,18 @@ export const en = {
   'home.workoutsLink': 'All workouts',
   'judging.failed': 'That did not work. See below.',
   'judging.ignored': 'That was too quick. Press again.',
+  'judging.long': 'Judging. This can take a minute.',
   'judging.means':
     'If this moves the lift while automatic mode is on, Ninety can accept it at once and write the next session into Hevy, before you see it. While it is off, you get a proposal to decide on, and nothing is written before you accept it.',
   'judging.modeChanged': 'Automatic mode was turned on in the meantime, so nothing was sent.',
+  'judging.notSent': 'Nothing was sent. See below.',
   'judging.off': 'Automatic mode is off.',
   'judging.on': 'Automatic mode is on.',
   'judging.turnedDown':
     'Its proposal was rejected or its change was undone before. A new proposal waits for your decision, in automatic mode too.',
   'judging.turnedOn': 'Automatic mode is on now.',
   'judging.unknown': 'Automatic mode: not known now.',
+  'judging.unsure': 'Not known whether it arrived.',
   'list.tryAgain': 'Try again',
   'mcp_writes.confirm': 'Let assistants write without asking me',
   'mcp_writes.does':
@@ -344,7 +356,6 @@ export const en = {
   'recalculate.keep': 'Leave it as it is',
   'recalculate.pending': 'Judging the workout again.',
   'recalculate.same': 'Answered. Nothing has changed.',
-  'recalculate.stale': 'A workout that started before the last change of its lift stays held.',
   'recalculate.step': 'Second step: recalculate this workout',
   'record.tryAgain': 'Try again',
   'result.amrap': 'AMRAP set {position}: {weight}, {reps} reps, {planned} planned',
@@ -437,9 +448,10 @@ export const en = {
   'verdict.moved': '{lift}: week {outcome}',
   'verdict.skipped': '{lift}: this week is skipped, without a workout',
   weight: '{amount} {unit}',
+  'workout.actionsDiffer': 'What you can do with this workout has changed.',
   'workout.actionsLoading': 'Loading what you can do with it',
-  'workout.change': 'The change: {change}',
-  'workout.differs': 'This workout has changed, and so may what you can do with it.',
+  'workout.changeLink': 'Open its change',
+  'workout.differs': 'This workout has changed.',
   'workout.heading': 'Workout',
   'workout.held': 'It moved no lift: {reason}.',
   'workout.homeLink': 'Go to the home page',
@@ -453,6 +465,7 @@ export const en = {
   'workout.notFound': 'Workout not found',
   'workout.notFoundHint':
     'There is no such workout in your account. Ninety may have cleared its record.',
+  'workout.pausedNow': 'Ninety is paused now, so this workout cannot be judged again.',
   'workout.proposalLink': 'Open its proposal',
   'workout.showActions': 'Show what I can do now',
   'workoutSource.demo': 'Simulated',

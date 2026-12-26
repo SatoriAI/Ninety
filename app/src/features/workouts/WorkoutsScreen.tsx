@@ -1,5 +1,4 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
 
 import { programQuery, settingsQuery, workoutsQuery } from '@/api/queries';
 import type { components } from '@/api/schema';
@@ -25,6 +24,8 @@ export function WorkoutsScreen() {
   return (
     <Screen>
       <Heading>{t('workouts.heading')}</Heading>
+      {/* Above the form, or the form would come to stand where it was. */}
+      <TextLink href="/">{t('workouts.homeLink')}</TextLink>
       <Body>{say('workouts.kept')}</Body>
       {isReady ? (
         <>
@@ -41,15 +42,14 @@ export function WorkoutsScreen() {
       ) : (
         <Body>{t('workouts.loading')}</Body>
       )}
-      <TextLink href="/">{t('workouts.homeLink')}</TextLink>
     </Screen>
   );
 }
 
-/** For a program that is a demo. One that becomes a demo later puts no form above the list. */
+/** For a program that is a demo. One that becomes a demo later, or again, puts no form there. */
 function Demo({ program }: { program: Schemas['Program'] | null | undefined }) {
-  const [wasDemo] = useState(program?.demo ?? false);
-  if (!wasDemo || !program?.demo) return null;
+  const isGone = useOnce(!program?.demo);
+  if (isGone || !program) return null;
   return (
     <>
       <SectionHeading>{t('simulate.heading')}</SectionHeading>

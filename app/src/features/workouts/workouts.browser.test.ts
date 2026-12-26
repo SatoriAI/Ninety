@@ -100,14 +100,14 @@ test('each kind of simulated workout is in the list, on its screen, and leads on
   ]);
 
   await rows.nth(2).tap();
-  await page.getByRole('link', { name: /^After a workout, Squat: Waiting/ }).tap();
+  await page.getByRole('link', { name: t('workout.proposalLink') }).tap();
   await expect(button(page, 'accept.accept')).toBeEnabled();
   const id = page.url().split('/').at(-1) ?? '';
   await acceptDirectly(page, id);
   await page.goto('/workouts');
   await rows.nth(2).tap();
   await expect(page.getByRole('note')).toHaveText(t('workoutStatus.counted'));
-  await page.getByRole('link', { name: /^The change: After a workout, Squat, / }).tap();
+  await page.getByRole('link', { name: t('workout.changeLink') }).tap();
   await expect(page.getByText(/^Accepted by you, /)).toBeVisible();
   await page.goto('/');
   await expect(page.getByText(/^Simulated, Bench press, .*: It moved no lift: /)).toBeVisible();
@@ -129,7 +129,7 @@ test('with automatic mode on, a simulated workout takes two steps and is written
   await expect(page.getByRole('note')).toHaveText(t('workoutStatus.counted'));
   expect(sent).toEqual([{ track: 'squat', result: 'as_planned' }]);
   expect(await readHevy(page)).not.toEqual(held);
-  await page.getByRole('link', { name: /^The change: / }).tap();
+  await page.getByRole('link', { name: t('workout.changeLink') }).tap();
   await expect(page.getByText(/^Accepted by Ninety, in automatic mode, /)).toBeVisible();
 });
 
@@ -155,6 +155,7 @@ test('a simulated workout without an answer is looked for in the list and not se
   });
   await act(page, 'simulate.act');
   await expect(alert(page)).toHaveText(t('simulate.lost'));
+  await expect(page.getByText(t('judging.unsure'))).toBeVisible();
   await expect(page.getByRole('link', { name: /^Simulated, / })).toHaveCount(1);
   expect(sent).toHaveLength(1);
 
@@ -254,7 +255,7 @@ test('recalculating takes one step while automatic mode is off, and its proposal
   await act(page, 'recalculate.act');
   await expect(page.locator(':focus')).toHaveText(t('workoutStatus.proposed'));
   await expect(page.getByText(/^Judged again, /)).toBeVisible();
-  await expect(page.getByRole('link', { name: /^After a workout, Squat: Waiting/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: t('workout.proposalLink') })).toBeVisible();
   await expect(button(page, 'recalculate.act')).toHaveCount(0);
   expect(await readHevy(page)).toEqual(inHevy);
 });
@@ -275,7 +276,7 @@ test('recalculating takes two steps while automatic mode is on, and is written a
   await button(page, 'recalculate.confirm').tap();
   await expect(page.locator(':focus')).toHaveText(t('workoutStatus.counted'));
   expect(sent).toEqual([{ workout_id: id }]);
-  await page.getByRole('link', { name: /^The change: / }).tap();
+  await page.getByRole('link', { name: t('workout.changeLink') }).tap();
   await expect(page.getByText(/^Accepted by Ninety, in automatic mode, /)).toBeVisible();
   expect(await readHevy(page)).not.toEqual(inHevy);
 });
@@ -312,6 +313,7 @@ test('automatic mode that was turned on elsewhere is found out before anything i
   const sent = await count(page, RECALCULATE, (route) => route.continue());
   await act(page, 'recalculate.act');
   await expect(alert(page)).toHaveText(t('judging.modeChanged'));
+  await expect(page.getByText(t('judging.notSent'))).toBeVisible();
   await expect(page.getByText(t('judging.turnedOn'), { exact: true })).toBeVisible();
   await expect(page.getByRole('group', { name: t('recalculate.heading') })).toBeFocused();
   expect(sent).toEqual([]);
@@ -382,51 +384,99 @@ test('a look at a workout that would be held says why', async ({ page }) => {
   await act(page, 'dryRun.act');
   const looked = page.getByText(/^Looked at on .*moved no lift, because the weights were not/);
   await expect(looked).toBeVisible();
-  // It says nothing any more once the workout was judged, also with the same result.
   await act(page, 'recalculate.act');
   await expect(page.getByText(/^Judged again, /)).toBeVisible();
   await expect(page.getByText(t('recalculate.same'))).toBeVisible();
   await expect(page.getByRole('group', { name: t('recalculate.heading') })).toBeFocused();
-  await expect(looked).toHaveCount(0);
+  // Nothing it rested on is different, and it says when it was.
+  await expect(looked).toBeVisible();
 });
 
-const nothing = () => Promise.resolve();
-for (const [what, change] of [
-  ['the lift was skipped', (page: Page) => proposeSkip(page, 'squat')],
-  ['nothing has changed', nothing],
-] as const) {
-  test(`a look goes with the next read, also when ${what}`, async ({ page }) => {
-    await begin(page, `looks-and-returns-${what.replaceAll(' ', '-')}`);
-    const { id } = await train(page, { lift: 'Squat', logged: 'too_light' });
-    await open(page, `/workouts/${id}`);
-    await act(page, 'dryRun.act');
-    const looked = page.getByText(/^Looked at on /);
-    await expect(looked).toBeVisible();
-    await change(page);
-    await comeBack(page);
-    await expect(looked).toHaveCount(0);
-    await page.waitForTimeout(300);
-    await expect(looked).toHaveCount(0);
-    // A proposal holds the lift now, so the workout cannot be counted any more.
-    if (change !== nothing) await button(page, 'workout.showActions').tap();
-    await act(page, 'dryRun.act');
-    await expect(looked).toBeVisible();
-    await page.getByRole('link', { name: t('workout.listLink') }).tap();
-    // While it is being read again, nobody knows whether the look still holds.
-    const releases = [
-      await holdBack(page, '/api/v1/settings'),
-      await holdBack(page, '/api/v1/program'),
-      await holdBack(page, `/api/v1/workouts/${id}`),
-    ];
-    await page.getByRole('link', { name: /^From Hevy, Squat, / }).tap();
-    await expect(button(page, 'dryRun.act')).toBeEnabled();
-    await page.waitForTimeout(300);
-    expect(await looked.count()).toBe(0);
-    for (const release of releases) release();
-    await page.waitForTimeout(300);
-    expect(await looked.count()).toBe(0);
-  });
-}
+test('a look that is asked for is answered, whatever is being read', async ({ page }) => {
+  await begin(page, 'looks-while-reading');
+  const { id } = await train(page, { lift: 'Squat', logged: 'too_light' });
+  const looked = page.getByText(/^Looked at on /);
+
+  // The settings cannot be read, and then they can.
+  await page.route('/api/v1/settings', refuse);
+  await open(page, `/workouts/${id}`);
+  await act(page, 'dryRun.act');
+  await expect(looked).toBeVisible();
+  await page.unroute('/api/v1/settings');
+  await comeBack(page);
+  await expect(page.getByText(t('judging.off'))).toBeVisible();
+  await expect(looked).toBeVisible();
+
+  // Everything is being read again while it is asked, and nothing differs.
+  await page.getByRole('link', { name: t('workout.listLink') }).tap();
+  const reads = ['/api/v1/settings', '/api/v1/program', `/api/v1/workouts/${id}`];
+  const releases = await Promise.all(reads.map((path) => holdBack(page, path)));
+  await page.getByRole('link', { name: /^From Hevy, Squat, / }).tap();
+  const answered = page.waitForResponse('/api/v1/dry-runs');
+  await act(page, 'dryRun.act');
+  await answered;
+  for (const release of releases) release();
+  await page.waitForTimeout(300);
+  await expect(looked).toBeVisible();
+  await expect(page.getByText(t('dryRun.changed'))).toHaveCount(0);
+});
+
+test('a look whose ground has changed says so instead, and can be asked again', async ({
+  page,
+}) => {
+  await begin(page, 'looks-and-it-changes');
+  const { id } = await train(page, { lift: 'Squat' });
+  await setDirectly(page, { paused: true });
+  const other = await train(page, { lift: 'Bench', logged: 'too_light' });
+  await setDirectly(page, { paused: false });
+  expect(other.held).toBe('paused');
+  await open(page, `/workouts/${other.id}`);
+  await act(page, 'dryRun.act');
+  const looked = page.getByText(/^Looked at on /);
+  await expect(looked).toBeVisible();
+  // Another lift moves, and the program is not what it was.
+  await acceptDirectly(
+    page,
+    (await read<Schemas['Workout']>(page, `/workouts/${id}`)).proposal_id ?? '',
+  );
+  await comeBack(page);
+  await expect(page.getByText(t('dryRun.changed'))).toBeVisible();
+  await expect(looked).toHaveCount(0);
+  await act(page, 'dryRun.act');
+  await expect(looked).toBeVisible();
+  // Ninety is paused, so there is no button to look again with.
+  await setDirectly(page, { paused: true });
+  await comeBack(page);
+  await expect(page.getByText(t('dryRun.changedForGood'))).toBeVisible();
+  await expect(button(page, 'dryRun.act')).toHaveCount(0);
+});
+
+test('a look is answered also when nothing is left to do with the workout', async ({ page }) => {
+  await begin(page, 'looks-too-late');
+  await setDirectly(page, { paused: true });
+  const { id } = await train(page, { lift: 'Squat' });
+  await setDirectly(page, { paused: false });
+  await open(page, `/workouts/${id}`);
+  const release = await holdBack(page, '/api/v1/dry-runs');
+  await act(page, 'dryRun.act');
+  await askAsAccount(page, 'POST', '/recalculations', { workout_id: id });
+  await comeBack(page);
+  await expect(page.getByText(t('workoutStatus.proposed'))).toBeVisible();
+  release();
+  await expect(page.getByText(t('dryRun.changedForGood'))).toBeVisible();
+});
+
+test('a look that could not be made says so', async ({ page }) => {
+  await begin(page, 'cannot-look');
+  const { id } = await train(page, { lift: 'Squat', logged: 'too_light' });
+  await open(page, `/workouts/${id}`);
+  await moveHevy(page, { reads: 'silent' });
+  await act(page, 'dryRun.act');
+  await expect(alert(page)).toHaveText(/^Ninety could not look\. Hevy cannot be reached\./);
+  await page.route('/api/v1/dry-runs', (route) => route.abort());
+  await act(page, 'dryRun.act');
+  await expect(alert(page)).toHaveText(t('dryRun.failed', { reason: t('error.unreachable') }));
+});
 
 test('recalculating without an answer reads the workout again and sends nothing twice', async ({
   page,
@@ -455,6 +505,8 @@ test('when the workout cannot be read either, nobody says how it stands', async 
   });
   await act(page, 'recalculate.act');
   await expect(alert(page).filter({ hasText: t('write.lostUnread') })).toBeVisible();
+  await expect(page.getByText(t('judging.unsure'))).toBeVisible();
+  await expect(page.getByText(t('judging.failed'))).toHaveCount(0);
 });
 
 test('Hevy that is silent, lets nobody in or refuses says so, each in its own way', async ({
@@ -483,8 +535,10 @@ test('Hevy that is silent, lets nobody in or refuses says so, each in its own wa
   await expect(page.locator(':focus')).toHaveText(t('workoutStatus.failed'));
   await expect(alert(page)).toHaveCount(0);
   await expect(page.getByText(/^Judged again/)).toHaveCount(0);
+  await expect(page.getByText(t('workout.differs'), { exact: true })).toBeVisible();
   // And again, now that it was failed before.
   await button(page, 'workout.showActions').tap();
+  await expect(page.getByText(t('recalculate.same'))).toHaveCount(0);
   await act(page, 'recalculate.act');
   await expect(page.getByText(t('recalculate.same'))).toBeVisible();
   await expect(page.getByText(/^Judged again/)).toHaveCount(0);
@@ -580,51 +634,6 @@ for (const width of [390, 1280]) {
     await begin(page, `${user}-${width}`);
   };
 
-  test(`${width} px: no control that sends is there before every read has ended`, async ({
-    page,
-  }) => {
-    await begun(page, 'reads-late');
-    const { id, proposal_id } = await train(page, { lift: 'Squat' });
-    const { change_id } = await acceptDirectly(page, proposal_id ?? '');
-    await undoDirectly(page, change_id ?? '');
-    const freely = await train(page, { lift: 'Bench', freely: true });
-    for (const [where, late] of [
-      [`/workouts/${id}`, `/api/v1/proposals/${proposal_id}`],
-      [`/workouts/${id}`, `/api/v1/changes/${change_id}`],
-      [`/workouts/${id}`, '/api/v1/settings'],
-      [`/workouts/${freely.id}`, '/api/v1/program'],
-      [`/workouts/${freely.id}`, '/api/v1/settings'],
-    ] as const) {
-      await test.step(`${where} with a late ${late}`, async () => {
-        const release = await holdBack(page, late);
-        await page.goto(where);
-        await expect(page.getByText(t('workout.actionsLoading'))).toBeVisible();
-        await page.waitForTimeout(300);
-        await expect(senders(page)).toHaveCount(0);
-        release();
-        await expect(button(page, 'recalculate.act')).toBeEnabled();
-        const stood = await places(page);
-        await page.waitForTimeout(300);
-        expect(await places(page)).toEqual(stood);
-        await page.unroute(late);
-      });
-    }
-    for (const late of ['/api/v1/program', '/api/v1/settings', '/api/v1/workouts']) {
-      await test.step(`the list with a late ${late}`, async () => {
-        const release = await holdBack(page, late);
-        await page.goto('/workouts');
-        await expect(page.getByText(t('workouts.loading'))).toBeVisible();
-        await page.waitForTimeout(300);
-        await expect(senders(page)).toHaveCount(0);
-        await expect(page.getByRole('link', { name: /^From Hevy, / })).toHaveCount(0);
-        release();
-        await expect(button(page, 'simulate.act')).toBeEnabled();
-        await expect(page.getByRole('link', { name: /^From Hevy, / })).toHaveCount(2);
-        await page.unroute(late);
-      });
-    }
-  });
-
   test(`${width} px: settings read again after a failure keep the second step and the focus`, async ({
     page,
   }) => {
@@ -702,11 +711,21 @@ for (const width of [390, 1280]) {
     await expect(page.getByText(/^Looked at on /)).toBeVisible();
     await setDirectly(page, { paused: true });
     await comeBack(page);
-    await expect(page.getByText(t('workout.differs'))).toBeVisible();
+    await expect(page.getByText(t('workout.pausedNow'))).toBeVisible();
+    await expect(page.getByText(t('workout.differs'), { exact: true })).toHaveCount(0);
     await expect(senders(page)).toHaveCount(0);
     await button(page, 'workout.showActions').tap();
     await expect(button(page, 'count.act')).toBeEnabled();
     await expect(button(page, 'recalculate.act')).toHaveCount(0);
+    await expect(page.getByText(t('workouts.paused'))).toBeVisible();
+    // A proposal for the lift changes what can be done, and neither the workout nor the settings.
+    await setDirectly(page, { paused: false });
+    await page.reload();
+    await expect(button(page, 'count.act')).toBeEnabled();
+    await proposeSkip(page, 'squat');
+    await comeBack(page);
+    await expect(page.getByText(t('workout.actionsDiffer'))).toBeVisible();
+    await expect(page.getByText(t('workout.differs'), { exact: true })).toHaveCount(0);
   });
 }
 
@@ -786,22 +805,49 @@ test('a paused account reads why nothing is judged, and can still count by hand'
   await expect(button(page, 'count.act')).toBeEnabled();
 });
 
-test('a workout says by when it is judged, and an undone one has a time of its own', async ({
+test('with automatic mode on, the wait says that it can be long, in the line that is kept', async ({
   page,
 }) => {
-  await begin(page, 'reads-the-rule');
-  const { id, proposal_id } = await train(page, { lift: 'Squat' });
-  await reject(page, proposal_id);
+  await begin(page, 'waits-for-hevy');
+  const { id } = await train(page, { lift: 'Squat', logged: 'one_set' });
+  await setDirectly(page, { automatic: true });
   await open(page, `/workouts/${id}`);
-  await expect(page.getByText(t('recalculate.does'))).toBeVisible();
-  await expect(page.getByText(t('recalculate.stale'))).toBeVisible();
-  const real = await read<Schemas['Workout']>(page, `/workouts/${id}`);
-  await page.route(`/api/v1/workouts/${id}`, (route) =>
-    route.fulfill({ json: { ...real, status: 'undone' } }),
-  );
-  await page.reload();
+  const release = await holdBack(page, RECALCULATE);
+  await act(page, 'recalculate.act');
+  await button(page, 'recalculate.confirm').tap();
+  const line = page.getByText(t('judging.long'));
+  await expect(line).toBeVisible();
+  const stood = await places(page);
+  release();
+  await expect(line).toHaveCount(0);
+  await expect(button(page, 'recalculate.confirm')).toBeEnabled();
+  expect(await places(page)).toEqual(stood);
+});
+
+test('a program that cannot be read is said where the form would be, and can be read again', async ({
+  page,
+}) => {
+  await begin(page, 'has-no-lifts-to-choose');
+  const { id } = await train(page, { lift: 'Squat', freely: true });
+  await page.route('/api/v1/program', refuse);
+  await open(page, `/workouts/${id}`);
+  await expect(page.getByText(t('count.unread'))).toBeVisible();
   await expect(button(page, 'recalculate.act')).toBeEnabled();
-  await expect(page.getByText(t('recalculate.stale'))).toHaveCount(0);
+  for (const key of ['count.act', 'dryRun.act'] as const)
+    await expect(button(page, key)).toHaveCount(0);
+
+  // A failure has a button below, so the form does not come over it by itself.
+  await moveHevy(page, { reads: 'signed_out' });
+  await act(page, 'recalculate.act');
+  await expect(button(page, 'signIn.continue')).toBeVisible();
+  await page.unroute('/api/v1/program');
+  await button(page, 'count.readAgain').tap();
+  await expect(page.getByText(t('count.read'))).toBeVisible();
+  await expect(button(page, 'count.act')).toHaveCount(0);
+  await button(page, 'count.show').tap();
+  await expect(option(page, 'Deadlift')).toBeVisible();
+  await expect(button(page, 'count.act')).toBeEnabled();
+  await expect(button(page, 'dryRun.act')).toBeEnabled();
 });
 
 test('settings that cannot be read again are not taken for the old ones', async ({ page }) => {

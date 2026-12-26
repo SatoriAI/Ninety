@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { api } from '@/api/client';
 import { errText } from '@/api/errors';
 import { keys } from '@/api/queries';
+import type { components } from '@/api/schema';
 import { unwrap } from '@/api/unwrap';
 import { useLastingMutation } from '@/api/useLastingMutation';
 import { OneStepButton } from '@/components/OneStepButton';
@@ -17,27 +18,27 @@ import { formatMoment } from '@/lib/formatDate';
 
 import type { AboutWorkout } from './aboutWorkout';
 
-type LookProps = AboutWorkout & {
-  /** When what a look rests on was last read; null while it is being read, or cannot be. */
-  readAt: number | null;
-};
+/** Everything a look rests on, as it was last read. What was never read is missing. */
+export type Rests = readonly (string | undefined)[];
 
-/**
- * What judging the workout would do. It stands last, because its answer is long. The answer goes
- * with the next read of anything it rests on: it is about that moment and no other.
- */
-export function Look({ workout: { id }, busy, readAt }: LookProps) {
-  const group = useRef<ComponentRef<typeof View>>(null);
-  const { send, last, isPending, error } = useLastingMutation({
+type WithRests = { rests: Rests };
+
+function useLook(id: string) {
+  return useLastingMutation({
     mutationKey: keys.dryRunning(id),
     apartFrom: keys.judging(id),
-    mutationFn: async () => {
+    mutationFn: async (rests: Rests) => {
       const at = Date.now();
       const body = { workout_id: id };
-      return { at, run: await unwrap(api.POST('/api/v1/dry-runs', { body })) };
+      return { at, rests, run: await unwrap(api.POST('/api/v1/dry-runs', { body })) };
     },
   });
-  const seen = last?.data && readAt !== null && last.data.at >= readAt ? last.data : null;
+}
+
+/** Asks what judging the workout would do. */
+export function Look({ workout: { id }, busy, rests }: AboutWorkout & WithRests) {
+  const group = useRef<ComponentRef<typeof View>>(null);
+  const { send, isPending } = useLook(id);
   return (
     <View
       ref={group}
@@ -51,16 +52,35 @@ export function Look({ workout: { id }, busy, readAt }: LookProps) {
         disabled={busy}
         onPress={() => {
           focusInPlace(group.current);
-          send(undefined);
+          send(rests);
         }}
         ignored={t('judging.ignored')}
         says={isPending ? t('dryRun.pending') : null}
       >
         {t('dryRun.act')}
       </OneStepButton>
-      {error && <ErrorNote>{errText(error, t)}</ErrorNote>}
+    </View>
+  );
+}
+
+type LookAnswerProps = WithRests & { workout: components['schemas']['Workout'] };
+
+/**
+ * What a look said, which is about the moment it names. When anything it rests on was read since and
+ * differs, it says that instead. Whoever asked is always answered, also when the button is gone.
+ */
+export function LookAnswer({ workout, rests }: LookAnswerProps) {
+  const { last, isPending, error } = useLook(workout.id);
+  const seen = isPending ? undefined : last?.data;
+  const isOld = seen?.rests.some((part, at) => part && rests[at] && part !== rests[at]) ?? false;
+  return (
+    <>
+      {error && <ErrorNote>{t('dryRun.failed', { reason: errText(error, t) })}</ErrorNote>}
       <View role="status">
-        {seen && (
+        {isOld && (
+          <Body>{t(workout.can_recalculate ? 'dryRun.changed' : 'dryRun.changedForGood')}</Body>
+        )}
+        {seen && !isOld && (
           <Callout>
             {t(seen.run.held === null ? 'dryRun.moves' : 'dryRun.holds', {
               when: formatMoment(new Date(seen.at).toISOString(), LOCALE),
@@ -69,12 +89,12 @@ export function Look({ workout: { id }, busy, readAt }: LookProps) {
           </Callout>
         )}
       </View>
-      {seen && <EffectView effect={seen.run.effect} judged />}
-    </View>
+      {seen && !isOld && <EffectView effect={seen.run.effect} judged />}
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  // The ring belongs to the controls in it.
+  // The ring belongs to the control in it.
   group: { gap: spacing.row, outlineStyle: 'solid', outlineWidth: 0 },
 });

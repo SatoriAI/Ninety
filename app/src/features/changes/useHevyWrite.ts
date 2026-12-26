@@ -112,7 +112,8 @@ export function useHevyWrite({ key, apartFrom, send, readAgain }: HevyWrite) {
       request.send(check, ({ made }) => made !== undefined && onMade?.(made)),
     isPending,
     error,
-    isAnswered: answer !== null,
+    /** When the API last answered, whatever it said. */
+    answeredAt: answer?.at ?? null,
     /** When something was last made, once the API has answered. */
     madeAt: answer?.made === undefined ? null : answer.at,
     /** When a change was last tried again, once the API has answered. */

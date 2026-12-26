@@ -1,9 +1,7 @@
-import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useRef, useState, type ComponentRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { programQuery } from '@/api/queries';
 import type { components } from '@/api/schema';
 import { OneStepButton } from '@/components/OneStepButton';
 import { spacing } from '@/components/tokens';
@@ -15,18 +13,20 @@ import { t } from '@/i18n/t';
 import { focusInPlace } from '@/lib/focusInPlace';
 
 import type { AboutWorkout } from './aboutWorkout';
-import { liftsToCount } from './describeWorkout';
+import type { liftsToCount } from './describeWorkout';
+import { failureLine } from './JudgingFailure';
 import { counting } from './workoutActions';
 
 type Schemas = components['schemas'];
 
 const OUTCOMES: Schemas['CountRequest']['outcome'][] = ['complete', 'complete_missed'];
 
+type CountByHandProps = AboutWorkout & { lifts: ReturnType<typeof liftsToCount> };
+
 /** Counts a workout that moved nothing, as a proposal that always waits for the person. */
-export function CountByHand({ workout, busy }: AboutWorkout) {
+export function CountByHand({ workout, lifts, busy }: CountByHandProps) {
   const router = useRouter();
   const group = useRef<ComponentRef<typeof View>>(null);
-  const lifts = liftsToCount(workout, useQuery(programQuery()).data);
   const only = lifts.length === 1 ? lifts[0]?.track : undefined;
   const [chosen, setChosen] = useState<string>();
   const [outcome, setOutcome] = useState<Schemas['CountRequest']['outcome']>('complete');
@@ -78,7 +78,7 @@ export function CountByHand({ workout, busy }: AboutWorkout) {
         disabled={busy}
         onPress={submit}
         ignored={t('judging.ignored')}
-        says={isPending ? t('count.pending') : error ? t('judging.failed') : null}
+        says={isPending ? t('count.pending') : error ? failureLine(error) : null}
       >
         {t('count.act')}
       </OneStepButton>

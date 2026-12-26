@@ -1,34 +1,29 @@
+import { useState } from 'react';
+
 import { Body } from '@/components/ui';
 import { useHevyWrite } from '@/features/changes/useHevyWrite';
 import { t } from '@/i18n/t';
 
 import type { AboutWorkout } from './aboutWorkout';
 import { JudgingAction } from './JudgingAction';
+import { failureLine } from './JudgingFailure';
 import { recalculating } from './workoutActions';
 
 /** Judging a workout again. */
-export function Recalculate({ workout, busy }: AboutWorkout) {
-  const { id, status } = workout;
-  const { write, isPending, isAnswered, error } = useHevyWrite(recalculating(id));
+export function Recalculate({ workout: { id, status }, busy }: AboutWorkout) {
+  const { write, isPending, answeredAt, error } = useHevyWrite(recalculating(id));
+  const [drawnAt] = useState(() => Date.now());
+  // An answer that changes the workout takes this away. So one that came since has changed nothing.
+  const isSame = answeredAt !== null && answeredAt >= drawnAt;
   return (
     <>
       <Body>{t('recalculate.does')}</Body>
-      {/* An undone one is judged by when its lift was opened before the change. */}
-      {status !== 'undone' && <Body>{t('recalculate.stale')}</Body>}
       <JudgingAction
         name="recalculate"
         waits={status === 'rejected' || status === 'undone'}
         busy={busy}
-        // While this stands the workout is what it was, so an answer has changed nothing.
-        says={
-          isPending
-            ? t('recalculate.pending')
-            : error
-              ? t('judging.failed')
-              : isAnswered
-                ? t('recalculate.same')
-                : null
-        }
+        pending={isPending ? t('recalculate.pending') : null}
+        says={error ? failureLine(error) : isSame ? t('recalculate.same') : null}
         onAct={(check) => write(check)}
       />
     </>

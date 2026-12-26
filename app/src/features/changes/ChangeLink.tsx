@@ -8,7 +8,7 @@ import { formatMoment } from '@/lib/formatDate';
 
 type ChangeLinkProps = {
   id: string;
-  label: 'change.undoes' | 'change.undoneBy' | 'workout.change';
+  label: 'change.undoes' | 'change.undoneBy';
 };
 
 /** A link to another change, which is named as soon as it is read. */
