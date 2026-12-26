@@ -1,6 +1,6 @@
 # STATUS
 
-Ostatnia aktualizacja: 24.12.2026 (sesja 1 trwa). Scalone PR-y: #1-#5, #7-#20 (21, w tym #21 i #22). Otwarte: brak. Scalone 58 PR-ów (#1-#5, #7-#57, #59, #60). Otwarte: #58, #61. Następna migracja: 0005. Na `Ninety-API` ustawione też `PUBLIC_URL` i `BEHIND_PROXY=true`.
+Ostatnia aktualizacja: 24.12.2026 (sesja 1 trwa). Scalone PR-y: #1-#5, #7-#20 (21, w tym #21 i #22). Otwarte: brak. Scalone 59 PR-ów (#1-#5, #7-#57, #59, #60, #62). Otwarte: #58, #61, #63. Następna migracja: 0005. Na `Ninety-API` ustawione też `PUBLIC_URL` i `BEHIND_PROXY=true`.
 
 ## Stan względem bramki
 
@@ -80,7 +80,7 @@ Uzupełniona 23.12 z odpowiedzi Dawida: testu technicznego nie było; Hevy Pro j
 | 048 | Serwer: `no-store` także na błędach (wszystkie routery z danymi konta), `approve` tylko boolean, testy czterech mutantów, test tabeli retencji aplikacji względem stałych serwera | C | Opus | **scalone** 25.12, PR #57, `Review 1/3: APPROVED` (reviewer; 438 żądań porównanych z `main`, 242 zyskały nagłówek, nic innego się nie zmieniło), CI zielone na ba3cc44. Wpis w `docs/DECISIONS.md` dopisałem sam |
 | 049 | MCP, PR 4 projektu w dwóch częściach: A endpoint `/mcp` (transport, weryfikacja tokenu, metadane zasobu, admisja, zakresy) z dwoma narzędziami; B pozostałe narzędzia, w tym pięć z zakresu | B | Opus (zaczęte na Fable, przekazane 25.12) | **scalone** 26.12: A PR #59, B PR #60, oba `Review 1/3: APPROVED` (critical-reviewer, Opus) |
 | 050 | MCP, PR 5 projektu, aplikacja: ekran zgody `/connect` i lista podłączonych asystentów | D | Opus | w toku (`briefs/050-app-consent.md`) |
-| 052 | Serwer, po review PR #60: limit nieaktualnych propozycji asystenta (20), udział `/mcp` w miejscach konta (2 z 5), opisy narzędzi o demo | B | Opus | w toku (`briefs/052-assistant-follow-ups.md`) |
+| 052 | Serwer, po review PR #60: limit nieaktualnych propozycji asystenta (20), udział `/mcp` w miejscach konta (2 z 5), opisy narzędzi o demo | B | Opus | **scalone** 26.12, PR #62, `Review 1/3: APPROVED` (critical-reviewer), CI zielone na ce3c127; różnicę po review przeczytałem |
 | 053 | CI: podział zadania `app` na równoległe części (16 z 20 min) | - | Opus | w toku (`briefs/053-split-app-job.md`) |
 | 022 | `set_training_max`, `change_unit` w silniku | A | Opus | **scalone** 24.12, PR #24, `Review 1/3: APPROVED` (critical-reviewer), CI zielone na 5048427. Silnik kompletny dla 5/3/1. Dla serwera (`accept_proposal`): przesunąć `opened_at` przy zapisie; ocenić oczekujące treningi przed zastosowaniem zmiany; test na oba. Do decyzji Dawida: ostrzeżenie przy zmianie jednostki (tam i z powrotem zawsze zabiera 0,5 kg albo 1-2 lb). Porządki: README silnika (round trip nigdy nie jest tożsamością), linia >80 pod D11 (b), jedna funkcja na powtórzone kontrole |
 | 023 | Stan programu, ustawienia i propozycje w bazie (migracja 0004), dziesięć operacji bez zapisu do Hevy | C | Opus | **scalone** 24.12: (a) PR #25, (b) PR #28 (`Review 2/3: APPROVED`, reviewer, CI zielone na 7e79c70). Seria żądań: zadanie 027, warunek wdrożenia |
