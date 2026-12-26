@@ -454,8 +454,50 @@ test('a look whose ground has changed says so instead, and can be asked again', 
   await setDirectly(page, { paused: true });
   await comeBack(page, SETTINGS, `/api/v1/workouts/${other.id}`);
   await expect(page.getByText(t('workout.pausedNow'))).toBeVisible();
-  await expect(page.getByText(t('dryRun.changedForGood'))).toBeVisible();
+  await expect(page.getByText(t('dryRun.changedForGood'), { exact: true })).toBeVisible();
   await expect(button(page, 'dryRun.act')).toHaveCount(0);
+});
+
+test('a look stays when only switches change that it does not rest on', async ({ page }) => {
+  await begin(page, 'looks-and-switches');
+  const { id } = await train(page, { lift: 'Squat', logged: 'too_light' });
+  await open(page, `/workouts/${id}`);
+  await act(page, 'dryRun.act');
+  const looked = page.getByText(/^Looked at on /);
+  await expect(looked).toBeVisible();
+  await setDirectly(page, { mcp_writes: true });
+  await comeBack(page, SETTINGS);
+  await setDirectly(page, { automatic: true });
+  await comeBack(page, SETTINGS);
+  await expect(page.getByText(t('judging.turnedOn'), { exact: true })).toBeVisible();
+  await expect(looked).toBeVisible();
+  await expect(page.getByText(t('dryRun.changed'))).toHaveCount(0);
+});
+
+test('a workout that cannot be counted is never offered a form, and keeps its look', async ({
+  page,
+}) => {
+  await begin(page, 'cannot-be-counted');
+  const { id, proposal_id } = await train(page, { lift: 'Squat' });
+  await reject(page, proposal_id);
+  await open(page, `/workouts/${id}`);
+  await moveHevy(page, { reads: 'silent' });
+  await act(page, 'recalculate.act');
+  await expect(alert(page)).toContainText('Hevy cannot be reached.');
+  await page.getByRole('link', { name: t('workout.listLink') }).tap();
+  await page.getByRole('link', { name: /^From Hevy, Squat, / }).tap();
+  // The failure is still said, and a program that cannot be read makes no difference either.
+  await expect(alert(page)).toContainText('Hevy cannot be reached.');
+  const expectLookAlone = async () => {
+    await expect(button(page, 'dryRun.act')).toBeEnabled();
+    await expect(page.getByRole('heading', { name: t('count.heading') })).toHaveCount(0);
+    for (const key of ['count.show', 'count.readAgain'] as const)
+      await expect(button(page, key)).toHaveCount(0);
+  };
+  await expectLookAlone();
+  await page.route('/api/v1/program', refuse);
+  await page.reload();
+  await expectLookAlone();
 });
 
 test('a look is answered also when nothing is left to do with the workout', async ({ page }) => {

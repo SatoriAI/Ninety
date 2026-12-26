@@ -34,7 +34,8 @@ export function WorkoutActions({ workout }: { workout: Workout }) {
       <Actions
         workout={workout}
         isPaused={isPaused}
-        rests={[workout, program.data, settings.data].map((part) => JSON.stringify(part))}
+        // Of the settings, judging asks only whether Ninety is paused.
+        rests={[workout, program.data, settings.data?.paused].map((part) => JSON.stringify(part))}
       />
       <LastActions workout={workout} />
     </>
@@ -93,10 +94,11 @@ function CountAndLook({ workout, busy, rests }: CountAndLookProps) {
   const failure = useLastError(keys.recalculating(workout.id));
   const [isAsked, setIsAsked] = useState(false);
   const lifts = liftsToCount(workout, program.data);
-  const canDraw = !workout.can_count || lifts.length > 0;
+  const canDraw = lifts.length > 0;
   // A failure has a button of its own, below, where the form would come.
   const isDrawn = useOnce(canDraw && (failure === null || isAsked));
-  if (!isDrawn)
+  // Without a form to come there is nothing to wait for.
+  if (workout.can_count && !isDrawn)
     return (
       <>
         <SectionHeading>{t('count.heading')}</SectionHeading>
