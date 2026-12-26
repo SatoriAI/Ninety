@@ -140,6 +140,40 @@ test('an assistant is given access to the account of the tab, and not to the one
   expect(await before.json()).toMatchObject({ items: [] });
 });
 
+test('while the page is loaded anew, a press on what stood there does nothing', async ({
+  keeping: page,
+}) => {
+  await signIn(page, 'presses-before-it-loads');
+  await page.goto('/settings');
+  const pause = button(page, 'paused.turnOn');
+  await pause.scrollIntoViewIfNeeded();
+  const box = await pause.boundingBox();
+  if (!box) throw new Error('There is nothing to press.');
+  const marked = await markPage(page);
+  await page.goto('/status');
+  await forgetSession(page);
+  await signIn(page, 'is-not-touched');
+  const { promise: held, resolve: release } = Promise.withResolvers<void>();
+  await page.route('**/settings', async (route) => {
+    if (route.request().resourceType() === 'document') await held;
+    await route.continue();
+  });
+  const changed: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'PUT') changed.push(request.url());
+  });
+  await goBackTo(page, marked);
+  expect(await isStillThePage(page)).toBe(true);
+  // Longer than a press is taken for the rest of another.
+  await page.waitForTimeout(600);
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await page.waitForTimeout(300);
+  expect(changed).toEqual([]);
+  release();
+  await expect.poll(() => isStillThePage(page)).toBe(false);
+  await expect(pause).toBeEnabled();
+});
+
 test('after signing out, a page that was kept shows nothing and leads to signing in', async ({
   keeping: page,
 }) => {
