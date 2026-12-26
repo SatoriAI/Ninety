@@ -112,7 +112,7 @@ jobs:
       - *uv
       - *node
       - run: make app/node_modules/.installed
-      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npx playwright install --with-deps chromium
         working-directory: app
       - run: make test-app-browser APP_TEST_SHARD=${{ matrix.shard }}/${{ strategy.job-total }}
       - id: count

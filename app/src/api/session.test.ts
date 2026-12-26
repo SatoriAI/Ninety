@@ -24,6 +24,16 @@ test('a session survives a page load and ends for good', async () => {
   expect(stored.size).toBe(0);
 });
 
+test('ending a session leaves a newer one of the tab alone', async () => {
+  const session = await import('./session');
+  session.startSession('older');
+  stored.set('ninety.session', 'newer');
+  expect(session.isSessionOfTheTab()).toBe(false);
+  session.endSession();
+  expect(session.isSignedIn()).toBe(false);
+  expect(stored.get('ninety.session')).toBe('newer');
+});
+
 test('without storage the session lasts as long as the page', async () => {
   vi.stubGlobal('sessionStorage', undefined);
   const session = await import('./session');

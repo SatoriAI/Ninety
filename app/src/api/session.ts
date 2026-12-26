@@ -22,9 +22,15 @@ export function startSession(issued: string): void {
   notify();
 }
 
+/** Whether this page holds the session that the tab holds, or neither holds one. */
+export function isSessionOfTheTab(): boolean {
+  return token === tabStorage.read(KEY);
+}
+
 export function endSession(): void {
+  // A page that slept in the browser's cache can hold an older one, and the tab's is not its own.
+  if (isSessionOfTheTab()) tabStorage.remove(KEY);
   token = null;
-  tabStorage.remove(KEY);
   notify();
 }
 

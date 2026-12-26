@@ -36,7 +36,9 @@ export async function finishSignIn(): Promise<void> {
   const { token } = await unwrap(api.POST('/api/v1/session', { body }));
   if (token === null) throw new Error('The API returned no token for the delivery `token`');
   // The new token replaces the one the app holds, and nobody could end that session afterwards. The
-  // new sign-in is worth more than ending the old one, so a failure is let go.
+  // new sign-in is worth more than ending the old one, so a failure is let go. The old session can
+  // then live at the server until it is out of date, but no page of this tab goes on with it: one
+  // that the browser kept is loaded anew (`watchRestoredPages`).
   if (isSignedIn()) await deleteSession().catch(() => {});
   startSession(token);
 }
