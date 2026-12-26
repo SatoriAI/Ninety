@@ -41,13 +41,14 @@ export const en = {
   'assistants.since': 'Connected since {when}.',
   'assistants.step': 'Second step: end the access of {name}, from {host}',
   'assistants.until': 'Its access lasts until {when}.',
-  'assistantScope.propose': 'Prepare proposals, which wait for your decision.',
+  'assistantScope.propose':
+    'Prepare a new training max as a proposal, which waits for your decision.',
   'assistantScope.read':
-    'Read your program, your settings, your workouts, your proposals and your changes.',
+    'Read your program, your settings, the records of your workouts, your proposals and your changes.',
   'automatic.asks':
     'It accepts nothing else. A workout counted by hand, a skipped week, a new training max, new plates or other settings of the program, another unit and a new program still wait for a decision.',
   'automatic.assistants':
-    'It never accepts what an assistant proposes either. While assistant writes are on, an assistant can accept such proposals itself.',
+    'It never accepts what an assistant proposes either. That waits for your decision.',
   'automatic.confirm': 'Write into Hevy without asking me',
   'automatic.creates': 'If a Ninety routine is gone from Hevy, this creates it again.',
   'automatic.does':
@@ -237,7 +238,7 @@ export const en = {
   'list.tryAgain': 'Try again',
   'mcp_writes.confirm': 'Let assistants write without asking me',
   'mcp_writes.does':
-    'An assistant that you connect may then accept any proposal that waits, not only its own, and undo the last change. Ninety does not ask you first, and both can write into Hevy.',
+    'While this is on, an assistant that is also allowed to write may accept any proposal that waits, not only its own, and undo the last change. Ninety does not ask you first, and both can write into Hevy.',
   'mcp_writes.first':
     'The first write into Hevy is always your own. Until a change that you accepted has reached Hevy, an assistant can accept and undo nothing.',
   'mcp_writes.heading': 'Assistant writes',
@@ -254,7 +255,7 @@ export const en = {
   'mcp_writes.turnOff': 'Turn off assistant writes',
   'mcp_writes.turnOn': 'Turn on assistant writes',
   'mcp_writes.without':
-    'While this is off, an assistant can still read, prepare proposals for you, and reject or replace its own.',
+    'Whether this is on or off, an assistant can read, and prepare a new training max for you to decide on.',
   'notFound.body': 'The address may be mistyped, or the page may have moved.',
   'notFound.heading': 'Page not found',
   'notFound.homeLink': 'Go to the home page',
@@ -530,7 +531,7 @@ export const en = {
   'privacy.retention.lostAccess':
     'If Ninety loses access to your Hevy account, it keeps your data for {lostAccessDays} more days. Then it deletes your account by itself, unless you sign in again before that.',
   'privacy.retention.sessions':
-    'A sign-in to Ninety: {sessionDays} days, or until you sign out. After that you sign in again. The access of an assistant and its record last as long, unless you end the access before.',
+    'A sign-in to Ninety: {sessionDays} days, or until you sign out. After that you sign in again. The access of an assistant, with its record: {sessionDays} days from when it is connected. Signing out does not end it. "End access", "Sign out everywhere" and deleting your account do.',
   'privacy.retention.signIns':
     'A sign-in that you do not finish, with the encrypted Hevy tokens that belong to it: {signInMinutes} minutes.',
   'privacy.retention.assistantRequests':
@@ -557,13 +558,11 @@ export const en = {
   'privacy.assistants.noModel':
     'Ninety runs no AI model of its own. Your weights come from fixed arithmetic that you can repeat by hand.',
   'privacy.assistants.optional':
-    'You can choose to connect an assistant of your own. It asks first, and nothing is connected before you approve it. It can then read your settings, your program, your next session, your workout records, the calculations, the proposals and the list of changes, and whether Ninety still has access to your Hevy account. What it reads can contain weights and reps from your workouts.',
-  'privacy.assistants.dryRun':
-    'It can also ask Ninety what one of your workouts would change. Ninety then reads that workout from Hevy, or your newest one if the assistant does not name one. Nothing is changed or stored, but the answer can quote weights and reps from that workout.',
+    'You can choose to connect an assistant of your own. It asks first, and nothing is connected before you approve it. It can then read your settings, your program, your next session, your workout records, the calculations, the proposals and the list of changes, and what of them is in Hevy. What it reads can contain weights and reps from your workouts.',
   'privacy.assistants.proposals':
-    'It can prepare a change as a proposal, and it can reject only the proposals that it prepared itself.',
+    'It can prepare a new training max for one lift as a proposal, and nothing else. The proposal waits for your decision. A newer one from an assistant for the same lift takes its place.',
   'privacy.assistants.writes':
-    'The assistant can accept a proposal or undo the last change only if you switch assistant writes on in the settings. They are off unless you turn them on. While they are on, the assistant can accept any waiting proposal, not only its own. The first write into Hevy is always your own. Connecting an assistant does not allow it to write yet, so today it can do neither.',
+    'Connecting an assistant does not allow it to write yet, so it cannot accept, reject or undo anything. Once that can be allowed, it will also take the switch for assistant writes in the settings, which is off unless you turn it on, and the first write into Hevy will still be your own.',
   'privacy.assistants.never':
     'An assistant can never change your settings, make Ninety record a workout, end all your sign-ins or delete your account.',
   'privacy.assistants.provider':

@@ -26,6 +26,13 @@ const button = (page: Page, key: MessageKey) =>
 const heading = (page: Page) => page.getByRole('heading', { level: 1 });
 const kept = (page: Page) => page.evaluate((key) => sessionStorage.getItem(key), KEY);
 
+/** What the tab keeps after another request came in it, while this page is still about its own. */
+const keepInstead = (page: Page, request: string) =>
+  page.evaluate(({ key, value }) => sessionStorage.setItem(key, value), {
+    key: KEY,
+    value: request,
+  });
+
 const arrive = (page: Page, request: string) => page.goto(`/connect#request=${request}`);
 
 async function open(page: Page, user: string, asked: Parameters<typeof storeRequest>[1] = HOSTED) {
@@ -151,24 +158,128 @@ test('a read that no longer finds the request does not hide a decision that is o
   const opened = await answerFor(page, HOSTED);
   await open(page, 'is-read-while-deciding');
   const { promise: held, resolve: release } = Promise.withResolvers<void>();
+  const { promise: isDecided, resolve: decided } = Promise.withResolvers<void>();
   const sent = await answerDecision(page, async (route) => {
     const response = await route.fetch();
+    decided();
     await held;
     await route.fulfill({ response });
   });
   await approve(page);
   await expect(page.getByText(t('connect.sending'))).toBeVisible();
+  // The request is there until the API has decided, which can be after the page says that it sends.
+  await isDecided;
   const read = page.waitForResponse((response) => response.url().endsWith(LOOKUP));
   // What the browser says when somebody comes back to the tab, which reads everything again.
   await page.evaluate(() => void window.dispatchEvent(new Event('visibilitychange')));
   expect((await read).status()).toBe(404);
   await page.waitForTimeout(300);
   await expect(page.getByText(t('connect.sending'))).toBeVisible();
-  await expect(button(page, 'connect.refuse')).toBeDisabled();
+  for (const key of ['connect.refuse', 'connect.keep', 'connect.confirm'] as const)
+    await expect(button(page, key)).toBeDisabled();
   release();
   await expect(page.getByText('Back at the assistant')).toBeVisible();
   expect(opened).toHaveLength(1);
   expect(sent).toHaveLength(1);
+});
+
+for (const [says, key, press] of [
+  ['approved', 'connect.approved', approve],
+  ['refused', 'connect.refused', (page: Page) => button(page, 'connect.refuse').tap()],
+] as const) {
+  test(`what is ${says} is the request on the screen, whatever the tab keeps by then`, async ({
+    page,
+  }) => {
+    // An answer without a page, so that this one stays and can be read.
+    await page.route('https://callback.test/**', (route) => route.fulfill({ status: 204 }));
+    const shown = await open(page, `is-shown-one-and-${says}`);
+    const other = await storeRequest(page, { ...HOSTED, client_name: 'Another helper' });
+    await keepInstead(page, other);
+    const sent = await answerDecision(page, (route) => route.continue());
+    await press(page);
+    await expect(heading(page)).toHaveText(t(`${key}Heading`));
+    await expect(page.getByText(t(key, { host: 'callback.test' }))).toBeVisible();
+    // It would stop the browser, which is on its way.
+    await expect(page.getByRole('link')).toHaveCount(0);
+    expect(sent).toEqual([{ request: shown, approve: says === 'approved' }]);
+    expect(await kept(page)).toBe(other);
+  });
+}
+
+test('a request that was replaced in the tab is decided again after a refusal of the API, and signs in as itself', async ({
+  page,
+}) => {
+  const shown = await open(page, 'is-replaced-in-the-tab');
+  const other = await storeRequest(page, LOOPBACK);
+  await keepInstead(page, other);
+  const json = { detail: 'Later.', codes: ['rate_limited'], fields: {} };
+  const sent = await answerDecision(page, (route) => route.fulfill({ status: 429, json }));
+  await approve(page);
+  await expect(page.getByRole('alert')).toBeVisible();
+  expect(await kept(page)).toBe(other);
+  await button(page, 'connect.confirm').tap();
+  const decided = { request: shown, approve: true };
+  await expect.poll(() => sent).toEqual([decided, decided]);
+  await expect(page.getByRole('alert')).toBeVisible();
+  await page.unroute(DECISION);
+  await page.evaluate(async () => {
+    const headers = { Authorization: `Bearer ${sessionStorage.getItem('ninety.session')}` };
+    await fetch('/api/v1/session', { method: 'DELETE', headers });
+  });
+  await button(page, 'connect.confirm').tap();
+  await expect(page.getByText(t('connect.signInFirst'))).toBeVisible();
+  await button(page, 'signIn.continue').tap();
+  await page.getByRole('link', { name: 'Approve' }).tap();
+  await expect(page.getByText(HOSTED.client_name, { exact: true })).toBeVisible();
+});
+
+test('only the API can say that a request is gone, and an answer without an address is unknown', async ({
+  page,
+}) => {
+  await signIn(page, 'meets-a-release');
+  const request = await storeRequest(page);
+  const hostPage = { status: 404, contentType: 'text/html', body: '<h1>No such app</h1>' };
+  await page.route(LOOKUP, (route) => route.fulfill(hostPage));
+  await arrive(page, request);
+  await expect(page.getByRole('alert')).toHaveText(t('error.unexpected'));
+  expect(await kept(page)).toBe(request);
+  await page.unroute(LOOKUP);
+  await button(page, 'record.tryAgain').tap();
+  await expect(button(page, 'connect.approve')).toBeEnabled();
+
+  await answerDecision(page, (route) => route.fulfill(hostPage));
+  await approve(page);
+  await expect(heading(page)).toHaveText(t('connect.lostHeading'));
+
+  await arrive(page, await storeRequest(page));
+  await page.unroute(DECISION);
+  await answerDecision(page, (route) => route.fulfill({ json: {} }));
+  await approve(page);
+  await expect(heading(page)).toHaveText(t('connect.lostHeading'));
+});
+
+test('marks piled on a letter do not cover the lines above and below', async ({ page }) => {
+  let client_name = 'Z';
+  await signIn(page, 'reads-many-marks');
+  await page.route(LOOKUP, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ json: { ...(await response.json()), client_name } });
+  });
+  await arrive(page, await storeRequest(page));
+  const lines = [t('connect.heading'), t('connect.name'), t('connect.nameChosen')].map((line) =>
+    page.getByText(line, { exact: true }),
+  );
+  const draw = async () => {
+    await expect(page.getByText(client_name, { exact: true })).toBeVisible();
+    return Promise.all(lines.map((line) => line.screenshot()));
+  };
+  const plain = await draw();
+  client_name = `Z${'\u0310\u0323'.repeat(14)}`;
+  await page.reload();
+  const marked = await draw();
+  expect(marked.map((picture, line) => picture.equals(plain[line] ?? picture.subarray(1)))).toEqual(
+    [true, true, true],
+  );
 });
 
 test('signed out, the person signs in with Hevy and comes back to the same request', async ({

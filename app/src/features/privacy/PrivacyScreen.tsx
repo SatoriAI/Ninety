@@ -95,7 +95,6 @@ export function PrivacyScreen() {
       <SectionHeading>{say('privacy.assistants.heading')}</SectionHeading>
       <Body>{say('privacy.assistants.noModel')}</Body>
       <Body>{say('privacy.assistants.optional')}</Body>
-      <Body>{say('privacy.assistants.dryRun')}</Body>
       <Body>{say('privacy.assistants.proposals')}</Body>
       <Body>{say('privacy.assistants.writes')}</Body>
       <Body>{say('privacy.assistants.never')}</Body>

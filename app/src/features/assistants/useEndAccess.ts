@@ -1,7 +1,7 @@
 import { useQueryClient, type InfiniteData } from '@tanstack/react-query';
 
 import { api } from '@/api/client';
-import { ApiError } from '@/api/errors';
+import { isNotFound } from '@/api/errors';
 import { isRefusal, LostAnswerError } from '@/api/lostAnswer';
 import { assistantsQuery, keys } from '@/api/queries';
 import type { components } from '@/api/schema';
@@ -40,7 +40,7 @@ async function end(id: string): Promise<void> {
     await ensureOk(api.DELETE('/api/v1/assistants/{assistant_id}', { params }));
   } catch (error) {
     // It was ended before, or its time ran out.
-    if (error instanceof ApiError && error.status === 404) return;
+    if (isNotFound(error)) return;
     throw isRefusal(error) ? error : new LostAnswerError(error, false);
   }
 }

@@ -26,7 +26,7 @@ export const keys = {
   changingSettings: ['changing settings'],
   deletingAccount: ['deleting account'],
   assistants: ['assistants'],
-  assistantRequest: ['assistant request'],
+  assistantRequest: (request: string) => ['assistant request', request],
   decidingRequest: ['deciding request'],
   endingAccess: ['ending access'],
 } as const;
@@ -146,16 +146,21 @@ export function assistantsQuery() {
 
 const ASKED_AGAIN_MS = 60_000;
 
+/** What is on the consent screen, with the handle it was read by, so that no other is decided. */
+export type ShownRequest = { request: string; asked: components['schemas']['AssistantRequest'] };
+
 /**
- * What an assistant asks for. A page load brings one request at most, so the key needs no handle,
- * which is a secret. It is asked again while it is on the screen, because only the API knows when it
- * is out of date: the clock of the device can be wrong.
+ * What an assistant asks for. It is asked again while it is on the screen, because only the API
+ * knows when it is out of date: the clock of the device can be wrong.
  */
 export function assistantRequestQuery(request: string) {
   return queryOptions({
-    queryKey: keys.assistantRequest,
-    queryFn: ({ signal }) =>
-      unwrap(api.POST('/api/v1/assistant-requests/lookup', { body: { request }, signal })),
+    queryKey: keys.assistantRequest(request),
+    queryFn: async ({ signal }): Promise<ShownRequest> => {
+      const body = { request };
+      const asked = await unwrap(api.POST('/api/v1/assistant-requests/lookup', { body, signal }));
+      return { request, asked };
+    },
     refetchInterval: ASKED_AGAIN_MS,
   });
 }

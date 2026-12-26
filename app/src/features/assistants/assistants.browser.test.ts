@@ -65,13 +65,27 @@ test('the list says what each assistant may do and until when, and ends one of t
 
   await expect(page.getByText(t('assistants.ending'))).toBeVisible();
   const sent = countEnded(page);
+  const { promise: held, resolve: release } = Promise.withResolvers<void>();
+  await page.route(ONE, async (route) => {
+    await held;
+    await route.continue();
+  });
+  // Connected after the list was read, so only another read can show it.
+  await connectDirectly(page, { ...HOSTED, client_name: 'Third' });
   await end(page, second.client_name);
+  await expect(card(page, second.client_name)).toContainText(t('assistants.sending'));
+  for (const key of ['assistants.keep', 'assistants.confirm'] as const)
+    await expect(button(page, second.client_name, key)).toBeDisabled();
+  await expect(button(page, 'First', 'assistants.end')).toBeDisabled();
+  release();
   await expect(page.locator(':focus')).toHaveText(
     t('assistants.ended', { host: 'assistant.test' }),
   );
   await expect(card(page, second.client_name)).toHaveCount(0);
-  await expect(page.getByRole('article')).toHaveCount(2);
+  await expect(card(page, 'Third')).toBeVisible();
+  await expect(page.getByRole('article')).toHaveCount(3);
   expect((await readAssistants(page)).map(({ client_name }) => client_name)).toEqual([
+    'Third',
     reader.client_name,
     'First',
   ]);
@@ -127,6 +141,11 @@ test('a lost answer and a refusal are said at the row, and ending it again is po
   await button(page, 'First', 'assistants.confirm').tap();
   await expect(alert).toHaveText(t('assistants.notEnded', { reason: 'Later.' }));
   await expect(page.getByRole('alert')).toHaveCount(1);
+  await page.route(ONE, (route) =>
+    route.fulfill({ status: 404, contentType: 'text/html', body: '<h1>No such app</h1>' }),
+  );
+  await button(page, 'First', 'assistants.confirm').tap();
+  await expect(alert).toHaveText(t('assistants.lost'));
   await page.unroute(ONE);
   await button(page, 'First', 'assistants.confirm').tap();
   await expect(card(page, 'First')).toHaveCount(0);

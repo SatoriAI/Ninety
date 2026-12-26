@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 
 import { errText } from '@/api/errors';
@@ -9,9 +9,10 @@ import { Body, Button, ErrorNote, Heading, Screen, TextLink } from '@/components
 import { ContinueWithHevy } from '@/features/sign-in/ContinueWithHevy';
 import { t } from '@/i18n/t';
 import { gate } from '@/lib/gate';
+import { useShownAgain } from '@/lib/useShownAgain';
 
 import { AssistantRequest } from './AssistantRequest';
-import { arriveWithRequest, forgetRequest } from './keptRequest';
+import { arriveWithRequest, forgetRequest, keepRequest } from './keptRequest';
 import { isGone, useDecision, type Decision, type Outcome } from './useDecision';
 
 /** Where the authorization endpoint sends the browser, signed in or not. */
@@ -26,7 +27,7 @@ export function ConnectScreen() {
 function Stage() {
   const [request] = useState(arriveWithRequest);
   const isSignedIn = useSignedIn();
-  const decision = useDecision();
+  const decision = useDecision(request);
   // What was decided comes first: nothing that is read later may stand in its place.
   if (decision.outcome) return <Decided outcome={decision.outcome} host={decision.host} />;
   if (!request) return <Decided outcome="gone" host="" />;
@@ -35,7 +36,8 @@ function Stage() {
       <>
         <Heading>{t('connect.heading')}</Heading>
         <Body>{t('connect.signInFirst')}</Body>
-        <ContinueWithHevy />
+        {/* The tab can keep a later one by now, and this page is about its own. */}
+        <ContinueWithHevy onStart={() => keepRequest(request)} />
         <TextLink href="/privacy">{t('connect.privacyLink')}</TextLink>
       </>
     );
@@ -44,12 +46,17 @@ function Stage() {
 }
 
 function Asked({ request, decision }: { request: string; decision: Decision }) {
+  const client = useQueryClient();
   const query = useQuery(assistantRequestQuery(request));
+  // It is read as if for the first time, so nothing can be decided before it is known to stand.
+  useShownAgain(
+    () => void client.resetQueries({ queryKey: assistantRequestQuery(request).queryKey }),
+  );
   // While it is being decided the API may know it no more, and that says nothing about the decision.
   const hasGone = !decision.isPending && isGone(query.error);
   useEffect(() => {
-    if (hasGone) forgetRequest();
-  }, [hasGone]);
+    if (hasGone) forgetRequest(request);
+  }, [hasGone, request]);
   if (hasGone) return <Decided outcome="gone" host="" />;
 
   const view = gate(query);
@@ -64,7 +71,7 @@ function Asked({ request, decision }: { request: string; decision: Decision }) {
         </>
       );
     case 'content':
-      return <AssistantRequest asked={view.data} decision={decision} />;
+      return <AssistantRequest shown={view.data} decision={decision} />;
   }
 }
 

@@ -10,7 +10,7 @@ const KEY = 'ninety.connect';
 export function arriveWithRequest(): string | null {
   const arrived = new URLSearchParams(takeReturnedFragment().replace(/^#/, '')).get('request');
   // Also when it is empty: the one before is not what this address is about.
-  if (arrived !== null) forgetRequest();
+  if (arrived !== null) tabStorage.remove(KEY);
   if (arrived) keepRequest(arrived);
   return tabStorage.read(KEY);
 }
@@ -23,13 +23,15 @@ export function keepRequest(request: string): void {
   tabStorage.write(KEY, request);
 }
 
-export function forgetRequest(): void {
-  tabStorage.remove(KEY);
+/**
+ * Only the one that is meant. A page that the browser shows again can be about an older request than
+ * the one the tab keeps by now.
+ */
+export function forgetRequest(request: string): void {
+  if (tabStorage.read(KEY) === request) tabStorage.remove(KEY);
 }
 
-/** Forgets it as well, so that whoever asks next has nothing to decide with. */
-export function takeRequest(): string | null {
-  const request = tabStorage.read(KEY);
-  forgetRequest();
-  return request;
+/** After the API decided nothing, unless another request has come since. */
+export function giveBackRequest(request: string): void {
+  if (!hasKeptRequest()) keepRequest(request);
 }

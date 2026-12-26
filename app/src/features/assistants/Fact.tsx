@@ -24,5 +24,7 @@ const styles = StyleSheet.create({
     fontSize: fontSizes.body,
     fontWeight: '700',
     lineHeight: bodyLineHeight,
+    // Marks can be piled on a letter until they cover the lines above and below.
+    overflow: 'hidden',
   },
 });
