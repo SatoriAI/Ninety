@@ -248,6 +248,10 @@ test('a second request in the same tab takes the place of the first, and leaves 
   await expect(page).toHaveURL('/connect');
   expect((await addressesInHistory(page)).join('\n')).not.toContain(second);
   expect(await page.evaluate(() => JSON.stringify(history.state))).not.toContain(second);
+
+  // An address without a handle is not about the request before it either.
+  await page.evaluate(() => void (location.hash = 'request='));
+  await expectGone(page);
 });
 
 test('a request that was decided elsewhere, or runs out while it is read, is gone', async ({
