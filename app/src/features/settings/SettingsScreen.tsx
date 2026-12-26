@@ -75,7 +75,8 @@ function Switches() {
             ]}
           />
           <SectionHeading>{t('mcp_writes.heading')}</SectionHeading>
-          <Callout>{t('mcp_writes.none')}</Callout>
+          <Callout>{t('mcp_writes.today')}</Callout>
+          <TextLink href="/settings/assistants">{t('settings.assistantsLink')}</TextLink>
           <SwitchControl
             name="mcp_writes"
             on={view.data.mcp_writes}

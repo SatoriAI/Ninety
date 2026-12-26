@@ -9,11 +9,12 @@ async function openAt(pathname: string, hash: string) {
   vi.resetModules();
   vi.stubGlobal('location', { pathname, hash });
   vi.stubGlobal('history', { state: null, replaceState });
+  vi.stubGlobal('addEventListener', vi.fn<typeof addEventListener>());
   await import('./captureFragment');
   return replaceState;
 }
 
-test.each(['/sign-in/return', '/sign-in/return/'])(
+test.each(['/sign-in/return', '/sign-in/return/', '/connect'])(
   'the fragment leaves the address %s when the page loads, and is given once',
   async (path) => {
     expect(await openAt(path, '#code=abc')).toHaveBeenCalledWith(null, '', path);
