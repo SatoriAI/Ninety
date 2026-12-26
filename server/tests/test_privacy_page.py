@@ -3,6 +3,7 @@
 import re
 
 from server.config.settings import REPOSITORY_ROOT
+from server.domain.accounts.assistant_requests import REQUEST_LIFETIME
 from server.domain.accounts.connections import DELETION_DELAY
 from server.domain.accounts.sessions import SESSION_LIFETIME
 from server.domain.accounts.signing_in import SIGN_IN_LIFETIME
@@ -19,6 +20,11 @@ KEPT_BY_THE_SERVER = {
     "copyDays": ("hevy_routines.copying.COPY_KEPT_FOR", COPY_KEPT_FOR, DAY),
     "sessionDays": ("accounts.sessions.SESSION_LIFETIME", SESSION_LIFETIME, DAY),
     "signInMinutes": ("accounts.signing_in.SIGN_IN_LIFETIME", SIGN_IN_LIFETIME, MINUTE),
+    "assistantRequestMinutes": (
+        "accounts.assistant_requests.REQUEST_LIFETIME",
+        REQUEST_LIFETIME,
+        MINUTE,
+    ),
     "lostAccessDays": ("accounts.connections.DELETION_DELAY", DELETION_DELAY, DAY),
 }
 

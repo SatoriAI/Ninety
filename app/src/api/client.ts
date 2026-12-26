@@ -1,6 +1,7 @@
 import createClient from 'openapi-fetch';
 
-import { UnreachableError } from './errors';
+import { SupersededError, UnreachableError } from './errors';
+import { isPageOfTheTab } from './restoredPages';
 import type { paths } from './schema';
 import { endSession, sessionToken } from './session';
 
@@ -13,6 +14,11 @@ api.use({ onError: ({ error }) => new UnreachableError(error) });
 
 api.use({
   onRequest({ request }) {
+    // About a session that is named, and that no page holds.
+    if (request.headers.has('Authorization')) return;
+    // The one gate: whatever began before this page slept ends here, a retry and the next request
+    // of a chain too.
+    if (!isPageOfTheTab()) throw new SupersededError();
     const token = sessionToken();
     if (token) request.headers.set('Authorization', bearer(token));
   },
@@ -24,6 +30,6 @@ api.use({
   },
 });
 
-function bearer(token: string): string {
+export function bearer(token: string): string {
   return `Bearer ${token}`;
 }

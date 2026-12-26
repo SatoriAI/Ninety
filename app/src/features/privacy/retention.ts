@@ -8,5 +8,6 @@ export const RETENTION = {
   copyDays: 30,
   sessionDays: 30,
   signInMinutes: 15,
+  assistantRequestMinutes: 10,
   lostAccessDays: 30,
 } as const;

@@ -1,6 +1,6 @@
 import { QueryClient } from '@tanstack/react-query';
 
-import { ApiError } from './errors';
+import { ApiError, SupersededError } from './errors';
 import { onSessionChange } from './session';
 
 const MAX_RETRIES = 3;
@@ -22,5 +22,5 @@ export function createQueryClient(): QueryClient {
 
 // The same request gets the same refusal, so asking again only delays the message.
 function isRefusal(error: Error): boolean {
-  return error instanceof ApiError && error.status < 500;
+  return error instanceof SupersededError || (error instanceof ApiError && error.status < 500);
 }
